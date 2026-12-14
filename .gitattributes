@@ -1,0 +1,24 @@
+* text=auto eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.c text eol=lf
+*.h text eol=lf
+*.S text eol=lf
+*.ld text eol=lf
+*.java text eol=lf
+*.yml text eol=lf
+*.md text eol=lf
+module/** text eol=lf
+*.bin binary
+*.dex binary
+*.hrir binary
+*.so binary
+*.zip binary
+*.jar binary
+*.apk binary
+*.png binary
+*.webp binary
+*.p12 binary
+module/hrir/** binary
+app/out/** binary
+stock/** binary

@@ -1,0 +1,13 @@
+dist/
+__pycache__/
+*.pyc
+glass-app/proj/.gradle/
+glass-app/proj/.kotlin/
+glass-app/proj/build/
+glass-app/proj/app/build/
+glass-app/proj/local.properties
+glass-app/out/
+glass-app/sign/
+*.p12
+*.jks
+*.keystore

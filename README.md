@@ -1,0 +1,53 @@
+# OPPO Find X9 Ultra 杜比全景声移植模块
+
+把 [Andrea-lyz/dolby-pjz110-fix](https://github.com/Andrea-lyz/dolby-pjz110-fix)（一加 13 / PJZ110 的杜比全景声 + 解码器模块）移植到 **OPPO Find X9 Ultra（PMA120）· ColorOS 17 · KernelSU + NoMount**，并附带一套液态玻璃风格的杜比 App 界面。
+
+当前版本：`1.5.4-pma120.6`（同步上游 `1.5.4`）。上游原有功能和技术说明见 [README.upstream.md](README.upstream.md)，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+
+> 原模块作者：科比；PJZ110 修复与增强：Andrea-lyz；Find X9 Ultra 移植与液态玻璃界面：本仓库。
+
+## 移植改动
+
+- **适配 Find X9 Ultra 系统库**：`libmediaplayerservice`（NuPlayer 补丁）和 `libaudioflinger`（游戏全景声）按 PMA120 的实际偏移重做，同时支持 17.0.2.300 前后两个系统版本；安装时逐个校验库的 sha256，不认识的版本不动手。
+- **头部模型（HRIR）**：Find X9 Ultra 的空间音频房间模型与 PJZ110 一致，默认开启。
+- **安装检查**：系统音效配置被其他模块（如 JamesDSP）改过时，安装中止并直接说出是哪个模块；兼容旧版本移植留下的配置。
+- **省电**：扬声器空间音频守护改为事件驱动（音频路由 / 空间音频回调），不再轮询；日志分 3 档。
+- **App 数据目录标签修复**：系统更新后数据目录 SELinux 标签错乱导致的闪退，开机自动修复。
+
+## 液态玻璃界面（glass-app/）
+
+在原版杜比 App（Material 界面）之外，增加一套 iOS 26 风格的液态玻璃界面，两套界面可随时切换（底栏右边的圆钮）：
+
+- 液态玻璃标签栏、分段控件、开关、按钮（基于 [Glasmio](https://github.com/neoruaa/glasmio)）；
+- 两种风格：液态玻璃（蓝）/ Apple Music（红色主色、流动彩色背景、粗体分组标题）；深色模式可选跟随系统 / 浅色 / 深色；
+- iOS 原生动画：切标签保留各页滚动位置、再点一次回到顶部、表格行展开收起、均衡器曲线变形、子页面推入返回；触感反馈；
+- AutoEQ 配置单独成卡，点开浏览 8000 多个耳机配置；可调的玻璃透明度和按钮柔光。
+
+## 构建
+
+模块（需要 Python 3、Android NDK/clang，详见上游说明）：
+
+```sh
+python3 build.py            # 产物在 dist/
+bash tests/simulate.sh      # 安装流程模拟测试
+```
+
+液态玻璃 App（需要 JDK 21、Android SDK 37、Gradle 9）：
+
+```sh
+cd glass-app/proj && gradle assembleRelease
+cd .. && python3 tools/package.py proj/app/build/outputs/apk/release/app-release.apk \
+    <sfcompose 精简图标目录> base/smali out/LunarisDolby.apk sign/lunaris_glass.p12
+```
+
+`package.py` 会把原 App 的类（`base/smali`）和新界面合成一个 APK；签名文件不在仓库里，第一次打包会自动生成新的（和发布版签名不同，覆盖安装前需先卸载）。生成的 APK 放到 `app/out/` 后再构建模块。
+
+## 安装
+
+从 [Releases](../../releases) 下载模块 zip，在 KernelSU 中安装（需要 NoMount 元模块），重启。
+
+## 免责声明
+
+仓库中的 `stock/` 是从 ColorOS 提取、用于校验和打补丁的系统库，`一加13官方c17103杜比全景+解码器_KSU_1.zip` 是原模块底包，版权归杜比、OPPO/一加及原作者所有，仅供研究与个人使用。刷机有风险，请自行备份。
+
+代码部分沿用上游的 [MIT 许可](LICENSE)。
