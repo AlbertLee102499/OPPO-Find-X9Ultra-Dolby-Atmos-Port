@@ -97,10 +97,13 @@ fix() { # 库 代码段在文件里的位置 应有的校验值 指令表
 [ "$ac3" = 0 ] || fix /system_ext/lib64/liboplusmediaplayerservice.so 0000e000 "$PLAYER_STOCK" "$M/player.tsv"
 [ "$spat" = 1 ] || exit 0
 name='空间音频：'
-# 按系统版本选一套（17.0.2 起代码段后移一页）
-L=/system/lib64/libmediaplayerservice.so
-if [ -n "$NUPLAYER_STOCK2" ] && [ "$(sha "$L")" = "$NUPLAYER_STOCK2" ]; then
-    fix "$L" 0007c000 "$NUPLAYER_STOCK2" "$M/nuplayer2.tsv"
-else
-    fix "$L" 0007b000 "$NUPLAYER_STOCK" "$M/nuplayer.tsv"
-fi
+# 各系统版本的这个库都认：stock.conf 里每项是“校验值:代码段位置:系统版本”，指令表是 nuplayer-<系统版本>.tsv
+NU=/system/lib64/libmediaplayerservice.so
+nu=$(sha "$NU")
+for v in $NUPLAYER_STOCK; do
+    [ "${v%%:*}" = "$nu" ] || continue
+    v=${v#*:}
+    fix "$NU" "${v%%:*}" "$nu" "$M/nuplayer-${v#*:}.tsv"
+    exit 0
+done
+bad 'SKIP 系统播放器和适配的版本不同'

@@ -11,3 +11,5 @@ glass-app/sign/
 *.p12
 *.jks
 *.keystore
+patch/out/*.o
+patch/out/*.elf

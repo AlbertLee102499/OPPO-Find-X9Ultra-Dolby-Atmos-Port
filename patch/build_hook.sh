@@ -29,7 +29,3 @@ done
 "$B/ld.lld$EXE" -T nuplayer.ld -nostdlib -static --no-dynamic-linker out/nuplayer.o -o out/nuplayer.elf
 "$B/llvm-objcopy$EXE" -O binary --only-section=.text out/nuplayer.elf out/nuplayer.bin
 sha256sum out/nuplayer.bin; stat -c '%s 字节' out/nuplayer.bin
-# 同一段代码按 17.0.2 的地址再链接一份
-"$B/ld.lld$EXE" -T nuplayer_17_0_2.ld -nostdlib -static --no-dynamic-linker out/nuplayer.o -o out/nuplayer_17_0_2.elf
-"$B/llvm-objcopy$EXE" -O binary --only-section=.text out/nuplayer_17_0_2.elf out/nuplayer_17_0_2.bin
-sha256sum out/nuplayer_17_0_2.bin; stat -c '%s 字节' out/nuplayer_17_0_2.bin

@@ -23,24 +23,19 @@ PLAYER_FIX = [  # 位置、原指令、跳到哪里：把“相等才跳”改�
     (0x1b454, '00030034', 0x1b4b4),  # 创建解码器前的判断
     (0x1bdfc, 'e0040034', 0x1be98),  # 通知应用“不支持 AC3”前的判断
 ]
-# 系统播放器的空间音频补丁：每个系统版本一套（手机原文件只用来核对，不进包；补丁代码由 patch/build_hook.sh 编译）
-# text：代码段文件偏移；at：补丁放在代码段末尾空白处（与链接脚本一致）；call：ldrb w8, [x27, #0x241]（读“空间音频已打开”），改成调用补丁
-NUPLAYERS = [
-    dict(name='17.0.1', tsv='nuplayer.tsv', conf='NUPLAYER_STOCK',
-         lib=os.path.join(HERE, 'stock', 'libmediaplayerservice.so'),
-         sha='d451f3702175cbc4ca218b00e54042cedbacaf7860437900fbc2ca7659d3bcc0',
-         code=os.path.join(HERE, 'patch', 'out', 'nuplayer.bin'),
-         code_sha='6e8221188b8ad4213540aa121120a9f838e6bf9c708d6333fffd22a6b17a5533',
-         text=0x7b000, at=0x17e580, call=(0xd62d8, '68074939')),
-    # PMA120 17.0.2.300(CN01)：调用点前后 200 条指令（含字段、栈偏移）与 17.0.1 一致，只是整体后移；
-    # 补丁到 PLT 的距离也一样，所以编出来的代码和上面逐字节相同（nuplayer_17_0_2.ld）
-    dict(name='17.0.2', tsv='nuplayer2.tsv', conf='NUPLAYER_STOCK2',
-         lib=os.path.join(HERE, 'stock', 'libmediaplayerservice_17.0.2.300.so'),
-         sha='2a011098a45b08ef2a9781275e736b436b6535d2d125fc7c64db5da7ee5a0b98',
-         code=os.path.join(HERE, 'patch', 'out', 'nuplayer_17_0_2.bin'),
-         code_sha='6e8221188b8ad4213540aa121120a9f838e6bf9c708d6333fffd22a6b17a5533',
-         text=0x7c000, at=0x17f760, call=(0xd74b0, '68074939')),
+# 系统播放器 /system/lib64/libmediaplayerservice.so：每个系统版本一份手机原文件（只用来核对，不进包）、一张指令表。
+# 补丁代码只有一份（nuplayer.S）：各版都放在代码段末尾空白处，那里到 property_get_int32 的距离各版相同，
+# 编出来的字节也就相同。nuplayer_rows 逐版核对：空白处全 0、bl 正好落在该版的 property_get_int32、
+# 调用处在 NuPlayer::instantiateDecoder 里且正是下面这条指令。
+# PMA120（Find X9 Ultra）的这两个版本和 PJZ110 逐字节相同（已核对校验值），补丁原样适用。
+NUPLAYER_CODE = os.path.join(HERE, 'patch', 'out', 'nuplayer.bin')   # 由 patch/build_hook.sh 编译
+NUPLAYER_CODE_SHA = '6e8221188b8ad4213540aa121120a9f838e6bf9c708d6333fffd22a6b17a5533'
+NUPLAYER = [  # 系统版本、stock/ 里的文件、校验值、代码段位置、补丁放哪（第一版与 nuplayer.ld 一致）、调用处
+    ('17.0.1.202', 'libmediaplayerservice.so', 'd451f3702175cbc4ca218b00e54042cedbacaf7860437900fbc2ca7659d3bcc0', 0x7b000, 0x17e580, 0xd62d8),
+    ('17.0.2.300', 'libmediaplayerservice-17.0.2.300.so', '2a011098a45b08ef2a9781275e736b436b6535d2d125fc7c64db5da7ee5a0b98', 0x7c000, 0x17f760, 0xd74b0),
 ]
+NUPLAYER_OLD = '68074939'   # ldrb w8, [x27, #0x241]：读“空间音频已打开”，改成调用上面那段
+NUPLAYER_FUNC = '_ZN7android8NuPlayer18instantiateDecoderEbPNS_2spINS0_11DecoderBaseEEEb'
 HOOK = os.path.join(HERE, 'patch', 'out', 'hook.bin')  # 这两个由 patch/build_hook.sh 编译
 HOOK_DMS = os.path.join(HERE, 'patch', 'out', 'hook_dms.bin')
 AC4DEC = 'system/system_ext/lib64/dolbyaidl/libcodec2_soft_ac4dec_dolby.so'
@@ -227,21 +222,57 @@ def player_rows():
         t += '%x\t%s\t%s\t%s\n' % (at, old.hex(), new.hex(), ''.join('\\%03o' % b for b in new))
     return t.encode()
 
-def nuplayer_rows(v):
-    lib = open(v['lib'], 'rb').read()
-    assert sha(lib) == v['sha'], '系统播放器原文件不对：' + v['name']
-    code = open(v['code'], 'rb').read()
-    assert sha(code) == v['code_sha'] and len(code) % 4 == 0, '补丁代码和审过的版本不同：' + v['name']
+def dynsyms(lib):
+    """动态符号表：[(名字, 地址, 大小)]，下标就是重定位里的符号号"""
+    tags = {t: v for _, t, v in patch_libs.dynamic(lib)}
+    strtab = patch_libs.va2off(lib, tags[5])
+    sec = next(s for s in patch_libs.sections(lib) if s['n'] == '.dynsym')
+    assert sec['addr'] == tags[6]
+    out = []
+    for o in range(sec['off'], sec['off'] + sec['size'], 24):
+        name, _, _, _, value, size = struct.unpack_from('<IBBHQQ', lib, o)
+        out.append((lib[strtab + name:lib.index(b'\0', strtab + name)].decode(), value, size))
+    return out
+
+def plt_of(lib, name):
+    """name 的 PLT 入口地址：按 JUMP_SLOT 重定位找到它的 GOT 格，再找读这一格的 PLT 入口（adrp x16 + ldr x17）"""
+    tags = {t: v for _, t, v in patch_libs.dynamic(lib)}
+    syms = dynsyms(lib)
+    rel = patch_libs.va2off(lib, tags[23])
+    got = [r_off for i in range(0, tags[2], 24)
+           for r_off, info, _ in [struct.unpack_from('<QQq', lib, rel + i)]
+           if info & 0xffffffff == 1026 and syms[info >> 32][0] == name]
+    assert len(got) == 1, name
+    plt = next(s for s in patch_libs.sections(lib) if s['n'] == '.plt')
+    hits = []
+    for at in range(plt['addr'], plt['addr'] + plt['size'], 4):
+        adrp, ldr = struct.unpack_from('<II', lib, plt['off'] + at - plt['addr'])
+        if adrp & 0x9f00001f != 0x90000010 or ldr & 0xffc003ff != 0xf9400211: continue
+        page = ((adrp >> 29 & 3 | (adrp >> 5 & 0x7ffff) << 2) << 12)
+        page -= (1 << 33) if page & (1 << 32) else 0
+        if (at & ~0xfff) + page + (ldr >> 10 & 0xfff) * 8 == got[0]: hits.append(at)
+    assert len(hits) == 1, name
+    return hits[0]
+
+def nuplayer_rows(ver, f, want, text, put_at, call_at):
+    lib = open(os.path.join(HERE, 'stock', f), 'rb').read()
+    assert sha(lib) == want, f'系统播放器原文件不对（{ver}）'
+    code = open(NUPLAYER_CODE, 'rb').read()
+    assert sha(code) == NUPLAYER_CODE_SHA and len(code) % 4 == 0, '补丁代码和审过的版本不同'
     rx = [p for p in patch_libs.phdrs(lib) if p['type'] == 1 and p['flags'] & 1][0]
     nxt = min(p['va'] for p in patch_libs.phdrs(lib) if p['type'] == 1 and p['va'] > rx['va'])
-    AT = v['at']
-    assert rx['off'] == rx['va'] == v['text'] and rx['va'] + rx['fsz'] <= AT and AT + len(code) <= nxt
-    rows = [(AT + i, bytes(4), code[i:i + 4]) for i in range(0, len(code), 4)]
-    at, old = v['call']      # 最后才改调用的地方，没写完也不会用到
-    call = (0x94000000 | (AT - at) // 4).to_bytes(4, 'little')
-    rows.append((at, bytes.fromhex(old), call))
+    assert rx['off'] == rx['va'] == text and rx['va'] + rx['fsz'] <= put_at and put_at + len(code) <= nxt, ver
+    bl = [i for i in range(0, len(code), 4) if code[i + 3] >> 2 == 0x25]   # 补丁里唯一的 bl：property_get_int32
+    assert len(bl) == 1, '补丁代码里应只有一条 bl'
+    off = int.from_bytes(code[bl[0]:bl[0] + 4], 'little') & 0x3ffffff
+    assert put_at + bl[0] + ((off - (1 << 26) if off >> 25 else off) << 2) == plt_of(lib, 'property_get_int32'), ver
+    func = [(v, s) for n, v, s in dynsyms(lib) if n == NUPLAYER_FUNC]
+    assert len(func) == 1 and func[0][0] <= call_at < func[0][0] + func[0][1], ver
+    rows = [(put_at + i, bytes(4), code[i:i + 4]) for i in range(0, len(code), 4)]
+    # 最后才改调用的地方，没写完也不会用到
+    rows.append((call_at, bytes.fromhex(NUPLAYER_OLD), (0x94000000 | (put_at - call_at) // 4).to_bytes(4, 'little')))
     for at, old, new in rows:
-        assert lib[at:at + 4] == old, hex(at)
+        assert lib[at:at + 4] == old, (ver, hex(at))
     return ''.join('%x\t%s\t%s\t%s\n' % (a, o.hex(), n.hex(), ''.join('\\%03o' % b for b in n)) for a, o, n in rows if n != o).encode()
 
 FIX_APP_LEVELS = r'''# 以数据目录本身为准：里面所有文件设成和目录完全相同的标签（同安卓 installd），属主是 root 的改回 App。
@@ -424,12 +455,12 @@ def main():
     out['stock.conf'] += f'EFFECTS_PREV={EFFECTS_PREV}\nSKU_PREV={SKU_PREV}\n'.encode()
     out['stock.conf'] += f'SPAT_STOCK={SPAT_STOCK_SHA}\nSPAT_OURS={SPAT_OURS_SHA}\n'.encode()
     out['stock.conf'] += f'PLAYER_STOCK={PLAYER_SHA}\n'.encode()
-    for v in NUPLAYERS:
-        out['stock.conf'] += f"{v['conf']}={v['sha']}\n".encode()
+    # 认得的系统播放器版本：校验值:代码段位置:系统版本（指令表 nuplayer-<系统版本>.tsv）
+    out['stock.conf'] += ('NUPLAYER_STOCK="%s"\n' % ' '.join(f'{h}:{t:08x}:{v}' for v, _, h, t, _, _ in NUPLAYER)).encode()
     # PMA110/PMA120 的这两个系统播放器库和 PJZ110 逐字节相同（已核对哈希），补丁原样适用
     out['player.tsv'] = player_rows()
-    for v in NUPLAYERS:
-        out[v['tsv']] = nuplayer_rows(v)
+    for v, *rest in NUPLAYER:
+        out[f'nuplayer-{v}.tsv'] = nuplayer_rows(v, *rest)
     prop = dict(l.split('=', 1) for l in out['module.prop'].decode().splitlines())
     os.makedirs(DIST, exist_ok=True)
     dst = os.path.join(DIST, f"{prop['id']}-{prop['version']}.zip")
