@@ -1,6 +1,6 @@
 id=dolby_pjz110_fix
 name=杜比全景+解码器（Find X9 Ultra 移植版）
-version=1.5.5-pma120.1
-versionCode=185
+version=1.5.5-pma120.6
+versionCode=190
 author=科比（原模块）；Andrea-lyz（fix）
 description=杜比音效和解码。Find X9 Ultra（PMA110 / PMA120）移植版（基于 dolby-pjz110-fix），Android 17，需要元模块（推荐 NoMount 2.3.1 或更新）。

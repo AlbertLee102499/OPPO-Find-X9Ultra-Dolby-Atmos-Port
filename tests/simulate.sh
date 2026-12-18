@@ -195,6 +195,8 @@ start_boot() { # 重启后，内存里的替换和 NoMount 规则都会消失
   done
   : > "$ROOT/proc/1/mountinfo"
   : > "$ROOT/labels"
+  # 正常开机：init 加载了模块的启动配置，认识早期检查这个服务
+  sed -i '/^init\.svc\.mio-dolby-early=/d' "$ROOT/props" 2>/dev/null; echo init.svc.mio-dolby-early=stopped >> "$ROOT/props"
 }
 early() { bash "$P/early.sh"; }
 pfd() { bash "$D/post-fs-data.sh"; }
@@ -332,6 +334,24 @@ svc; sed -i '/svc_debug_pid.audioserver/d' "$ROOT/props"; bash "$D/service.sh"
 ok '音频服务不在：下次停用' '[ -e "$P/blocked" ]'
 new; start_boot; echo sys.boot_completed=1 >> "$ROOT/props"; echo 测试 > "$P/skip"; bash "$D/service.sh"
 ok '未生效时：只更新说明，不动应用' 'grep -qF "未生效：测试" "$D/module.prop" && [ ! -e "$ROOT/pmlog" ] && [ ! -e "$ROOT/installs" ]'
+# 临时 root：KernelSU 开机后才装上，init 不认识本模块的服务 → 开机完成后自动补应用（tmproot.sh apply）
+late_boot() { new; start_boot; sed -i '/^init\.svc\.mio-dolby-early=/d' "$ROOT/props"; echo sys.boot_completed=1 >> "$ROOT/props"
+  rm -f "$ROOT/tmproot-runs"; cp "$D/tmproot.sh" "$ROOT/tmproot.sh.real"
+  printf '%s\n' 'echo "$*" >> "$ROOT/tmproot-runs"' '[ -e "$ROOT/late_fail" ] && { echo "[x] 测试失败原因"; exit 1; }' \
+    'M=${0%/*}; . "$M/common.sh"; P=$(preinit_dir); boot_id > "$P/bound"; echo done' > "$D/tmproot.sh"; }
+late_end() { touch "$D/disable"; /usr/bin/sleep 0.5; mv -f "$ROOT/tmproot.sh.real" "$D/tmproot.sh"; rm -f "$D/disable" "$ROOT/late_fail"; }
+late_boot; touch "$D/skip_mount"; pfd
+ok '临时 root：post-fs-data 交给元模块加载文件' '[ ! -e "$D/skip_mount" ] && grep -q "^LATE_LOAD" "$D/.runtime/post-fs-data.log"'
+late_boot; bash "$D/service.sh"
+ok '临时 root：开机完成后自动补应用' '[ "$(cat "$ROOT/tmproot-runs")" = apply ] && grep -q "^LATE OK" "$D/.runtime/service.log" && grep -qF "临时 root" "$D/module.prop"'
+ok '临时 root：不走开机稳定检查（补应用自己会重启音频）' '! grep -q "STABLE" "$D/.runtime/service.log" && [ ! -e "$P/blocked" ]'
+late_end
+late_boot; touch "$ROOT/late_fail"; bash "$D/service.sh"
+ok '临时 root：补应用失败如实显示' 'grep -q "^LATE FAIL" "$D/.runtime/service.log" && grep -qF "测试失败原因" "$D/module.prop"'
+late_end
+late_boot; touch "$D/disable"; bash "$D/service.sh"
+ok '临时 root：模块停用时不补应用' '[ ! -e "$ROOT/tmproot-runs" ]'
+late_end
 svc; echo stock1 > "$ROOT/$MAN1"; bash "$D/service.sh"
 ok '清单中途变回原样：下次停用' 'grep -q 没有保持替换 "$P/blocked"'
 ok '不稳定时：不装 App、不动音效中心' '[ ! -e "$ROOT/installs" ] && [ ! -e "$ROOT/pmlog" ]'

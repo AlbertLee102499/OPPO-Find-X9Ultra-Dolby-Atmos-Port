@@ -7,6 +7,18 @@ mkdir -p "$R"
 exec > "$R/post-fs-data.log" 2>&1
 rm -f "$R/refuse" "$R/refuse.boot"
 P=$(preinit_dir)
+# 临时 root：KernelSU 是开机后才装上的，init 不认识本模块的早期检查（initrc 没加载），这时的 post-fs-data
+# 也是开机后才跑。早期检查没机会运行，但元模块（NoMount / Hybrid Mount 等）随后仍会加载模块文件——
+# 让它加载（普通挂载没法在系统分区里新增文件，杜比的库和服务大多是新增的），剩下的交给 service.sh 补应用。
+if [ -z "$(getprop init.svc.mio-dolby-early)" ] && [ ! -e "$M/disable" ] && [ -z "$(mount_problem)" ]; then
+    tab=$(printf '\t'); bad=0
+    while IFS="$tab" read -r source target size label; do
+        chcon "$label" "$M/$source" || bad=$((bad+1))
+    done < "$M/files.tsv"
+    rm -f "$M/skip_mount"
+    echo "LATE_LOAD 临时 root：交给元模块加载 label_failures=$bad"
+    exit 0
+fi
 if ! is_active; then
     touch "$M/skip_mount"
     echo "SKIP $(cat "$P/skip" 2>/dev/null)"

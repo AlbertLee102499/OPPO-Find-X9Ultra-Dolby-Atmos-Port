@@ -211,3 +211,9 @@
 
 ## 没测过
 有线（USB-C）耳机；扬声器下开空间音频；双声道 E-AC3 配合空间音频时不加环绕；QQ音乐里 AC4 播放中换声道（Salt 已测）。
+
+## 1.5.5-pma120.2–pma120.6（Find X9 Ultra 移植）
+- 临时 root 支持：KernelSU 在开机后才加载时，模块不再拒绝安装；开机完成后自动补应用（启动 hwservicemanager、杜比 HIDL / DMS / 解码服务，重启音频 HAL），并在后台盯着音频服务重启后重新应用。元模块（NoMount / Hybrid Mount 等）照常加载模块文件。
+- 状态页能显示由模块直接拉起的服务。
+- 液态玻璃 App（versionCode 49）：新底栏 LiquidDock，可拖动的透镜选中块、按压放大与色散、速度拉伸、边缘回弹；右侧同款玻璃圆钮；恢复往下翻收起底栏的动画。拖动 / 高光部分移植自 Kyant0/AndroidLiquidGlass（Apache-2.0）。
+- 电脑模拟测试新增临时 root 模式用例。

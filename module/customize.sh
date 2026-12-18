@@ -4,7 +4,9 @@ M="$MODPATH"
 . "$MODPATH/common.sh"
 
 [ "$KSU" = true ] || abort '只支持 KernelSU'
-/data/adb/ksud initrc --help >/dev/null 2>&1 || abort '这个 KernelSU 不支持 initrc'
+# 临时 root（开机后才装上 KernelSU）没有模块启动配置（initrc）也能用：每次开机完成后由 service.sh 自动补应用
+LATE_ONLY=
+/data/adb/ksud initrc --help >/dev/null 2>&1 || LATE_ONLY=1
 [ -x "$BB" ] || abort '缺少 KernelSU busybox'
 # OPPO Find X9 Ultra：PMA110 普通版、PMA120 卫星版，系统相同；下面还会逐个核对系统文件
 model=$(getprop ro.product.model)
@@ -179,3 +181,10 @@ fi
 ui_print '- 想在通知栏看当前音频信息：杜比 App → 高级 → 打开“通知显示音频信息”'
 ui_print "- 出错时自动存档到 $LOGS，可在 config.conf 里关"
 ui_print '- 默认不停用 OPLUS 音效中心，可在 config.conf 里改'
+if [ -n "$LATE_ONLY" ]; then
+    ui_print '- 这个 KernelSU 不支持模块启动配置（多见于临时 root）：'
+    ui_print '  每次拿到 root、开机完成后自动补应用（会重启一次音频，可能有一两秒无声），不用手动操作'
+    ui_print '  游戏杜比全景声要在系统启动早期换库，这种模式下不生效'
+else
+    ui_print '- 临时 root 下也能用：开机时没加载启动配置的话，开机完成后会自动补应用，不用手动操作'
+fi

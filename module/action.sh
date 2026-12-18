@@ -10,8 +10,29 @@ echo '【当前状态】'
 if is_active; then echo '本次开机：已启用'; else echo "本次开机：未启用。$(cat "$P/skip" 2>/dev/null)"; fi
 problem=$(mount_problem)
 echo "元模块（$(meta_name)）：${problem:-正常}"
+# 临时 root 下 init 不认识模块的服务，是模块直接拉起的：按进程看
+direct() { local p; for p in /proc/[0-9]*; do tr '\0' ' ' < "$p/cmdline" 2>/dev/null | grep -qF -- "$1" && return 0; done; return 1; }
+bin_of() {
+    case "$1" in
+        mio-dolby-hidl) echo /vendor/bin/hw/vendor.dolby.hardware.dms@2.0-service ;;
+        mio-dolby-dms) echo /system_ext/bin/hw/vendor.dolby.dms.service ;;
+        mio-dolby-codec) echo /system_ext/bin/hw/dolbycodecservice ;;
+        mio-dolby-spat) echo "$M/spat.sh" ;;
+        mio-dolby-info) echo "$M/audioinfo.sh" ;;
+        mio-dolby-spkwatch) echo "$M/spkwatch.sh" ;;
+    esac
+}
+svc_state() { # 服务名：init 的状态；init 不认识时看进程
+    local st b
+    st=$(getprop "init.svc.$1")
+    [ -n "$st" ] && { echo "$st"; return; }
+    b=$(bin_of "$1")
+    if [ -n "$b" ] && direct "$b"; then echo running; else echo ''; fi
+}
 for s in hwservicemanager mio-dolby-hidl mio-dolby-dms mio-dolby-codec vendor.audio-hal-aidl audioserver; do
-    echo "$s：$(getprop init.svc.$s)"
+    st=$(svc_state "$s")
+    [ -n "$(getprop init.svc.$s)" ] || [ -z "$st" ] || st="$st（模块直接运行）"
+    echo "$s：$st"
 done
 good=0
 bad=0
@@ -48,7 +69,7 @@ fi
 if ! grep -q '/libOplusSpatializerAidl\.so	' "$M/files.tsv"; then echo '双声道空间音频：未安装（实验功能，默认关闭；开启需改 STEREO_SPAT=1 后重刷）'
 elif [ "$(conf STEREO_SPAT)" = 0 ]; then echo '双声道空间音频：设置为不进'
 elif [ "$(getprop ro.audio.stereo_spatialization_enabled)" = true ]; then
-    if [ "$(getprop init.svc.mio-dolby-spkwatch)" = running ]; then
+    if [ "$(svc_state mio-dolby-spkwatch)" = running ]; then
         echo '双声道空间音频：已打开，只在耳机上（外放时模块自动关掉空间音频总开关，离开扬声器时放回去）'
     else
         echo "双声道空间音频：已打开，但外放保护没在运行——外放可能卡顿；$(tail -n 1 "$R/spkwatch.log" 2>/dev/null)"
@@ -78,7 +99,7 @@ c=$(/system/bin/sh "$M/atmoscheck.sh" status 2>/dev/null)
 echo "游戏杜比自检：${c:-还没跑（开机稳定后自动跑一次）}"
 case "$c" in 通过*) echo '  （自检以 root 身份运行；游戏若在 NoMount 里被排除、或开了“卸载模块”，游戏里仍会打不开）' ;; esac
 if [ "$(conf AUDIO_INFO)" = 0 ]; then echo '音频信息：设置为不提供'
-elif [ "$(getprop init.svc.mio-dolby-info)" = running ]; then echo '音频信息：后台小程序正常'
+elif [ "$(svc_state mio-dolby-info)" = running ]; then echo '音频信息：后台小程序正常'
 else echo "音频信息：后台小程序没在运行；$(tail -n 1 "$R/audioinfo.log" 2>/dev/null)"; fi
 show '早期检查' "$P/early.log"
 show '启动前检查' "$P/gate.log"

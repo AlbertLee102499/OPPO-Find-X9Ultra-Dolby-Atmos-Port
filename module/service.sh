@@ -6,6 +6,51 @@ R="$M/.runtime"
 mkdir -p "$R"
 exec > "$R/service.log" 2>&1
 P=$(preinit_dir) || { echo 'NO_PREINIT'; exit 0; }
+
+# ---- 临时 root：开机完成后自动补应用 ------------------------------------------------
+# 临时 root 是开机之后才把 KernelSU 装上的：init 早就过了 early-init，本模块的启动配置（initrc）
+# 没被加载——早期检查、杜比服务、各种“服务重启时补一下”的触发都不存在，post-fs-data 也是开机后才跑。
+# 判断依据：init 根本不认识早期检查这个服务。这时等开机完成，按 tmproot.sh 把能做的都补上，不用手动执行。
+# （正常开机 init 认识它，哪怕它判断“本次不启用”也会留下 stopped 状态，不会走到这里。）
+late_watch() {
+    # 没有 init 配置，系统播放器 / 音频 HAL 重启后没人补，这里每 20 秒看一眼进程号，变了就补
+    local media hal m h
+    media=$(getprop init.svc_debug_pid.media); hal=$(getprop init.svc_debug_pid.vendor.audio-hal-aidl)
+    while [ ! -e "$M/disable" ] && [ ! -e "$M/remove" ] && is_active; do
+        sleep 20
+        h=$(getprop init.svc_debug_pid.vendor.audio-hal-aidl); m=$(getprop init.svc_debug_pid.media)
+        if [ -n "$h" ] && [ "$h" != "$hal" ]; then
+            hal=$h; sleep 3; echo "$(date +%T) 音频 HAL 重启过，重设空间音频"; /system/bin/sh "$M/spat.sh" >/dev/null 2>&1
+        fi
+        if [ -n "$m" ] && [ "$m" != "$media" ]; then
+            media=$m; sleep 3; echo "$(date +%T) 系统播放器重启过，重打补丁"; /system/bin/sh "$M/player.sh" >/dev/null 2>&1
+        fi
+    done
+}
+if [ -z "$(getprop init.svc.mio-dolby-early)" ] && [ ! -e "$M/disable" ] && [ ! -e "$M/remove" ]; then
+    n=0
+    while [ "$(getprop sys.boot_completed)" != 1 ] && [ "$n" -lt 150 ]; do n=$((n+1)); sleep 2; done
+    [ "$(getprop sys.boot_completed)" = 1 ] || { echo 'LATE BOOT_NOT_COMPLETED'; exit 0; }
+    # 让开机后的东西先稳一稳再动音频
+    sleep 8
+    echo 'LATE 临时 root：开机完成后补应用'
+    set_status '临时 root：正在补应用'
+    /system/bin/sh "$M/tmproot.sh" apply > "$R/tmproot.log" 2>&1
+    err=$(grep '^\[x\]' "$R/tmproot.log" | tail -n 1)
+    if [ -n "$err" ] || ! is_active; then
+        set_status "未生效（临时 root 补应用失败）：${err#\[x\] }"
+        note "临时 root 补应用失败：${err#\[x\] }（详情 $R/tmproot.log）"
+        echo "LATE FAIL $err"
+        /system/bin/sh "$M/oplus-center.sh" restore
+        exit 0
+    fi
+    set_status '已启用（临时 root：开机完成后自动补应用；游戏杜比全景声在这种模式下不生效）'
+    echo 'LATE OK'
+    if [ "$(conf FREEZE_OPLUS)" = 1 ]; then /system/bin/sh "$M/oplus-center.sh" disable
+    else /system/bin/sh "$M/oplus-center.sh" restore; fi
+    late_watch >> "$R/late-watch.log" 2>&1 &
+    exit 0
+fi
 # AC4 多声道开关（解码器补丁读这个属性，每解一帧都看，什么时候设都生效）；属性重启就清，所以每次开机设一次。
 # 不放在 post-fs-data.sh：那时 init 在等脚本，setprop 可能卡住开机。
 if is_active && [ "$(conf AC4_MC)" != 0 ] && [ "$(conf FIX_SPAT)" != 0 ]; then

@@ -122,12 +122,39 @@ fun OldTheme(dark: Boolean, content: @Composable () -> Unit) {
 }
 
 /**
- * 页面在滚动（拖动、惯性滑动，横向的场景块、预设也算）时先让背景停止流动，
- * 这些帧留给列表和玻璃控件；停手约半秒后背景再接着动。
+ * 标签栏随滚动收起展开（iOS 26 / Apple Music 的做法）：往下翻内容时收成左下角一个小圆钮，
+ * 往上翻、拉到顶、点小圆钮、换页时展开。滚动时背景暂停流动，帧留给列表和玻璃。
  */
-private object ScrollHold : NestedScrollConnection {
+private class TabBarMinimizer(
+    private val scope: kotlinx.coroutines.CoroutineScope,
+    private val progress: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    private val threshold: Float,
+) : NestedScrollConnection {
+    private var acc = 0f
+
+    fun expand() = animate(0f)
+    private fun minimize() = animate(1f)
+    private fun animate(target: Float) {
+        if (progress.targetValue == target) return
+        scope.launch { progress.animateTo(target, IosMotion.snappy(0.001f)) }
+    }
+
+    /** dy：内容位移，负数是往下翻（内容往上走） */
+    fun onScrolled(dy: Float) {
+        if (dy == 0f) return
+        AmbientClock.hold()
+        if ((dy < 0f) != (acc < 0f)) acc = 0f
+        acc += dy
+        if (acc <= -threshold) { minimize(); acc = 0f } else if (acc >= threshold) { expand(); acc = 0f }
+    }
+
+    /** 头部追踪页是原 App 的 ScrollView：scrollY 增加 = 往下翻 */
+    fun onViewScrolled(deltaScrollY: Int) = onScrolled(-deltaScrollY.toFloat())
+
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (consumed != Offset.Zero || available != Offset.Zero) AmbientClock.hold()
+        if (consumed.y != 0f) onScrolled(consumed.y)
+        else if (available.y > 0f) expand()   // 已经在顶上还往下拉
+        if (consumed.x != 0f) AmbientClock.hold()
         return Offset.Zero
     }
 
@@ -165,8 +192,6 @@ private fun MainShell(
         add(GlasmioTabItem(Tab.Advanced, stringResource(R.string.advanced), SfSymbol.Gearshape))
         if (trackingVisible) add(GlasmioTabItem(Tab.Tracking, stringResource(R.string.tracking_tab), SfSymbol.RadioWaves))
     }
-    // 右边独立的圆钮：和原版界面底栏的切换按钮同一个图标、同一个位置
-    val styleItem = GlasmioTabItem(Tab.Style, stringResource(R.string.ui_style_original), SfSymbol.Layers, stringResource(R.string.ui_style_original))
 
     // 每页各自记住滚动位置（iOS 切标签再回来还在原处）；再点一次当前标签滚回顶部
     val homeList = rememberLazyListState()
@@ -174,8 +199,9 @@ private fun MainShell(
     val advList = rememberLazyListState()
     var trackingTop by remember { mutableIntStateOf(0) }
 
-    // 底栏不随滚动收起：收起/展开的玻璃形变和滚动叠在一起会掉帧
-    val compact = remember { mutableFloatStateOf(0f) }
+    val compact = remember { androidx.compose.animation.core.Animatable(0f) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val minimizer = remember(scope, density) { TabBarMinimizer(scope, compact, with(density) { 28.dp.toPx() }) }
 
     fun select(t: Tab) {
         if (t == Tab.Style) {
@@ -184,11 +210,12 @@ private fun MainShell(
             return
         }
         if (t != tab) {
-            haptic.tick()
             tab = t
+            minimizer.expand()
         }
     }
     fun reselect(t: Tab) {
+        minimizer.expand()
         val list: LazyListState? = when (t) {
             Tab.Home -> homeList
             Tab.Equalizer -> eqList
@@ -213,7 +240,7 @@ private fun MainShell(
                         .fillMaxSize()
                         .glassBackdropSource(pageBackdrop)
                         .trackBackdropPosition(pageBackdrop)
-                        .nestedScroll(ScrollHold),
+                        .nestedScroll(minimizer),
                 ) {
                     // 页面层自己也画一遍背景：页面没内容的地方（页尾、空白页）底栏折射到的是背景，不是透明黑
                     AmbientBackground(GlasmioTheme.colors.isDark)
@@ -242,28 +269,30 @@ private fun MainShell(
                             Tab.Tracking -> TrackingPage(
                                 selected = true,
                                 scrollToTop = trackingTop,
-                                onScrolled = { if (it != 0) AmbientClock.hold() },
+                                onScrolled = { minimizer.onViewScrolled(it) },
                             )
                             Tab.Style -> Unit
                         }
                     }
                 }
-                // iOS 26 的标签栏 + 独立的圆钮（像 Apple Music 的搜索钮）：两块玻璃挨在一起，按压时会像液体一样相互牵动
-                GlasmioNavigationBarWithTrailingItem(
-                    items = items,
-                    trailingItem = styleItem,
-                    selectedKey = tab,
-                    onSelected = { select(it) },
+                // 液态玻璃 Dock：选中块可以按住左右拖、松手吸附；右边独立圆钮切界面；往下翻收成小圆钮
+                LiquidDock(
+                    tabs = items.map { DockTab(it.key, it.label, it.symbol.systemName) },
+                    selected = tab,
+                    onSelect = { select(it) },
                     onReselect = { reselect(it) },
-                    onExpand = {},
-                    compactProgress = compact,
+                    trailingSymbol = BottomBarMetrics.ICON,
+                    trailingDescription = stringResource(R.string.ui_style_original),
+                    onTrailing = { select(Tab.Style) },
+                    compact = { compact.value },
+                    onExpand = { minimizer.expand() },
+                    backdrop = pageBackdrop,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(horizontal = BottomBarMetrics.side)
                         .padding(bottom = BottomBarMetrics.bottom),
-                    backdrop = pageBackdrop,
                 )
             }
         },
