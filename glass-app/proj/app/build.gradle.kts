@@ -10,7 +10,7 @@ android {
         applicationId = "org.lunaris.dolby"
         minSdk = 35
         targetSdk = 36
-        versionCode = 49
+        versionCode = 50
         versionName = "AlphaDroid-port-3.1.3-glass-20261207"
     }
     buildTypes {

@@ -122,7 +122,7 @@ sed -i "s|@PREINIT@|$P|g" "$MODPATH/initrc/dolby.rc" || abort '写入启动配�
 if grep -q '@PREINIT@' "$MODPATH/initrc/dolby.rc"; then abort '启动配置不完整'; fi
 
 # 更新模块时保留原来的设置
-for k in FREEZE_OPLUS FIX_AC3 FIX_SPAT AC4_MC AC4_IMS STEREO_SPAT AUDIO_INFO; do
+for k in FREEZE_OPLUS FIX_AC3 FIX_SPAT AC4_MC AC4_IMS STEREO_SPAT DIRECT_88K AUDIO_INFO; do
     old=$(sed -n "s/^$k=\([01]\).*/\1/p" "/data/adb/modules/$ID/config.conf" 2>/dev/null | tail -n 1)
     [ -z "$old" ] || sed -i "s/^$k=.*/$k=$old/" "$MODPATH/config.conf"
 done
@@ -176,7 +176,14 @@ elif [ "$game" = 3 ] && ! grep -qE "^AF_(STOCK|OUT)_[0-9]+=$(sha /system/lib64/l
     ui_print '- 系统 AudioFlinger 库和适配的版本不同，游戏杜比全景声不改，其他功能照常'
 else
     ui_print '- 游戏（如三角洲行动）可开杜比全景声，由杜比游戏音效渲染（和原生杜比机一样），可在 config.conf 里改'
-    ui_print '  （别在 NoMount 里排除游戏、也别给游戏开“卸载模块”，否则游戏看不到本模块）'
+    ui_print '  （别在 NoMount 里排除游戏，否则游戏看不到本模块）'
+fi
+# 已装本模块时读到的是改好的副本，也算正常
+if ! grep -qE "^EXT_(STOCK|OUT)=$(sha /system_ext/lib64/libaudiopolicyextimpl.so) " "$MODPATH/hiresdirect.sh" ||
+   ! grep -qE "^APM_(STOCK|OUT)=$(sha /system/lib64/libaudiopolicymanagerdefault.so) " "$MODPATH/hiresdirect.sh"; then
+    ui_print '- 88.2kHz 直通：本机的系统音频策略库还没适配，不改（96kHz 起照常直通），其他功能照常'
+else
+    ui_print '- 播放器申请直通时，88.2kHz 的歌也能直通（原来 96kHz 起），可在 config.conf 里关'
 fi
 ui_print '- 想在通知栏看当前音频信息：杜比 App → 高级 → 打开“通知显示音频信息”'
 ui_print "- 出错时自动存档到 $LOGS，可在 config.conf 里关"

@@ -30,7 +30,7 @@
         }
     .end annotation
 
-    .line 154
+    .line 176
     iput-object p1, p0, Lorg/lunaris/dolby/info/AudioInfo$1;->this$0:Lorg/lunaris/dolby/info/AudioInfo;
 
     invoke-direct {p0}, Landroid/media/AudioManager$AudioPlaybackCallback;-><init>()V
@@ -51,7 +51,7 @@
         }
     .end annotation
 
-    .line 156
+    .line 178
     iget-object p0, p0, Lorg/lunaris/dolby/info/AudioInfo$1;->this$0:Lorg/lunaris/dolby/info/AudioInfo;
 
     invoke-static {p0, p1}, Lorg/lunaris/dolby/info/AudioInfo;->-$$Nest$mupdate(Lorg/lunaris/dolby/info/AudioInfo;Ljava/util/List;)V

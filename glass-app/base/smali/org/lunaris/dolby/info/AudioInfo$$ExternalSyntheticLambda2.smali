@@ -3,7 +3,7 @@
 .source "D8$$SyntheticClass"
 
 # interfaces
-.implements Ljava/lang/Runnable;
+.implements Landroid/media/session/MediaSessionManager$OnActiveSessionsChangedListener;
 
 
 # instance fields
@@ -24,13 +24,13 @@
 
 
 # virtual methods
-.method public final run()V
-    .registers 1
+.method public final onActiveSessionsChanged(Ljava/util/List;)V
+    .registers 2
 
     .line 0
     iget-object p0, p0, Lorg/lunaris/dolby/info/AudioInfo$$ExternalSyntheticLambda2;->f$0:Lorg/lunaris/dolby/info/AudioInfo;
 
-    invoke-static {p0}, Lorg/lunaris/dolby/info/AudioInfo;->$r8$lambda$_tIY87kQHeyFzYV6Wf80hIRx2IQ(Lorg/lunaris/dolby/info/AudioInfo;)V
+    invoke-static {p0, p1}, Lorg/lunaris/dolby/info/AudioInfo;->$r8$lambda$CSk0mW8HZDTm2gnKNNEr4wCdcS4(Lorg/lunaris/dolby/info/AudioInfo;Ljava/util/List;)V
 
     return-void
 .end method

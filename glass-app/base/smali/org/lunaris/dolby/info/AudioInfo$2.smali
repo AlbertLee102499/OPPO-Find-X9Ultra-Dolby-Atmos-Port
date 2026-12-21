@@ -1,5 +1,5 @@
 .class Lorg/lunaris/dolby/info/AudioInfo$2;
-.super Landroid/content/BroadcastReceiver;
+.super Landroid/media/session/MediaController$Callback;
 .source "AudioInfo.java"
 
 
@@ -30,25 +30,34 @@
         }
     .end annotation
 
-    .line 160
+    .line 184
     iput-object p1, p0, Lorg/lunaris/dolby/info/AudioInfo$2;->this$0:Lorg/lunaris/dolby/info/AudioInfo;
 
-    invoke-direct {p0}, Landroid/content/BroadcastReceiver;-><init>()V
+    invoke-direct {p0}, Landroid/media/session/MediaController$Callback;-><init>()V
 
     return-void
 .end method
 
 
 # virtual methods
-.method public onReceive(Landroid/content/Context;Landroid/content/Intent;)V
-    .registers 3
+.method public onPlaybackStateChanged(Landroid/media/session/PlaybackState;)V
+    .registers 2
 
-    .line 161
+    .line 185
     iget-object p0, p0, Lorg/lunaris/dolby/info/AudioInfo$2;->this$0:Lorg/lunaris/dolby/info/AudioInfo;
 
-    const-wide/16 p1, 0x0
+    invoke-static {p0}, Lorg/lunaris/dolby/info/AudioInfo;->-$$Nest$msessionsChanged(Lorg/lunaris/dolby/info/AudioInfo;)V
 
-    invoke-static {p0, p1, p2}, Lorg/lunaris/dolby/info/AudioInfo;->-$$Nest$mkick(Lorg/lunaris/dolby/info/AudioInfo;J)V
+    return-void
+.end method
+
+.method public onSessionDestroyed()V
+    .registers 1
+
+    .line 186
+    iget-object p0, p0, Lorg/lunaris/dolby/info/AudioInfo$2;->this$0:Lorg/lunaris/dolby/info/AudioInfo;
+
+    invoke-static {p0}, Lorg/lunaris/dolby/info/AudioInfo;->-$$Nest$msessionsChanged(Lorg/lunaris/dolby/info/AudioInfo;)V
 
     return-void
 .end method

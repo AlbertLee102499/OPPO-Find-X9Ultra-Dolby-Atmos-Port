@@ -30,7 +30,7 @@
     .line 0
     iget-object p0, p0, Lorg/lunaris/dolby/info/AudioInfo$$ExternalSyntheticLambda3;->f$0:Lorg/lunaris/dolby/info/AudioInfo;
 
-    invoke-virtual {p0}, Lorg/lunaris/dolby/info/AudioInfo;->lambda$close$2$org-lunaris-dolby-info-AudioInfo()V
+    invoke-static {p0}, Lorg/lunaris/dolby/info/AudioInfo;->$r8$lambda$_tIY87kQHeyFzYV6Wf80hIRx2IQ(Lorg/lunaris/dolby/info/AudioInfo;)V
 
     return-void
 .end method
