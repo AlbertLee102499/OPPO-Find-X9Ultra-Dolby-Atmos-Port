@@ -26,10 +26,10 @@ M=${0%/*}
 . "$M/common.sh"
 NM="$NM_DIR/bin/nm"
 EXT=/system_ext/lib64/libaudiopolicyextimpl.so
-EXT_STOCK=a7fb4dbdbb173668d2962ddc2b9223441e164aeafd0a89dc670c17d61f15c2d0   # PJZ110 17.0.2.300 原厂
+EXT_STOCK=a7fb4dbdbb173668d2962ddc2b9223441e164aeafd0a89dc670c17d61f15c2d0   # PJZ110 / PMA120 17.0.2.300 原厂（两机逐字节相同）
 EXT_OUT=b1297128187a15cd361a3e5b859d4b0e6cede362b99f3d844facc2c8e38c1352     # 改完
 APM=/system/lib64/libaudiopolicymanagerdefault.so
-APM_STOCK=dd5f4c206c9a4f128485ea2178214791b9fe5ad73d4620e9bd725a80a54023f8   # PJZ110 17.0.2.300 原厂
+APM_STOCK=dd5f4c206c9a4f128485ea2178214791b9fe5ad73d4620e9bd725a80a54023f8   # PJZ110 / PMA120 17.0.2.300 原厂（两机逐字节相同）
 APM_OUT=1f7cbca8f48dc7ea6a6e505517938256af7edf1344c8cabbf76e3483a715f33f     # 改完
 LABEL=u:object_r:system_lib_file:s0
 sha() { set -- $(sha256sum "$1" 2>/dev/null); echo "$1"; }

@@ -181,7 +181,7 @@ fi
 # 已装本模块时读到的是改好的副本，也算正常
 if ! grep -qE "^EXT_(STOCK|OUT)=$(sha /system_ext/lib64/libaudiopolicyextimpl.so) " "$MODPATH/hiresdirect.sh" ||
    ! grep -qE "^APM_(STOCK|OUT)=$(sha /system/lib64/libaudiopolicymanagerdefault.so) " "$MODPATH/hiresdirect.sh"; then
-    ui_print '- 88.2kHz 直通：本机的系统音频策略库还没适配，不改（96kHz 起照常直通），其他功能照常'
+    ui_print '- 系统音频策略库和适配的版本不同，88.2kHz 直通不改（96kHz 起照常直通），其他功能照常'
 else
     ui_print '- 播放器申请直通时，88.2kHz 的歌也能直通（原来 96kHz 起），可在 config.conf 里关'
 fi
