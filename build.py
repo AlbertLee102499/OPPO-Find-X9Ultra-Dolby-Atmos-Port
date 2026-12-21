@@ -449,6 +449,11 @@ def main():
         b = z.read(src); out['early/' + name] = b
         v += f'{name}\t{target}\t{STOCK[target]}\t{sha(b)}\t{label}\n'
     out['early/vintf.tsv'] = v.encode()
+    # 手机上的 clearkey 清单和记录的版本不同时，安装脚本把这三条杜比服务加到本机那份的末尾（见 customize.sh）
+    ck = out['early/vintf/clearkey.xml'].decode()
+    blocks = re.findall(r'    <hal format="[a-z]+">\n.*?</hal>\n', ck, re.S)
+    assert len(blocks) == 4 and 'IDrmFactory/clearkey' in blocks[0] and all('clearkey' not in b for b in blocks[1:])
+    out['early/vintf/clearkey.add'] = ''.join(blocks[1:]).encode()
     out['stock.conf'] = f"EFFECTS_STOCK={STOCK['/odm/etc/audio_effects_config.xml']}\nEFFECTS_OURS={sha(out['system/odm/etc/audio_effects_config.xml'])}\n".encode()
     out['stock.conf'] += f'SKU_STOCK={sha(sku_raw)}\nSKU_OURS={sha(out[SKU_FX])}\n'.encode()
     # 覆盖安装时手机读到的是旧版模块挂上的那份：1.5.0 起加了游戏杜比音效，旧版（1.3.1～1.4.0）的也要认

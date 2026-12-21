@@ -851,6 +851,28 @@ ok '机型：PMA110 可以刷入' '! grep -q ABORT "$ROOT/flash.log" && grep -q 
 rm -rf "$N"; sed -i 's/^ro.product.model=.*/ro.product.model=PJZ110/' "$ROOT/props"; flash
 ok '机型：其他机型拒绝刷入' 'grep -q "ABORT 只支持 OPPO Find X9 Ultra" "$ROOT/flash.log"'
 sed -i 's/^ro.product.model=.*/ro.product.model=PMA120/' "$ROOT/props"
+
+# clearkey 清单写法和记录的不同（别的系统版本）：在本机那份末尾加上杜比服务，按新内容记账
+CK="$ROOT/$MAN2"
+ck10() { printf '<!--\n    Input:\n-->\n<manifest version="10.0" type="device">\n    <hal format="aidl">\n        <name>android.hardware.drm</name>\n        <fqname>IDrmFactory/clearkey</fqname>\n    </hal>\n</manifest>\n'; }
+row2() { sed -n 2p "$1" | cut -f"$2"; }
+start_boot; ck10 > "$CK"; H10=$(h "$CK"); rm -rf "$N"; flash
+ok 'clearkey 清单不同：按本机的重新生成并记账' '! grep -q ABORT "$ROOT/flash.log" && grep -q "已按本机的 android.hardware.drm-service.clearkey.xml 重新生成" "$ROOT/flash.log" && [ "$(row2 "$N/early/vintf.tsv" 3)" = "$H10" ] && [ "$(row2 "$N/early/vintf.tsv" 4)" = "$(h "$N/early/vintf/clearkey.xml")" ] && cmp -s "$N/early/vintf.tsv" "$P/vintf.tsv" && cmp -s "$N/early/vintf/clearkey.xml" "$P/vintf/clearkey.xml"'
+ok 'clearkey 清单不同：保留本机写法，杜比服务加在末尾' 'grep -q "version=\"10.0\"" "$N/early/vintf/clearkey.xml" && grep -q IDrmFactory/clearkey "$N/early/vintf/clearkey.xml" && grep -q "<name>vendor.dolby.dms</name>" "$N/early/vintf/clearkey.xml" && grep -q IComponentStore/default9 "$N/early/vintf/clearkey.xml" && [ "$(tail -n 1 "$N/early/vintf/clearkey.xml")" = "</manifest>" ] && [ "$(grep -c "<hal " "$N/early/vintf/clearkey.xml")" = 4 ]'
+rm -rf "$D"; mv "$N" "$D"; rm -f "$P/boot_try" "$P/bound"; start_boot; early
+ok 'clearkey 清单不同：开机照样替换上' 'bound && ours && [ "$(h "$CK")" = "$(row2 "$P/vintf.tsv" 4)" ]'
+flash
+ok 'clearkey 重新生成过的覆盖安装：用上次留的底稿，记账不变' '! grep -q ABORT "$ROOT/flash.log" && [ "$(row2 "$N/early/vintf.tsv" 3)" = "$H10" ] && [ "$(row2 "$N/early/vintf.tsv" 4)" = "$(row2 "$D/early/vintf.tsv" 4)" ]'
+start_boot; [ "$(h "$CK")" = "$H10" ] || ck10 > "$CK"
+O="$ROOT/data/adb/modules/other_drm/system/vendor/etc/vintf/manifest"; mkdir -p "$O"; ck10 > "$O/android.hardware.drm-service.clearkey.xml"
+rm -rf "$N"; flash
+ok 'clearkey 清单被别的模块改了：点名是哪个模块' 'grep -q "ABORT 系统清单被模块 other_drm 改过" "$ROOT/flash.log"'
+rm -rf "$ROOT/data/adb/modules/other_drm"
+sed 's#</manifest>#    <hal format="aidl">\n        <name>vendor.dolby.dms</name>\n    </hal>\n</manifest>#' "$D/early/vintf/clearkey.base.xml" > "$CK"; rm -rf "$N"; flash
+ok 'clearkey 清单里已经有杜比服务：拒绝刷入' 'grep -q "ABORT 系统清单里已经有杜比服务" "$ROOT/flash.log"'
+echo '<manifest version="10.0" type="device"></manifest>' > "$CK"; rm -rf "$N"; flash
+ok 'clearkey 清单格式不认识：拒绝刷入' 'grep -q "ABORT 系统清单与适配版本不同（格式不认识）" "$ROOT/flash.log"'
+echo stock2 > "$CK"
 echo
 echo "合计：通过 $pass，失败 $fail，用时 $SECONDS 秒"
 [ "$fail" = 0 ]

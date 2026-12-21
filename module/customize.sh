@@ -34,11 +34,50 @@ while IFS="$tab" read -r source target size label; do
     fi
 done < "$MODPATH/files.tsv"
 # 已装本模块时读到的是替换后的内容，也算正常
+# clearkey 清单是一个只有一条 DRM 服务的小文件，不同系统版本写法不同（例如 manifest version 8.0 / 9.0）：
+# 和记录的都不一样时，在手机自己的那份末尾加上杜比的三条服务，按新内容记账（开机时照样逐字节核对）
+CK_ADD="$MODPATH/early/vintf/clearkey.add"
+vintf_owner() { # 目标路径 → 带同一个文件的其他模块名
+    for d in /data/adb/modules/*/; do
+        n=${d%/}; n=${n##*/}
+        [ "$n" != "$ID" ] && [ ! -e "$d/disable" ] && [ ! -e "$d/remove" ] || continue
+        for f in "$d/system${1#${1%%/vendor/*}}" "$d/${1#${1%%/vendor/*}/}"; do
+            [ -e "$f" ] && { printf '%s' "$n"; return 0; }
+        done
+    done
+    return 1
+}
+ck_merge() { # 原清单 → 写好 $MODPATH/early/$source，并记下 stock / ours
+    if who=$(vintf_owner "$target"); then
+        abort "系统清单被模块 $who 改过：$target。请先在模块管理里停用或卸载 $who，重启后再装本模块"
+    fi
+    grep -q 'vendor\.dolby' "$1" && abort "系统清单里已经有杜比服务（可能还装着别的杜比模块，或没重启）：$target"
+    [ "$(grep -c '^</manifest>' "$1")" = 1 ] && grep -q 'IDrmFactory/clearkey' "$1" || abort "系统清单与适配版本不同（格式不认识）：$target"
+    cp "$1" "$MODPATH/early/vintf/clearkey.base.xml" || abort '准备系统清单失败'
+    awk -v add="$CK_ADD" '/^<\/manifest>/ { while ((getline l < add) > 0) print l } { print }' "$1" > "$MODPATH/early/$source" || abort '准备系统清单失败'
+    stock=$(sha "$1"); ours=$(sha "$MODPATH/early/$source")
+    [ "$stock" != "$ours" ] && grep -q 'vendor\.dolby\.dms' "$MODPATH/early/$source" || abort '准备系统清单失败'
+    ui_print "- 系统清单和记录的版本不同，已按本机的 $(basename "$target") 重新生成"
+}
+OLD_VT="/data/adb/modules/$ID/early/vintf.tsv"
+: > "$MODPATH/early/vintf.tsv.new"
 while IFS="$tab" read -r source target stock ours label; do
     now=$(sha "$target")
-    [ "$now" = "$stock" ] || [ "$now" = "$ours" ] || abort "系统清单与适配版本不同：$target"
-    [ "$(sha "$MODPATH/early/$source")" = "$ours" ] || abort "安装包损坏：$source"
+    if [ "$now" = "$stock" ] || [ "$now" = "$ours" ]; then
+        [ "$(sha "$MODPATH/early/$source")" = "$ours" ] || abort "安装包损坏：$source"
+    elif [ "$source" = vintf/clearkey.xml ] && [ -f "$CK_ADD" ]; then
+        # 覆盖安装：上次就是重新生成的，手机读到的是上次那份，原清单从上次留的底稿拿
+        base="$target"
+        old=$(awk -F'\t' -v s="$source" '$1 == s { print $3 " " $4 }' "$OLD_VT" 2>/dev/null)
+        b="/data/adb/modules/$ID/early/vintf/clearkey.base.xml"
+        if [ -n "$old" ] && [ "${old#* }" = "$now" ] && [ "$(sha "$b")" = "${old%% *}" ]; then base="$b"; fi
+        ck_merge "$base" </dev/null
+    else
+        abort "系统清单与适配版本不同：$target"
+    fi
+    printf '%s\t%s\t%s\t%s\t%s\n' "$source" "$target" "$stock" "$ours" "$label" >> "$MODPATH/early/vintf.tsv.new"
 done < "$MODPATH/early/vintf.tsv"
+mv -f "$MODPATH/early/vintf.tsv.new" "$MODPATH/early/vintf.tsv" || abort '准备系统清单失败'
 . "$MODPATH/stock.conf"
 # 音效配置对不上时，多半是别的音频模块（JamesDSP、ViPER4Android 等）挂了自己改过的配置：点名出来
 fx_owner() { # 相对路径（odm/…）→ 带同一份文件的其他模块名
