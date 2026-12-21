@@ -2,7 +2,7 @@
 
 把 [Andrea-lyz/dolby-pjz110-fix](https://github.com/Andrea-lyz/dolby-pjz110-fix)（一加 13 / PJZ110 的杜比全景声 + 解码器模块）移植到 **OPPO Find X9 Ultra（PMA120）· ColorOS 17 · KernelSU + NoMount**，并附带一套液态玻璃风格的杜比 App 界面。
 
-当前版本：`1.5.5-pma120.6`（同步上游 `1.5.5`）。上游原有功能和技术说明见 [README.upstream.md](README.upstream.md)，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：`1.5.6-pma120.1`（同步上游 `1.5.6`）。上游原有功能和技术说明见 [README.upstream.md](README.upstream.md)，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 原模块作者：科比；PJZ110 修复与增强：Andrea-lyz；Find X9 Ultra 移植与液态玻璃界面：本仓库。
 
@@ -13,7 +13,7 @@
 - **安装检查**：系统音效配置被其他模块（如 JamesDSP）改过时，安装中止并直接说出是哪个模块；兼容旧版本移植留下的配置。
 - **省电**：扬声器空间音频守护改为事件驱动（音频路由 / 空间音频回调），不再轮询；日志分 3 档。
 - **临时 root 自动应用**：用临时 root（开机后才加载 KernelSU）时，模块装好即可使用，开机完成后自动补应用杜比服务，无需手动执行；这种模式下游戏杜比全景声不生效。
-- **在线更新**：KernelSU 管理器里可直接检查更新（ 指向本仓库 Release，不会收到上游一加 13 版本）。
+- **在线更新**：KernelSU 管理器里可直接检查更新（`update.json` 指向本仓库 Release，不会收到上游一加 13 版本）。
 - **88.2 kHz 直通**：随上游 1.5.6 加入，但要改的系统音频策略库还没按 Find X9 Ultra 适配，本机上自动跳过。
 - **App 数据目录标签修复**：系统更新后数据目录 SELinux 标签错乱导致的闪退，开机自动修复。
 
