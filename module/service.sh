@@ -36,6 +36,8 @@ if [ -z "$(getprop init.svc.mio-dolby-early)" ] && [ ! -e "$M/disable" ] && [ ! 
     # 让开机后的东西先稳一稳再动音频
     sleep 8
     echo 'LATE 临时 root：开机完成后补应用'
+    # init 不认识模块的服务，直接拉起；放在补应用之前，补应用失败时“音乐”页也还能用
+    nohup /system/bin/sh "$M/audioinfo.sh" >/dev/null 2>&1 &
     set_status '临时 root：正在补应用'
     /system/bin/sh "$M/tmproot.sh" apply > "$R/tmproot.log" 2>&1
     err=$(grep '^\[x\]' "$R/tmproot.log" | tail -n 1)
@@ -71,6 +73,8 @@ fi
 n=0
 while [ "$(getprop sys.boot_completed)" != 1 ] && [ "$n" -lt 120 ]; do n=$((n+1)); sleep 2; done
 [ "$(getprop sys.boot_completed)" = 1 ] || { echo 'BOOT_NOT_COMPLETED'; note '开机没有完成'; exit 0; }
+# 后台小程序现在就启动，只服务“音乐”页；音频信息等杜比确认稳定后再放开（见 audioinfo.sh）
+[ -e "$M/disable" ] || [ -e "$M/remove" ] || setprop ctl.start mio-dolby-info
 # 双声道空间音频只给耳机：系统开机才读一次那个开关，没法随设备切；OPLUS 判断扬声器能不能用空间音频
 # 也不看系统的设备列表。所以开着 STEREO_SPAT 时常驻一个小程序：外放时关掉空间音频总开关，离开扬声器时放回去。
 # 1.3.1-pma120.10 把扬声器从设备列表里拿掉过（没用），先放回去
@@ -151,6 +155,8 @@ sync
 set_status '已生效'
 echo 'STABLE'
 [ ! -e "$M/disable" ] && [ ! -e "$M/remove" ] && [ ! -e "$M/update" ] || exit 0
+# 放开后台小程序的其余功能；它万一没在跑就再拉一次
+[ "$(conf AUDIO_INFO)" = 0 ] || : > "$R/info-full"
 setprop ctl.start mio-dolby-info
 if [ "$(conf FREEZE_OPLUS)" = 1 ]; then
     /system/bin/sh "$M/oplus-center.sh" disable

@@ -1,19 +1,18 @@
 #!/system/bin/sh
-# 给杜比 App 的“通知显示音频信息”提供系统音频状态。平时睡着，App 来问才干活。
+# 杜比 App 和模块之间的后台小程序：通知里的音频信息、“音乐”页的设置都经它转。平时睡着，App 来问才干活。
+# 开机完成就启动。标记 info-full 不在时它只服务“音乐”页（ColorOS 音乐增强和杜比互不依赖）；
+# 杜比确认稳定、而且 AUDIO_INFO 不是 0，service.sh / tmproot.sh 才放上标记，音频信息等其余功能随即可用。
 M=${0%/*}
 . "$M/common.sh"
 R="$M/.runtime"
 mkdir -p "$R"
 exec > "$R/audioinfo.log" 2>&1
-[ "$(conf AUDIO_INFO)" != 0 ] || { echo 'OFF 设置为不提供'; exit 0; }
 [ ! -e "$M/disable" ] && [ ! -e "$M/remove" ] || { echo 'SKIP 模块已停用'; exit 0; }
-P=$(preinit_dir)
-is_active && [ ! -e "$P/blocked" ] || { echo 'SKIP 本次开机没有启用模块'; exit 0; }
 n=0
 while [ "$n" -lt 10 ]; do
     n=$((n+1))
     echo "$(date +%T) 启动（第 $n 次）"
-    "$M/audioinfo" "$M/quiet.dex"
+    "$M/audioinfo" "$M/quiet.dex" "$R/info-full"
     sleep 10
 done
 echo 'STOP 小程序反复退出'

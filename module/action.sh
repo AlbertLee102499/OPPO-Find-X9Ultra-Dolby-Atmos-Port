@@ -101,7 +101,9 @@ c=$(/system/bin/sh "$M/atmoscheck.sh" status 2>/dev/null)
 echo "游戏杜比自检：${c:-还没跑（开机稳定后自动跑一次）}"
 case "$c" in 通过*) echo '  （自检以 root 身份运行；游戏若在 NoMount 里被排除，游戏里仍会打不开）' ;; esac
 if [ "$(conf AUDIO_INFO)" = 0 ]; then echo '音频信息：设置为不提供'
-elif [ "$(svc_state mio-dolby-info)" = running ]; then echo '音频信息：后台小程序正常'
+elif [ "$(svc_state mio-dolby-info)" = running ]; then
+    if [ -e "$R/info-full" ]; then echo '音频信息：后台小程序正常'
+    else echo '音频信息：等杜比确认稳定后开放（后台小程序在运行，“音乐”页可用）'; fi
 else echo "音频信息：后台小程序没在运行；$(tail -n 1 "$R/audioinfo.log" 2>/dev/null)"; fi
 show '早期检查' "$P/early.log"
 show '启动前检查' "$P/gate.log"

@@ -21,6 +21,7 @@ if [ "$1" = state ]; then
     printf 'master=%s\n' "$(enhance_setting)"
     on=0; enhance_on && on=1
     printf 'running=%s\n' "$on"
+    if enhance_pending; then echo masterpending=1; else echo masterpending=0; fi
     if [ -x /data/adb/modules/nomount/bin/nm ] && [ ! -e /data/adb/modules/nomount/disable ]; then echo nomount=1; else echo nomount=0; fi
 fi
 out=$(/system/bin/sh "$EN/common/webui.sh" "$@" 2>&1)

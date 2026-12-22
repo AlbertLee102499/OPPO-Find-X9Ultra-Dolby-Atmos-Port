@@ -590,17 +590,23 @@ ai() { new; start_boot; early; pfd; inject; gate; printf '#!/bin/bash
 echo "$*" >> "$ROOT/ai"
 ' > "$D/audioinfo"; /usr/bin/chmod +x "$D/audioinfo"; }
 ai; bash "$D/audioinfo.sh"
-ok '音频信息：退出会再启动，最多 10 次' '[ "$(wc -l < "$ROOT/ai")" = 10 ] && grep -qxF "$D/quiet.dex" "$ROOT/ai" && grep -q STOP "$D/.runtime/audioinfo.log"'
+ok '音频信息：退出会再启动，最多 10 次' '[ "$(wc -l < "$ROOT/ai")" = 10 ] && grep -qxF "$D/quiet.dex $D/.runtime/info-full" "$ROOT/ai" && grep -q STOP "$D/.runtime/audioinfo.log"'
 ai; sed -i 's/^AUDIO_INFO=.*/AUDIO_INFO=0/' "$D/config.conf"; bash "$D/audioinfo.sh"
-ok '音频信息：设置为不提供就不启动' '[ ! -e "$ROOT/ai" ]'
+ok '音频信息：设置为不提供时小程序照样启动，只服务音乐页' '[ -s "$ROOT/ai" ] && [ ! -e "$D/.runtime/info-full" ]'
 ai; touch "$D/disable"; bash "$D/audioinfo.sh"
 ok '音频信息：模块停用就不启动' '[ ! -e "$ROOT/ai" ]'
 ai; echo x > "$P/blocked"; bash "$D/audioinfo.sh"
-ok '音频信息：保护触发就不启动' '[ ! -e "$ROOT/ai" ]'
+ok '音频信息：保护触发时小程序照样启动，只服务音乐页' '[ -s "$ROOT/ai" ] && [ ! -e "$D/.runtime/info-full" ]'
 svc; bash "$D/service.sh"
-ok '音频信息：确认稳定后启动' 'grep -qx "ctl.start mio-dolby-info" "$ROOT/setprops"'
+ok '音频信息：确认稳定后放开全部功能' 'grep -qx "ctl.start mio-dolby-info" "$ROOT/setprops" && [ -e "$D/.runtime/info-full" ]'
+start_boot; early; pfd
+ok '音频信息：每次开机先收回，等再次确认稳定' '[ ! -e "$D/.runtime/info-full" ]'
+svc; sed -i 's/^AUDIO_INFO=.*/AUDIO_INFO=0/' "$D/config.conf"; bash "$D/service.sh"
+ok '音频信息：设置为不提供时，稳定后也不放开' 'grep -q STABLE "$D/.runtime/service.log" && [ ! -e "$D/.runtime/info-full" ]'
+new; start_boot; early; echo 测试 > "$P/skip"; rm -f "$P/bound"; echo sys.boot_completed=1 >> "$ROOT/props"; : > "$ROOT/setprops"; bash "$D/service.sh"
+ok '音乐页：杜比本次没生效时小程序也启动，但不放开其余功能' 'grep -qx "ctl.start mio-dolby-info" "$ROOT/setprops" && grep -q INACTIVE "$D/.runtime/service.log" && [ ! -e "$D/.runtime/info-full" ]'
 svc; sed -i 's/codec=running/codec=restarting/' "$ROOT/props"; bash "$D/service.sh"
-ok '音频信息：不稳定时不启动' '! grep -q "ctl.start mio-dolby-info" "$ROOT/setprops"'
+ok '音频信息：不稳定时不放开' '[ -e "$P/blocked" ] && [ ! -e "$D/.runtime/info-full" ]'
 ok '音频信息：登记了后台服务，不会自己启动' 'grep -A5 "^service mio-dolby-info " "$TPL/initrc/dolby.rc" | grep -qx "    disabled" && ! grep -q "start mio-dolby-info" "$TPL/initrc/dolby.rc"'
 first() { echo init.svc_debug_pid.vendor.audio-hal-aidl=66 >> "$ROOT/props"; : > "$ROOT/setprops"; bash "$D/spat.sh"; set -- $(marks); echo "$1"; }
 sp; dumps MULTICHANNEL 1 0x80; ok '标记：中途启动，耳机正在处理' '[ "$(first)" = 2 ]'
@@ -740,7 +746,7 @@ else
   echo '跳过  补丁：设备换算、问设备（没有 gcc）'
 fi
 if command -v gcc >/dev/null && command -v python3 >/dev/null; then
-  ok '音频信息：小程序 95 项' 'python3 "$HERE/tests/test_audioinfo.py" "$HERE/app/helper/audioinfo.c" > "$W/ai.log" 2>&1 && grep -qx "小程序合计：通过 95，失败 0" "$W/ai.log"'
+  ok '音频信息：小程序 98 项' 'python3 "$HERE/tests/test_audioinfo.py" "$HERE/app/helper/audioinfo.c" > "$W/ai.log" 2>&1 && grep -qx "小程序合计：通过 98，失败 0" "$W/ai.log"'
 else
   echo '跳过  音频信息小程序（没有 gcc 或 python3）'
 fi
@@ -901,6 +907,8 @@ bash "$D/enhance_ui.sh" master 0 > "$ROOT/ui.log"
 ok '音乐页：总开关写进 config.conf' 'grep -qx MUSIC_ENHANCE=0 "$D/config.conf" && grep -qx exit=0 "$ROOT/ui.log"'
 bash "$D/enhance_ui.sh" master 1 > /dev/null; bash "$D/enhance_ui.sh" 'rm -rf /' > "$ROOT/ui.log"; bash "$D/enhance_ui.sh" master 7 >> "$ROOT/ui.log"
 ok '音乐页：不认得的命令和参数一律拒绝' '[ "$(grep -c "^exit=2$" "$ROOT/ui.log")" = 2 ] && grep -qx MUSIC_ENHANCE=1 "$D/config.conf"'
+start_boot; pfd; bash "$D/enhance_ui.sh" state > "$ROOT/ui1.log"; bash "$D/enhance_ui.sh" master 0 >/dev/null; bash "$D/enhance_ui.sh" state > "$ROOT/ui2.log"; bash "$D/enhance_ui.sh" master 1 >/dev/null; bash "$D/enhance_ui.sh" state > "$ROOT/ui3.log"
+ok '音乐页：总开关改了报告待重启，改回来就不报' 'grep -qx masterpending=0 "$ROOT/ui1.log" && grep -qx masterpending=1 "$ROOT/ui2.log" && grep -qx masterpending=0 "$ROOT/ui3.log"'
 bash "$D/enhance_ui.sh" state > "$ROOT/ui.log"
 ok '音乐页：读状态带上总开关和 NoMount' 'grep -qx master=1 "$ROOT/ui.log" && grep -qx running=1 "$ROOT/ui.log" && grep -q "^nomount=" "$ROOT/ui.log" && grep -q "^template=" "$ROOT/ui.log" && tail -n 1 "$ROOT/ui.log" | grep -q "^exit="'
 echo

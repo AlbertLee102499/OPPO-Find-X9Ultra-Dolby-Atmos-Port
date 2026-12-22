@@ -1,7 +1,7 @@
 id=dolby_pjz110_fix
 name=杜比全景+解码器（Find X9 Ultra 移植版）
-version=1.6.0-pma120.1
-versionCode=193
+version=1.6.0-pma120.2
+versionCode=194
 author=科比（原模块）；Andrea-lyz（fix）
 description=杜比音效和解码，并入 ColorOS 音乐增强（88.2kHz 直通、系统音乐音效名单）。Find X9 Ultra（PMA110 / PMA120）移植版（基于 dolby-pjz110-fix），Android 17，需要元模块（推荐 NoMount 2.3.1 或更新）。
 updateJson=https://raw.githubusercontent.com/AlbertLee102499/OPPO-Find-X9Ultra-Dolby-Atmos-Port/main/update.json

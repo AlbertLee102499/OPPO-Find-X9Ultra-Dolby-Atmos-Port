@@ -7,7 +7,7 @@ NM_DIR=/data/adb/modules/nomount
 NM_MIN=785
 DOLBY_APP=org.lunaris.dolby
 LOGS=/data/adb/$ID/logs
-BASE_DESC='杜比音效和解码。Find X9 Ultra（PMA110 / PMA120）移植版（基于 dolby-pjz110-fix），Android 17，需要元模块（推荐 NoMount 2.3.1 或更新）。'
+BASE_DESC='杜比音效和解码，并入 ColorOS 音乐增强（88.2kHz 直通、系统音乐音效名单）。Find X9 Ultra（PMA110 / PMA120）移植版（基于 dolby-pjz110-fix），Android 17，需要元模块（推荐 NoMount 2.3.1 或更新）。'
 
 boot_id() { cat /proc/sys/kernel/random/boot_id; }
 
@@ -72,6 +72,12 @@ enhance_solo() {
         [ -d "$d" ] && [ ! -e "$d/disable" ] && [ ! -e "$d/remove" ] && { echo "${d##*/}"; return 0; }
     done
     return 1
+}
+# 本次开机时总开关是开是关（post-fs-data 记的）；和现在的设置不同 = 改过还没重启
+enhance_pending() {
+    local b s
+    read -r b s < "$M/.runtime/enhance.boot" 2>/dev/null || return 1
+    [ "$b" = "$(boot_id)" ] && [ "$s" != "$(enhance_setting)" ]
 }
 enhance_on() { [ "$(enhance_setting)" != 0 ] && [ -f "$EN/common/policy.sh" ] && ! enhance_solo >/dev/null; }
 # 不跑时也给状态页留一句

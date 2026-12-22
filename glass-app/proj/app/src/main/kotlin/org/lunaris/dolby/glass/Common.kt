@@ -97,9 +97,10 @@ fun SwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     first: Boolean = false,
     enabled: Boolean = true,
+    resetKey: Any? = null,
 ) {
-    // 先按点击结果显示；杜比回读到新值（或别处改了）时再跟上
-    var shown by remember(checked) { mutableStateOf(checked) }
+    // 先按点击结果显示；杜比回读到新值（或别处改了）时再跟上。没改成功时回读值不变，靠 [resetKey] 变化弹回去
+    var shown by remember(checked, resetKey) { mutableStateOf(checked) }
     val haptic = rememberHaptics()
     GlasmioListRow(
         title = title,
@@ -124,11 +125,12 @@ fun LevelSlider(
     range: IntRange,
     onCommit: (Int) -> Unit,
     enabled: Boolean = true,
+    resetKey: Any? = null,
     format: (Int) -> String = { it.toString() },
 ) {
     var dragging by remember { mutableFloatStateOf(Float.NaN) }
     // 松手后先停在新位置，不等杜比回读；回读值变了再以它为准
-    var committed by remember(value) { mutableStateOf<Int?>(null) }
+    var committed by remember(value, resetKey) { mutableStateOf<Int?>(null) }
     val shown = if (!dragging.isNaN()) dragging else (committed ?: value).toFloat()
     Column(Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

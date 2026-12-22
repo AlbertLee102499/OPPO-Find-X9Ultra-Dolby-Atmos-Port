@@ -93,8 +93,8 @@ def ok(what, cond, detail=None):
     global good, bad
     if cond: good += 1; print('通过 ', what)
     else: bad += 1; print('失败 ', what, '' if detail is None else detail)
-def start(x):
-    p = subprocess.Popen([x, '/m/quiet.dex'], env=env)
+def start(x, *more):
+    p = subprocess.Popen([x, '/m/quiet.dex', *more], env=env)
     for _ in range(50):
         try:
             s = socket.socket(socket.AF_UNIX); s.connect('\0' + name); s.close(); return p
@@ -229,6 +229,14 @@ try:
         ok('乱问“%s”：不回答、不出错' % t, ask(t)[0] in (b'', b'gone\n'))
     ok('超长、没有换行：不回答', ask(b'A' * 5000, True)[0] == b'')
     ok('问完还活着', p.poll() is None and ask('codecs')[0] != b'')
+finally: p.kill(); p.wait()
+flag = w + '/info-full'
+p = start(exe, flag)
+try:
+    ok('只服务音乐页：没有标记时照样回答 enhance', ask('enhance state')[0] == b'args:state\nexit=0\n')
+    ok('只服务音乐页：没有标记时别的一概不答', all(ask(q)[0] == b'' for q in ('flinger', 'hrircfg', 'ac4cfg', 'set_hrir 1', 'quiet', 'spatial_bridge')))
+    open(flag, 'w').close()
+    ok('只服务音乐页：标记出现后马上恢复全部功能，不用重启', ask('hrircfg')[0].startswith(b'hrircfg ') and ask('enhance state')[0] == b'args:state\nexit=0\n')
 finally: p.kill(); p.wait()
 other = w + '/other'; build(other, '/proc/1')   # 属主是 root 的目录：当前用户不是它
 if os.getuid() != 0:

@@ -5,7 +5,8 @@ M=${0%/*}
 R="$M/.runtime"
 mkdir -p "$R"
 exec > "$R/post-fs-data.log" 2>&1
-rm -f "$R/refuse" "$R/refuse.boot"
+rm -f "$R/refuse" "$R/refuse.boot" "$R/info-full"
+echo "$(boot_id) $(enhance_setting)" > "$R/enhance.boot"
 # ColorOS 音乐增强：和杜比互不依赖，放在最前面，杜比这次不启用也照常准备
 if enhance_on; then /system/bin/sh "$EN/post-fs-data.sh" >/dev/null 2>&1; echo "ENHANCE post-fs-data"; else enhance_off_status; echo "ENHANCE off"; fi
 P=$(preinit_dir)

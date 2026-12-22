@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -69,11 +70,13 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastFirstOrNull
@@ -137,21 +140,34 @@ fun <T> LiquidDock(
         else Color(0xFFFAFAFA).copy(alpha = 0.25f + 0.35f * diffusion)
 
     Row(modifier.height(DockHeight), verticalAlignment = Alignment.CenterVertically) {
-        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
-            val full = maxWidth
-            // 收起时：标签栏从整条缩成一个和右侧圆钮一样大的圆，靠左
-            val c = compact()
-            val barWidth = if (c <= 0f) full else lerp(full.value, DockHeight.value, EaseOut.transform(c)).dp
-            DockBar(
-                tabs = tabs, selected = selected, onSelect = onSelect, onReselect = onReselect,
-                compact = compact, onExpand = onExpand, backdrop = backdrop,
-                accent = accent, content = content, container = container, dark = dark,
-                width = barWidth,
-            )
-        }
+        DockBar(
+            tabs = tabs, selected = selected, onSelect = onSelect, onReselect = onReselect,
+            compact = compact, onExpand = onExpand, backdrop = backdrop,
+            accent = accent, content = content, container = container, dark = dark,
+            modifier = Modifier.weight(1f),
+        )
         Spacer(Modifier.width(BottomBarMetrics.gap))
         DockButton(trailingSymbol, trailingDescription, onTrailing, backdrop, container, content)
     }
+}
+
+/**
+ * 收起时宽度从整条缩到一个圆（靠左）。只在测量阶段读进度：动画每帧只重新量这一个节点，
+ * 不重组；里面的图标文字按整条宽度排好就不再动（见 [fixedWidth]）。
+ */
+private fun Modifier.collapsingWidth(compact: () -> Float): Modifier = layout { measurable, constraints ->
+    val w = barWidth(constraints.maxWidth.toFloat(), DockHeight.toPx(), compact()).fastRoundToInt()
+    val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+    layout(w, placeable.height) { placeable.place(0, 0) }
+}
+
+private fun barWidth(full: Float, circle: Float, compact: Float): Float =
+    if (compact <= 0f) full else lerp(full, circle, EaseOut.transform(compact.fastCoerceIn(0f, 1f)))
+
+/** 不管外面给多宽，都按 [width] 像素排、靠左放；多出来的由外面裁掉 */
+private fun Modifier.fixedWidth(width: Int): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(constraints.constrainWidth(width), placeable.height) { placeable.place(0, 0) }
 }
 
 @Composable
@@ -167,7 +183,7 @@ private fun <T> DockBar(
     content: Color,
     container: Color,
     dark: Boolean,
-    width: Dp,
+    modifier: Modifier = Modifier,
 ) {
     val count = tabs.size.coerceAtLeast(1)
     val selectedIndex = tabs.indexOfFirst { it.key == selected }.coerceAtLeast(0)
@@ -178,7 +194,11 @@ private fun <T> DockBar(
     val tabsNow by rememberUpdatedState(tabs)
     val selectedNow by rememberUpdatedState(selected)
 
-    BoxWithConstraints(Modifier.width(width).height(DockHeight), contentAlignment = Alignment.CenterStart) {
+    // 只在跨过这两个点时才重组一次，动画中间各帧不重组
+    val collapsed by remember(compact) { derivedStateOf { compact() > 0.5f } }
+    val gone by remember(compact) { derivedStateOf { compact() > 0.999f } }
+
+    BoxWithConstraints(modifier.height(DockHeight), contentAlignment = Alignment.CenterStart) {
         val density = LocalDensity.current
         val tabWidth = with(density) { (constraints.maxWidth.toFloat() - 8.dp.toPx()) / count }
         val scope = rememberCoroutineScope()
@@ -231,15 +251,21 @@ private fun <T> DockBar(
             }
         }
 
-        val expanded = { 1f - compact() }
-        val compactTap = Modifier.clickable(
+        // 标签在前半程就淡完，后半程当前页图标淡入，宽度变窄时不会看到半截文字
+        // 图标文字互不重叠，逐个调透明度就行（ModulateAlpha）：不用离屏缓冲，动画开头也不会闪一帧
+        val tabsAlpha = { (1f - 2f * compact()).fastCoerceIn(0f, 1f) }
+        val iconAlpha = { (2f * compact() - 1f).fastCoerceIn(0f, 1f) }
+        val innerWidth = (constraints.maxWidth - with(density) { 8.dp.roundToPx() }).coerceAtLeast(0)
+        val current = tabs.getOrNull(selectedIndex)
+        val expandTap = Modifier.clickable(
             interactionSource = remember { MutableInteractionSource() }, indication = null,
-            onClick = { haptic.tick(); onExpand() },
-        )
+            role = Role.Button, onClick = { haptic.tick(); onExpand() },
+        ).semantics { contentDescription = current?.label.orEmpty() }
 
         // 底：整条玻璃栏 + 普通颜色的图标文字
-        Row(
+        Box(
             Modifier
+                .collapsingWidth(compact)
                 .graphicsLayer { translationX = panelOffset }
                 .drawBackdrop(
                     backdrop = backdrop,
@@ -257,30 +283,35 @@ private fun <T> DockBar(
                 )
                 .then(highlight.modifier)
                 .height(DockHeight)
-                .fillMaxWidth()
                 .padding(4.dp)
-                .then(if (compact() > 0.5f) compactTap else Modifier),
-            verticalAlignment = Alignment.CenterVertically,
+                .clip(ContinuousCapsule)
+                .then(if (collapsed) expandTap else Modifier),
         ) {
-            Box(Modifier.fillMaxWidth().fillMaxHeight()) {
-                Row(Modifier.fillMaxWidth().fillMaxHeight().graphicsLayer { alpha = expanded() }) {
-                    tabs.forEachIndexed { i, t ->
-                        DockTabItem(t, content) {
-                            if (compact() > 0.5f) { haptic.tick(); onExpand() }
-                            else if (t.key == selectedNow) onReselectNow(t.key)
-                            else { haptic.tick(); onSelectNow(t.key) }
-                        }
-                    }
-                }
-                // 收起后：只剩当前页图标（主色）
-                Box(
-                    Modifier.fillMaxHeight().width(DockHeight - 8.dp).graphicsLayer { alpha = compact() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    SfIcon(tabs.getOrNull(selectedIndex)?.symbol ?: "", null, tint = accent, size = 24.dp)
+            Row(
+                Modifier
+                    .fixedWidth(innerWidth)
+                    .fillMaxHeight()
+                    .graphicsLayer { alpha = tabsAlpha(); compositingStrategy = CompositingStrategy.ModulateAlpha }
+                    .then(if (collapsed) Modifier.clearAndSetSemantics {} else Modifier),
+            ) {
+                tabs.forEach { t ->
+                    DockTabItem(t, content, selected = t.key == selected, onClick = if (collapsed) null else ({
+                        if (t.key == selectedNow) onReselectNow(t.key)
+                        else { haptic.tick(); onSelectNow(t.key) }
+                    }))
                 }
             }
+            // 收起后：只剩当前页图标（主色）
+            Box(
+                Modifier.fillMaxHeight().width(DockHeight - 8.dp).graphicsLayer { alpha = iconAlpha(); compositingStrategy = CompositingStrategy.ModulateAlpha },
+                contentAlignment = Alignment.Center,
+            ) {
+                SfIcon(current?.symbol ?: "", null, tint = accent, size = 24.dp)
+            }
         }
+
+        // 收成圆钮以后，下面两层（主色图标的录制层、选中块）都看不见，整个不画
+        if (gone) return@BoxWithConstraints
 
         // 主色那份图标：自己不显示，只录进 tabsBackdrop，选中块透过它看到主色图标
         CompositionLocalProvider(LocalDockTabScale provides { lerp(1f, 1.2f, drag.pressProgress) }) {
@@ -308,20 +339,21 @@ private fun <T> DockBar(
                     .graphicsLayer(colorFilter = ColorFilter.tint(accent)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                tabs.forEach { t -> DockTabItem(t, content, onClick = null) }
+                tabs.forEach { t -> DockTabItem(t, content, selected = false, onClick = null) }
             }
         }
 
         // 选中块：可以按住左右拖，松手吸附到最近的标签；按下时放大、透镜折射带色散
-        if (compact() < 0.999f) Box(
+        Box(
             Modifier
                 .padding(horizontal = 4.dp)
                 .graphicsLayer {
-                    translationX = drag.value * tabWidth + panelOffset
-                    alpha = expanded()
+                    // 收起途中被变窄的右边缘推着往左走，不会露到底栏外面
+                    val edge = barWidth(maxW, DockHeight.toPx(), compact()) - 8.dp.toPx() - tabWidth
+                    translationX = (drag.value * tabWidth).coerceAtMost(edge.coerceAtLeast(0f)) + panelOffset
+                    alpha = tabsAlpha()
                 }
-                .then(highlight.gestureModifier)
-                .then(drag.modifier)
+                .then(if (collapsed) Modifier else highlight.gestureModifier.then(drag.modifier))
                 .drawBackdrop(
                     backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
                     shape = { ContinuousCapsule },
@@ -352,7 +384,7 @@ private fun <T> DockBar(
 }
 
 @Composable
-private fun <T> androidx.compose.foundation.layout.RowScope.DockTabItem(t: DockTab<T>, color: Color, onClick: (() -> Unit)?) {
+private fun <T> androidx.compose.foundation.layout.RowScope.DockTabItem(t: DockTab<T>, color: Color, selected: Boolean, onClick: (() -> Unit)?) {
     val scale = LocalDockTabScale.current
     Column(
         Modifier
@@ -360,7 +392,7 @@ private fun <T> androidx.compose.foundation.layout.RowScope.DockTabItem(t: DockT
             .then(
                 if (onClick != null) Modifier.clickable(
                     interactionSource = null, indication = null, role = Role.Tab, onClick = onClick,
-                ) else Modifier,
+                ).semantics { this.selected = selected } else Modifier,
             )
             .fillMaxHeight()
             .weight(1f)

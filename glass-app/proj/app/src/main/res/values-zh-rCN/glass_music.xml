@@ -8,7 +8,7 @@
     <string name="music_solo_running">还装着独立的“ColorOS 音乐增强”模块，本模块里的这份不运行。卸载它并重启即可</string>
     <string name="music_need_nomount">需要 NoMount 元模块，当前不可用</string>
     <string name="music_status_after_reboot">重启后显示状态</string>
-    <string name="music_no_helper">连不上模块的后台小程序。请确认杜比模块已启用、config.conf 里 AUDIO_INFO 是 1，然后重启</string>
+    <string name="music_no_helper">连不上模块的后台小程序，正在重试。一直这样的话，请在 KernelSU 里确认杜比模块已启用，然后重启</string>
     <string name="music_change_failed">没改成功，请看模块目录里的 enhance.log</string>
     <string name="music_restart_saved">已保存，重启后生效</string>
     <string name="music_route_saved">已保存，手动切歌后生效</string>
@@ -101,4 +101,5 @@
     <string name="music_found">%1$d 个应用</string>
     <string name="music_common_player">播放器</string>
     <string name="music_remove_app">移除 %1$s</string>
+    <string name="music_starting">刚开机，模块还在启动，稍等会自动连上</string>
 </resources>

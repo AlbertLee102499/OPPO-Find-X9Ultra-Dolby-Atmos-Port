@@ -16,6 +16,8 @@
 //   enhance <子命令> [参数…]                    “ColorOS 音乐”页：交给模块的 enhance_ui.sh（它只认固定的子命令，逐个核对参数）。
 //                                              这里先挡一道：最多 6 段，每段只许字母、数字和 . _ + -，不经过 shell 拼接。
 //                                              在另起的进程里跑，读系统状态慢一点也不耽误别的提问
+// 第二个参数（可不给）是个标记文件：它不存在时只回答 enhance，别的一概不理——开机还没确认稳定、杜比这次没启用、
+// 或 config.conf 关了音频信息时，“音乐”页照样能用。每次提问时现看，出现了就恢复全部功能，不用重启本程序。
 //   spatial_bridge                             拉起 SpatialBridge 长连接：读系统头部姿态；按 App 指令回正、
 //                                              或临时旋转耳机里的声场（setSpatializerGlobalTransform）。
 //                                              这是唯一会改动系统声场的命令；断开、退出或被杀时自动清零复原。
@@ -83,6 +85,7 @@
 #define MAX_OUT (2 << 20)
 
 static const char *dex;      // 关通知用的小程序
+static const char *full;     // 标记文件：在才回答 enhance 以外的提问；NULL 表示不看
 
 static long now_ms(void) {
     struct timespec t;
@@ -837,6 +840,7 @@ static void serve(int s) {
     char *e = strchr(q, '\n');
     if (!e) return;
     *e = 0;
+    if (full && access(full, F_OK) && strncmp(q, "enhance ", 8)) return;
     int pid, fd;
     unsigned long long ino;
     char end;
@@ -872,6 +876,7 @@ static void serve(int s) {
 
 int main(int argc, char **argv) {
     dex = argc > 1 ? argv[1] : "/dev/null";
+    full = argc > 2 ? argv[2] : NULL;
     signal(SIGPIPE, SIG_IGN);
     umask(077);
     int l = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);

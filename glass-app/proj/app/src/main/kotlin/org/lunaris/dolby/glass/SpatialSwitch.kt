@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import org.lunaris.dolby.R
 
@@ -49,10 +50,14 @@ fun SpatialSwitchRow(onSpeaker: Boolean, first: Boolean = false) {
     if (remember { !SpatialControl.exists(c) }) return
     var on by remember { mutableStateOf(SpatialControl.isEnabled(c)) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            on = SpatialControl.isEnabled(c)
-            delay(1000)
+    // 只在页面看得见时跟，退到后台、熄屏就停
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                on = SpatialControl.isEnabled(c)
+                delay(1000)
+            }
         }
     }
     val subtitle = when {

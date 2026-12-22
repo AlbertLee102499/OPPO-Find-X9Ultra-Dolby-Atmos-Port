@@ -275,7 +275,8 @@ if do_it; then
     svc_start mio-dolby-spat once /system/bin/sh "$M/spat.sh"
     svc_known mio-dolby-crash && setprop ctl.start mio-dolby-crash 2>/dev/null
     svc_known mio-dolby-log && setprop ctl.start mio-dolby-log 2>/dev/null
-    [ "$(conf AUDIO_INFO)" != 0 ] && svc_start mio-dolby-info once /system/bin/sh "$M/audioinfo.sh"
+    [ "$(conf AUDIO_INFO)" = 0 ] || : > "$R/info-full"
+    svc_start mio-dolby-info once /system/bin/sh "$M/audioinfo.sh"
     if [ "$(conf STEREO_SPAT)" != 0 ] && [ "$(getprop ro.audio.stereo_spatialization_enabled)" = true ]; then
         svc_start mio-dolby-spkwatch once /system/bin/sh "$M/spkwatch.sh" && say '  外放保护小程序已启动'
     fi

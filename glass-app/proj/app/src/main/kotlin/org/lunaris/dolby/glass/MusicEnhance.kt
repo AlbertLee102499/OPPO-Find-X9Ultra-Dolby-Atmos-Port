@@ -27,7 +27,7 @@ object EnhanceClient {
         val message: String? get() = lines.filter { !it.contains('=') && !it.contains('|') }.joinToString("\n").ifBlank { null }
     }
 
-    /** 小程序没在跑（模块的 AUDIO_INFO=0、没装模块）时返回 null。要在后台线程调。 */
+    /** 小程序没在跑（刚开机、模块停用、没装模块）时返回 null。要在后台线程调。 */
     fun ask(vararg args: String): Reply? {
         if (args.isEmpty() || args.any { !SAFE.matches(it) }) return Reply(emptyList(), 2)
         return try {
@@ -63,6 +63,8 @@ data class MusicPlaying(val uid: Int, val output: String, val format: String, va
 
 data class MusicState(
     val master: Boolean = true,
+    /** 总开关改过但还没重启 */
+    val masterPending: Boolean = false,
     val running: Boolean = true,
     val nomount: Boolean = true,
     val version: String = "",
@@ -85,6 +87,8 @@ data class MusicState(
     val working get() = record == "active"
     /** 直通总开关改过但还没重启 */
     val directPending get() = record.isNotEmpty() && (record == "off") == direct
+    /** 有改动要重启才生效；总开关关着时，里面的选项改了也没有东西要生效 */
+    val restartNeeded get() = masterPending || (master && (directPending || policyPending))
 
     companion object {
         fun parse(lines: List<String>): MusicState {
@@ -104,6 +108,7 @@ data class MusicState(
             }
             return MusicState(
                 master = kv["master"] != "0",
+                masterPending = kv["masterpending"] == "1",
                 running = kv["running"] != "0",
                 nomount = kv["nomount"] != "0",
                 version = kv["version"].orEmpty(),

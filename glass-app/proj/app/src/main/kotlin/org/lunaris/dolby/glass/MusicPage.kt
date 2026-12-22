@@ -1,5 +1,6 @@
 package org.lunaris.dolby.glass
 
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
@@ -25,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -43,6 +45,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.kyant.capsule.ContinuousRoundedRectangle
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
@@ -57,11 +62,16 @@ import io.github.neoruaa.glasmio.ui.GlasmioTextField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.lunaris.dolby.R
 
 private enum class MusicSection { Direct, Effect, About }
 private enum class PickerFor { Player, Effect }
+
+/** 开机后这段时间内连不上，当作模块还在启动 */
+private const val STARTING_MILLIS = 150_000L
 
 private val MusicTint = Color(0xFFFF375F)
 
@@ -77,7 +87,12 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
     val bottom = pageBottomPadding(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
 
     var state by remember { mutableStateOf<MusicState?>(null) }
-    var noHelper by remember { mutableStateOf(false) }
+    // 连不上小程序：null 还没试过；刚开机时它要等系统起来，和真的没在跑分开说
+    var offline by remember { mutableStateOf<Int?>(null) }
+    // 没改成功时加一，让开关、分段、滑杆弹回实际的值
+    var revert by remember { mutableIntStateOf(0) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val changes = remember { Mutex() }
     var section by rememberSaveable { mutableStateOf(MusicSection.Direct) }
     var picker by remember { mutableStateOf<PickerFor?>(null) }
     val unfolded = remember { mutableStateOf(setOf<String>()) }
@@ -85,10 +100,14 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
 
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 
-    suspend fun load() {
+    /** 读一遍设置和状态；连不上返回 false */
+    suspend fun load(): Boolean {
         val r = withContext(Dispatchers.IO) { EnhanceClient.ask("state") }
-        noHelper = r == null
-        if (r == null) return
+        if (r == null) {
+            offline = if (SystemClock.elapsedRealtime() < STARTING_MILLIS) R.string.music_starting else R.string.music_no_helper
+            return false
+        }
+        offline = null
         val s = MusicState.parse(r.lines)
         state = s
         // 打开页面时正在放的那个播放器排第一、展开
@@ -96,28 +115,36 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
             pinned = s.playing.firstNotNullOfOrNull { p -> s.apps.firstOrNull { it.uid != null && it.uid % 100000 == p.uid } }?.name ?: ""
             pinned?.takeIf { it.isNotEmpty() }?.let { unfolded.value = unfolded.value + it }
         }
+        return true
     }
 
     /** 改一项：成功就提示 [done]（null 不提示），失败说原因；之后重新读一遍 */
     fun change(vararg args: String, done: String? = null) {
         scope.launch {
-            val r = withContext(Dispatchers.IO) { EnhanceClient.ask(*args) }
-            when {
-                r == null -> toast(context.getString(R.string.music_no_helper))
-                !r.ok -> toast(r.message ?: context.getString(R.string.music_change_failed))
-                done != null -> toast(done)
+            // 连着点几下时一项一项来，免得后读到的旧状态盖住新的
+            changes.withLock {
+                val r = withContext(Dispatchers.IO) { EnhanceClient.ask(*args) }
+                when {
+                    r == null -> toast(context.getString(R.string.music_no_helper))
+                    !r.ok -> toast(r.message ?: context.getString(R.string.music_change_failed))
+                    done != null -> toast(done)
+                }
+                load()
+                if (r == null || !r.ok) revert++
             }
-            load()
         }
     }
 
-    LaunchedEffect(Unit) { load() }
-    // 页面开着时每 4 秒看一眼正在放什么
-    LaunchedEffect(section) {
-        while (section == MusicSection.Direct) {
-            delay(4000)
-            val r = withContext(Dispatchers.IO) { EnhanceClient.ask("playing") } ?: continue
-            state = state?.copy(playing = MusicState.parsePlaying(r.lines))
+    // 只在页面看得见时查：进来（或从后台回来）读一遍，连不上就每 3 秒再试；
+    // “直通”那一栏每 4 秒看一眼正在放什么。退到后台、熄屏就停。
+    LaunchedEffect(lifecycle, section) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (!changes.withLock { load() }) delay(3000)
+            while (section == MusicSection.Direct) {
+                delay(4000)
+                val r = withContext(Dispatchers.IO) { EnhanceClient.ask("playing") } ?: continue
+                state = state?.copy(playing = MusicState.parsePlaying(r.lines))
+            }
         }
     }
 
@@ -136,7 +163,7 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
         if (s == null) {
             item {
                 Text(
-                    stringResource(if (noHelper) R.string.music_no_helper else R.string.loading),
+                    stringResource(offline ?: R.string.loading),
                     style = IosTypography.body,
                     color = GlasmioTheme.colors.secondaryContent,
                     modifier = Modifier.fillMaxWidth().padding(24.dp),
@@ -163,11 +190,11 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
                     checked = s.master,
                     onCheckedChange = { on -> change("master", if (on) "1" else "0", done = restartText) },
                     first = true,
+                    resetKey = revert,
                 )
             }
         }
-        val pending = s.directPending || s.policyPending
-        if (pending) item { RestartRow() }
+        if (s.restartNeeded) item(key = "restart") { RestartRow() }
 
         item {
             PickSegmented(
@@ -208,6 +235,7 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
                             lab = s.lab,
                             tidal = s.tidal,
                             open = app.name in unfolded.value,
+                            revert = revert,
                             onToggle = {
                                 unfolded.value = if (app.name in unfolded.value) unfolded.value - app.name else unfolded.value + app.name
                             },
@@ -249,6 +277,7 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
                         VolumeControl(
                             modes = listOf("number" to stringResource(R.string.music_volume_auto), "off" to stringResource(R.string.music_volume_off)),
                             value = s.volume,
+                            revert = revert,
                             onCommit = { change("volume", it) },
                         )
                         SwitchRow(
@@ -257,6 +286,7 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
                             symbol = "waveform.path",
                             tint = MusicTint,
                             checked = s.direct,
+                            resetKey = revert,
                             onCheckedChange = { change("direct", if (it) "1" else "0", done = restartText) },
                         )
                         SwitchRow(
@@ -265,6 +295,7 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
                             symbol = "dial.medium.fill",
                             tint = TileColors.dialogue,
                             checked = s.resampler,
+                            resetKey = revert,
                             onCheckedChange = { change("resampler", if (it) "1" else "0", done = context.getString(R.string.music_next_song)) },
                         )
                     }
@@ -305,6 +336,7 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
                                 symbol = "dot.radiowaves.left.and.right",
                                 tint = TileColors.surround,
                                 checked = system || stereo == "1",
+                                resetKey = revert,
                                 enabled = !system,
                                 onCheckedChange = { on ->
                                     change("stereo", name, if (on) "1" else "0",
@@ -342,7 +374,6 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
                                 onClick = {
                                     if (s.template != key) {
                                         haptic.tick()
-                                        state = s.copy(template = key)
                                         change("template", key, done = restartText)
                                     }
                                 },
@@ -364,6 +395,7 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
                             symbol = "flask.fill",
                             tint = TileColors.bass,
                             checked = s.lab,
+                            resetKey = revert,
                             onCheckedChange = { on ->
                                 change("lab", if (on) "1" else "0",
                                     done = context.getString(if (on) R.string.music_lab_on else R.string.music_next_song))
@@ -460,6 +492,7 @@ private fun PlayerCard(
     lab: Boolean,
     tidal: String,
     open: Boolean,
+    revert: Int,
     onToggle: () -> Unit,
     onRoute: (String) -> Unit,
     onVolume: (String) -> Unit,
@@ -492,6 +525,7 @@ private fun PlayerCard(
                 PickSegmented(
                     items = listOf("default" to stringResource(R.string.music_route_default), "direct" to stringResource(R.string.music_route_direct)),
                     value = if (app.route == "default") "default" else "direct",
+                    resetKey = revert,
                     onPick = { onRoute(if (it == "direct" && app.route == "all") "all" else it) },
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -507,6 +541,7 @@ private fun PlayerCard(
                     PickSegmented(
                         items = listOf("direct" to stringResource(R.string.music_rates_88), "all" to stringResource(R.string.music_rates_all)),
                         value = app.route,
+                        resetKey = revert,
                         onPick = onRoute,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -520,6 +555,7 @@ private fun PlayerCard(
                     "off" to stringResource(R.string.music_volume_off),
                 ),
                 value = app.volume,
+                revert = revert,
                 onCommit = onVolume,
             )
             if (app.name == TIDAL && tidal != "none") {
@@ -529,6 +565,7 @@ private fun PlayerCard(
                     symbol = "waveform",
                     tint = TileColors.device,
                     checked = tidal == "on",
+                    resetKey = revert,
                     enabled = tidal != "other",
                     onCheckedChange = onTidal,
                 )
@@ -562,13 +599,15 @@ private fun FieldNote(text: String) {
  * [modes] 里 key 为 "number" 的那一项代表数字。
  */
 @Composable
-private fun VolumeControl(modes: List<Pair<String, String>>, value: String, onCommit: (String) -> Unit) {
+private fun VolumeControl(modes: List<Pair<String, String>>, value: String, revert: Int, onCommit: (String) -> Unit) {
     val isNumber = value != "global" && value != "off"
-    var number by remember { mutableStateOf(if (isNumber) value.removePrefix("+") else "0") }
-    var mode by remember(value) { mutableStateOf(if (isNumber) "number" else value) }
+    // 切到“不补偿”再切回来还记得原来的数字；没改成功时回到实际的值
+    var number by remember(revert) { mutableStateOf(if (isNumber) value.removePrefix("+") else "0") }
+    var mode by remember(value, revert) { mutableStateOf(if (isNumber) "number" else value) }
     PickSegmented(
         items = modes,
         value = mode,
+        resetKey = revert,
         onPick = { m -> mode = m; onCommit(if (m == "number") number else m) },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
     )
@@ -577,6 +616,7 @@ private fun VolumeControl(modes: List<Pair<String, String>>, value: String, onCo
             label = stringResource(R.string.music_volume_slider),
             value = number.toIntOrNull() ?: 0,
             range = -12..12,
+            resetKey = revert,
             onCommit = { v -> number = v.toString(); onCommit(number) },
             format = { decibel(it) },
         )

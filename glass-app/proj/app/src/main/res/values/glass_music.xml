@@ -8,7 +8,7 @@
     <string name="music_solo_running">The standalone module is still installed, so this built-in copy stays idle. Uninstall it and restart</string>
     <string name="music_need_nomount">Needs the NoMount metamodule, which is not available</string>
     <string name="music_status_after_reboot">Status shows after a restart</string>
-    <string name="music_no_helper">Can’t reach the module’s background helper. Make sure the Dolby module is enabled and AUDIO_INFO is 1 in config.conf, then restart</string>
+    <string name="music_no_helper">Can’t reach the module’s background helper; retrying. If this stays, make sure the Dolby module is enabled in KernelSU and restart</string>
     <string name="music_change_failed">Not changed. See enhance.log in the module folder</string>
     <string name="music_restart_saved">Saved. Takes effect after a restart</string>
     <string name="music_route_saved">Saved. Takes effect when you change songs</string>
@@ -101,4 +101,5 @@
     <string name="music_found">%1$d apps</string>
     <string name="music_common_player">Player</string>
     <string name="music_remove_app">Remove %1$s</string>
+    <string name="music_starting">The phone has just started and the module is still loading. This page will connect by itself</string>
 </resources>
