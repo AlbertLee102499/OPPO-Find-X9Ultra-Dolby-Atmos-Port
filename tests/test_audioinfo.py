@@ -31,6 +31,10 @@ cfile = w + '/config.conf'
 open(sp_bin, 'w').write('#!/bin/bash\necho "$1=$2" >> "%s"\n' % pfile)
 open(pfile, 'w').write('debug.mio.dolby.ac4mc=12\ndebug.mio.dolby.ac4ims=0\ndebug.mio.dolby.ac4tune=2\n')
 open(cfile, 'w').write('# keep comment\nAC4_MC=1\nAC4_IMS=0\nAC4_TUNE=2\nSAVE_LOG=1\n')
+# 假的 enhance_ui.sh：原样回参数；slow 装作读系统状态要 2 秒
+enh = w + '/enhance_ui.sh'
+open(enh, 'w').write('#!/bin/bash\n[ "$1" = slow ] && sleep 2\necho "args:$*"\necho exit=0\n')
+os.chmod(enh, 0o755)
 # 假的 hrir.sh：记住档位；档 1 装作失败（例如原厂文件不对）
 hrir = w + '/hrir.sh'
 open(hrir, 'w').write('''#!/bin/bash
@@ -46,7 +50,7 @@ exe = w + '/audioinfo'
 q = lambda k, v: '-D%s="%s"' % (k, v)
 def build(out, data):
     subprocess.check_call(['gcc', '-O1', '-g', '-fsanitize=address,undefined', '-Wall', '-Wextra', '-Wno-unused-result', '-D_GNU_SOURCE', '-include', 'stddef.h', '-include', 'strings.h', q('SOCKET_NAME', name), q('APP_DATA', data),
-                           q('DUMPSYS', fake), q('APP_PROCESS', app), q('MUSIC', music), q('PROC', w + '/proc'), q('LOGCAT', w + '/logcat'), q('LOGS_DIR', w + '/logs'), q('SETPROP', sp_bin), q('MODULE_CONF', cfile), q('SH', '/bin/bash'), q('HRIR_SH', hrir), src, '-o', out])
+                           q('DUMPSYS', fake), q('APP_PROCESS', app), q('MUSIC', music), q('PROC', w + '/proc'), q('LOGCAT', w + '/logcat'), q('LOGS_DIR', w + '/logs'), q('SETPROP', sp_bin), q('MODULE_CONF', cfile), q('SH', '/bin/bash'), q('HRIR_SH', hrir), q('ENHANCE_SH', enh), src, '-o', out])
 # 假的 logcat：记下参数，吐出 logcat.out；假的模块日志：旧的线程、别的进程的同号线程、同一线程更早的记录
 open(w + '/logcat', 'w').write('#!/bin/bash\necho "$*" > %s/logcat.args\ncat %s/logcat.out 2>/dev/null\n' % (w, w))
 os.chmod(w + '/logcat', 0o755)
@@ -185,6 +189,14 @@ try:
     ok('set_hrir 2：切回默认', ask('set_hrir 2')[0] == b'ok\n' and 'HRIR=2\n' in open(cfile).read())
     for badq in ('set_hrir 4', 'set_hrir -1', 'set_hrir 2;id', 'set_hrir', 'set_hrir 22'):
         ok('乱设“%s”：拒绝执行' % badq, ask(badq)[0] == b'')
+    ok('音乐页：子命令和参数原样交给 enhance_ui.sh', ask('enhance state')[0] == b'args:state\nexit=0\n' and ask('enhance app com.aspiro.tidal direct -3')[0] == b'args:app com.aspiro.tidal direct -3\nexit=0\n')
+    ok('音乐页：多个空格也切得开', ask('enhance  volume  off')[0] == b'args:volume off\nexit=0\n')
+    for badq in ('enhance', 'enhance ', 'enhance state;id', 'enhance $(id)', 'enhance a`id`', 'enhance a b c d e f g', 'enhance ' + 'x' * 65, 'enhance a|b', 'enhance a/b'):
+        ok('音乐页：乱给“%s”：拒绝执行' % badq[:24], ask(badq)[0] == b'')
+    th = threading.Thread(target=lambda: slow.append(ask('enhance slow')[0])); slow = []; th.start(); time.sleep(0.3)
+    t0 = time.time(); fast = ask('hrircfg')[0]
+    ok('音乐页：慢命令在另起的进程里跑，不耽误别的提问', fast.startswith(b'hrircfg ') and time.time() - t0 < 1.0)
+    th.join(); ok('音乐页：慢命令跑完照样回答', slow == [b'args:slow\nexit=0\n'])
     ok('蓝牙：只要编码那一行，前面夹着空字符也读得到', ask('bluetooth')[0] == b'mCodecConfig: {codecName:LDAC}\n')
     sp = ask('spatial')[0].decode(); ok('空间音频：提取 Spatializer 头与自动回正信息，不带日志', 'Desired: WORLD_RELATIVE' in sp and 'secret' not in sp and 'autoRecenterWindowDuration: 6000' in sp and 'LastRecenterHead: 12-06 13:30:12.780' in sp)
     hp = ask('headpose')[0].decode(); ok('头部姿态：提取最新一条头追事件', 'name=Test Buds\n' in hp and 'pose=10.200000 -0.1500 -0.6900 -2.9500' in hp)

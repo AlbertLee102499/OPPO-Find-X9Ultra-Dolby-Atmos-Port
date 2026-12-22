@@ -6,6 +6,8 @@ R="$M/.runtime"
 mkdir -p "$R"
 exec > "$R/post-fs-data.log" 2>&1
 rm -f "$R/refuse" "$R/refuse.boot"
+# ColorOS 音乐增强：和杜比互不依赖，放在最前面，杜比这次不启用也照常准备
+if enhance_on; then /system/bin/sh "$EN/post-fs-data.sh" >/dev/null 2>&1; echo "ENHANCE post-fs-data"; else enhance_off_status; echo "ENHANCE off"; fi
 P=$(preinit_dir)
 # 临时 root：KernelSU 是开机后才装上的，init 不认识本模块的早期检查（initrc 没加载），这时的 post-fs-data
 # 也是开机后才跑。早期检查没机会运行，但元模块（NoMount / Hybrid Mount 等）随后仍会加载模块文件——
@@ -49,5 +51,3 @@ fi
 echo "LOAD label_failures=$bad"
 # 游戏杜比全景声：系统 OpenSL ES 库要在 zygote 启动前换好（见 atmosgame.sh）
 /system/bin/sh "$M/atmosgame.sh" | tail -n 1
-# 88.2 kHz 直通：系统音频策略库要在 audioserver 启动前换好（见 hiresdirect.sh）
-/system/bin/sh "$M/hiresdirect.sh" | tail -n 1

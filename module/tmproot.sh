@@ -236,12 +236,8 @@ restart_svc() { # 服务名：先 ctl.restart，不行就直接杀，init 会拉
 if do_it; then
     # 杜比服务先起，音频 HAL 重启时就能连上
     start_daemons
-    # 88.2 kHz 直通：音频策略库要在 audioserver 重启前换好；只能用 NoMount 路径规则
-    if [ "$BACKEND" = nm ]; then
-        /system/bin/sh "$M/hiresdirect.sh" | tail -n 1 | sed 's/^/  /'
-    elif [ "$(conf DIRECT_88K)" != 0 ]; then
-        say '  88.2kHz 直通要用 NoMount 路径规则，普通 bind 模式跳过'
-    fi
+    # ColorOS 音乐增强的直通：两个音频策略库要在 audioserver 重启前挂好（只能用 NoMount 路径规则）
+    if enhance_on; then /system/bin/sh "$M/enhance_late.sh" 2>&1 | tail -n 1 | sed 's/^/  /'; fi
     sleep 1
     for s in vendor.audio-hal-aidl audioserver; do restart_svc "$s"; done
     sleep 2

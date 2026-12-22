@@ -13,6 +13,9 @@
 //   owner <进程>                               音轨归哪个进程：父进程同 uid（播放器另起的出声子进程）就报父进程（owner <进程>）
 //   open <进程> <描述符> <编号>                 把其中一个文件以只读方式交给 App 去认格式
 //   quiet                                      关掉“杜比后台服务”那条通知
+//   enhance <子命令> [参数…]                    “ColorOS 音乐”页：交给模块的 enhance_ui.sh（它只认固定的子命令，逐个核对参数）。
+//                                              这里先挡一道：最多 6 段，每段只许字母、数字和 . _ + -，不经过 shell 拼接。
+//                                              在另起的进程里跑，读系统状态慢一点也不耽误别的提问
 //   spatial_bridge                             拉起 SpatialBridge 长连接：读系统头部姿态；按 App 指令回正、
 //                                              或临时旋转耳机里的声场（setSpatializerGlobalTransform）。
 //                                              这是唯一会改动系统声场的命令；断开、退出或被杀时自动清零复原。
@@ -70,6 +73,9 @@
 #endif
 #ifndef SH
 #define SH "/system/bin/sh"
+#endif
+#ifndef ENHANCE_SH
+#define ENHANCE_SH "/data/adb/modules/dolby_pjz110_fix/enhance_ui.sh"
 #endif
 #ifndef MODULE_CONF
 #define MODULE_CONF "/data/adb/modules/dolby_pjz110_fix/config.conf"
@@ -786,6 +792,31 @@ static void set_hrir(int s, const char *v) {
     send_text(s, ok ? "ok\n" : "fail\n");
 }
 
+// “ColorOS 音乐”页。a 是 "enhance " 后面的部分（会被就地切开）
+static void enhance(int s, char *a) {
+    char *argv[9];
+    int n = 0;
+    argv[n++] = SH;
+    argv[n++] = ENHANCE_SH;
+    for (char *t = strtok(a, " "); t; t = strtok(NULL, " ")) {
+        if (n >= 8 || strlen(t) > 64) return;
+        for (const char *c = t; *c; c++)
+            if (!isalnum((unsigned char)*c) && !strchr("._+-", *c)) return;
+        argv[n++] = t;
+    }
+    if (n == 2) return;
+    argv[n] = NULL;
+    // 两次 fork：干活的孙进程交给 init 收尸，主循环马上回去接下一个连接
+    pid_t c = fork();
+    if (c < 0) return;
+    if (c) { waitpid(c, NULL, 0); return; }
+    if (fork()) _exit(0);
+    size_t len;
+    char *b = run(argv, NULL, &len, 20000);
+    if (b) send_all(s, b, len);
+    _exit(0);
+}
+
 static void serve(int s) {
     struct ucred who;
     socklen_t wl = sizeof who;
@@ -794,7 +825,7 @@ static void serve(int s) {
     struct timeval t = {3, 0};
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t);
     setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &t, sizeof t);
-    char q[80];
+    char q[192];
     size_t n = 0;
     while (n < sizeof q - 1) {
         ssize_t k = recv(s, q + n, sizeof q - 1 - n, 0);
@@ -830,6 +861,7 @@ static void serve(int s) {
     else if (!strcmp(q, "headpose")) headpose(s);
     else if (!strcmp(q, "spatial_bridge")) spatial_bridge(s);
     else if (!strcmp(q, "quiet")) quiet(s, who.uid);
+    else if (!strncmp(q, "enhance ", 8)) enhance(s, q + 8);
     else if (sscanf(q, "files %d%c", &pid, &end) == 1) {
         list_files(s, pid);
         list_files(s, service_pid("media"));

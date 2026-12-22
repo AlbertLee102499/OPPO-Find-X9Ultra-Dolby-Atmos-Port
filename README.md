@@ -2,7 +2,7 @@
 
 把 [Andrea-lyz/dolby-pjz110-fix](https://github.com/Andrea-lyz/dolby-pjz110-fix)（一加 13 / PJZ110 的杜比全景声 + 解码器模块）移植到 **OPPO Find X9 Ultra（PMA120）· ColorOS 17 · KernelSU + NoMount**，并附带一套液态玻璃风格的杜比 App 界面。
 
-当前版本：`1.5.6-pma120.2`（同步上游 `1.5.6`）。上游原有功能和技术说明见 [README.upstream.md](README.upstream.md)，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：`1.6.0-pma120.1`（同步上游 `1.6.0`，并入 ColorOS 音乐增强 `4.2.1`）。上游原有功能和技术说明见 [README.upstream.md](README.upstream.md)，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 原模块作者：科比；PJZ110 修复与增强：Andrea-lyz；Find X9 Ultra 移植与液态玻璃界面：本仓库。
 
@@ -14,7 +14,7 @@
 - **省电**：扬声器空间音频守护改为事件驱动（音频路由 / 空间音频回调），不再轮询；日志分 3 档。
 - **临时 root 自动应用**：用临时 root（开机后才加载 KernelSU）时，模块装好即可使用，开机完成后自动补应用杜比服务，无需手动执行；这种模式下游戏杜比全景声不生效。
 - **在线更新**：KernelSU 管理器里可直接检查更新（`update.json` 指向本仓库 Release，不会收到上游一加 13 版本）。
-- **88.2 kHz 直通**：随上游 1.5.6 加入；Find X9 Ultra 17.0.2.300 的两个音频策略库与一加 13 逐字节相同，上游补丁直接适用。
+- **并入 ColorOS 音乐增强**：上游 1.6.0 把 88.2 kHz 直通移到了独立模块 [ColorOS-Audio-Policy-Patcher-Enhancer](https://github.com/Andrea-lyz/ColorOS-Audio-Policy-Patcher-Enhancer)（Apache-2.0），本仓库把它的 4.2.1 原样并入 `module/enhance/`：88.2 kHz 起直通（可按播放器指定、带音量补偿）、系统音乐音效名单、高精度重采样。和杜比部分互不依赖，`config.conf` 的 `MUSIC_ENHANCE=0` 可关；安装时自动搬来独立模块的设置并让它卸载。Find X9 Ultra 17.0.2.300 的两个音频策略库与一加 13 逐字节相同，原模块的直通测试用本机原厂库全部通过。需要 NoMount 元模块。
 - **App 数据目录标签修复**：系统更新后数据目录 SELinux 标签错乱导致的闪退，开机自动修复。
 
 ## 液态玻璃界面（glass-app/）
@@ -25,6 +25,7 @@
 - 液态玻璃分段控件、开关、按钮（基于 [Glasmio](https://github.com/neoruaa/glasmio)）；
 - 两种风格：液态玻璃（蓝）/ Apple Music（红色主色、流动彩色背景、粗体分组标题）；深色模式可选跟随系统 / 浅色 / 深色；
 - iOS 原生动画：切标签保留各页滚动位置、再点一次回到顶部、表格行展开收起、均衡器曲线变形、子页面推入返回；触感反馈；
+- “音乐”页：ColorOS 音乐增强的全部设置（播放器直通、音量补偿、Tidal 24 位、重采样、音效名单和模板、实验室功能），取代它原来的 KernelSU 网页；
 - AutoEQ 配置单独成卡，点开浏览 8000 多个耳机配置；可调的玻璃透明度和按钮柔光。
 
 ## 构建

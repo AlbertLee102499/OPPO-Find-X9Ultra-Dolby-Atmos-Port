@@ -44,6 +44,247 @@
     return-void
 .end method
 
+.method private static db(D)Ljava/lang/String;
+    .registers 5
+
+    .line 182
+    invoke-static {p0, p1}, Ljava/lang/Double;->isInfinite(D)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_9
+
+    const-string p0, "\u9759\u97f3"
+
+    return-object p0
+
+    .line 183
+    :cond_9
+    sget-object v0, Ljava/util/Locale;->ROOT:Ljava/util/Locale;
+
+    invoke-static {p0, p1}, Ljava/lang/Math;->abs(D)D
+
+    move-result-wide v1
+
+    invoke-static {v1, v2}, Ljava/lang/Double;->valueOf(D)Ljava/lang/Double;
+
+    move-result-object v1
+
+    filled-new-array {v1}, [Ljava/lang/Object;
+
+    move-result-object v1
+
+    const-string v2, "%.1f"
+
+    invoke-static {v0, v2, v1}, Ljava/lang/String;->format(Ljava/util/Locale;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;
+
+    move-result-object v0
+
+    .line 184
+    const-string v1, ".0"
+
+    invoke-virtual {v0, v1}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_30
+
+    invoke-virtual {v0}, Ljava/lang/String;->length()I
+
+    move-result v1
+
+    add-int/lit8 v1, v1, -0x2
+
+    const/4 v2, 0x0
+
+    invoke-virtual {v0, v2, v1}, Ljava/lang/String;->substring(II)Ljava/lang/String;
+
+    move-result-object v0
+
+    :cond_30
+    const-wide/16 v1, 0x0
+
+    cmpg-double p0, p0, v1
+
+    if-gez p0, :cond_41
+
+    .line 185
+    const-string p0, "0"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result p0
+
+    if-nez p0, :cond_41
+
+    const-string p0, "\u2212"
+
+    goto :goto_43
+
+    :cond_41
+    const-string p0, ""
+
+    :goto_43
+    new-instance p1, Ljava/lang/StringBuilder;
+
+    const-string v1, " "
+
+    invoke-direct {p1, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {p1, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p1, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p0, " dB"
+
+    invoke-virtual {p1, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    return-object p0
+.end method
+
+.method private static depth(I)I
+    .registers 1
+
+    packed-switch p0, :pswitch_data_12
+
+    const/4 p0, 0x0
+
+    return p0
+
+    :pswitch_5
+    const/16 p0, 0x18
+
+    return p0
+
+    :pswitch_8
+    const/16 p0, 0x20
+
+    return p0
+
+    :pswitch_b
+    const/16 p0, 0x8
+
+    return p0
+
+    :pswitch_e
+    const/16 p0, 0x10
+
+    return p0
+
+    nop
+
+    :pswitch_data_12
+    .packed-switch 0x1
+        :pswitch_e
+        :pswitch_b
+        :pswitch_8
+        :pswitch_5
+        :pswitch_5
+        :pswitch_5
+    .end packed-switch
+.end method
+
+.method private static depthNote(III)Ljava/lang/String;
+    .registers 8
+
+    .line 172
+    invoke-static {p1}, Lorg/lunaris/dolby/info/AudioText;->depth(I)I
+
+    move-result v0
+
+    invoke-static {p2}, Lorg/lunaris/dolby/info/AudioText;->depth(I)I
+
+    move-result p2
+
+    .line 173
+    const-string v1, ""
+
+    if-nez v0, :cond_d
+
+    return-object v1
+
+    :cond_d
+    if-lez p2, :cond_14
+
+    .line 174
+    invoke-static {v0, p2}, Ljava/lang/Math;->min(II)I
+
+    move-result v2
+
+    goto :goto_15
+
+    :cond_14
+    move v2, v0
+
+    :goto_15
+    if-lez p0, :cond_19
+
+    move v3, p0
+
+    goto :goto_1a
+
+    :cond_19
+    move v3, v0
+
+    :goto_1a
+    const/16 v4, 0x18
+
+    if-ge v2, v3, :cond_35
+
+    if-ge v2, v4, :cond_35
+
+    sub-int/2addr v3, v2
+
+    .line 176
+    new-instance p0, Ljava/lang/StringBuilder;
+
+    const-string p1, "\uff08\u4e22 "
+
+    invoke-direct {p0, p1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {p0, v3}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
+
+    const-string p1, " \u4f4d\uff09"
+
+    invoke-virtual {p0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    return-object p0
+
+    :cond_35
+    const/4 v2, 0x5
+
+    if-eq p1, v2, :cond_46
+
+    if-ge v0, v4, :cond_46
+
+    if-le p2, v0, :cond_46
+
+    const/16 p1, 0x8
+
+    if-lt p0, p1, :cond_43
+
+    .line 177
+    const-string p0, "\uff08\u8865\u96f6\u65e0\u635f\uff09"
+
+    return-object p0
+
+    :cond_43
+    const-string p0, "\uff08\u8865\u96f6\uff09"
+
+    return-object p0
+
+    :cond_46
+    return-object v1
+.end method
+
 .method private static join(Ljava/util/List;Ljava/lang/String;)Ljava/lang/String;
     .registers 5
     .annotation system Ldalvik/annotation/Signature;
@@ -58,12 +299,12 @@
         }
     .end annotation
 
-    .line 144
+    .line 189
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
 
-    .line 145
+    .line 190
     invoke-interface {p0}, Ljava/util/List;->iterator()Ljava/util/Iterator;
 
     move-result-object p0
@@ -94,7 +335,7 @@
 
     goto :goto_9
 
-    .line 146
+    .line 191
     :cond_22
     invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
@@ -164,7 +405,7 @@
 .end method
 
 .method public static of(Lorg/lunaris/dolby/info/AudioDump$Playing;Lorg/lunaris/dolby/info/PlaybackFormat;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;)Lorg/lunaris/dolby/info/AudioText;
-    .registers 30
+    .registers 31
 
     move-object/from16 v0, p0
 
@@ -713,7 +954,7 @@
     const/4 v5, 0x0
 
     :goto_1e6
-    if-eqz v5, :cond_1f4
+    if-eqz v5, :cond_1f5
 
     .line 88
     const-string v12, " \u2192 \u7a7a\u95f4\u97f3\u9891 \u2192 "
@@ -722,28 +963,31 @@
 
     if-lez v3, :cond_1f0
 
-    move v6, v3
+    goto :goto_1f1
 
     :cond_1f0
-    invoke-virtual {v1, v6}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
+    move v3, v6
 
-    goto :goto_200
+    :goto_1f1
+    invoke-virtual {v1, v3}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
 
-    :cond_1f4
-    if-lez v3, :cond_200
+    goto :goto_201
 
-    if-le v12, v3, :cond_200
+    :cond_1f5
+    if-lez v3, :cond_201
+
+    if-le v12, v3, :cond_201
 
     .line 89
-    const-string v6, " \u2192 \u6df7\u6210 "
+    const-string v12, " \u2192 \u6df7\u6210 "
 
-    invoke-virtual {v1, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v1, v12}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     invoke-virtual {v1, v3}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
 
     .line 90
-    :cond_200
-    :goto_200
+    :cond_201
+    :goto_201
     iget-object v3, v7, Lorg/lunaris/dolby/info/AudioText;->lines:Ljava/util/List;
 
     invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
@@ -752,7 +996,7 @@
 
     invoke-interface {v3, v1}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    if-eqz v9, :cond_212
+    if-eqz v9, :cond_213
 
     .line 92
     iget-wide v12, v9, Lorg/lunaris/dolby/info/AudioText$Source;->bitrate:J
@@ -761,24 +1005,24 @@
 
     move-result-object v1
 
-    goto :goto_213
+    goto :goto_214
 
-    :cond_212
+    :cond_213
     const/4 v1, 0x0
 
-    :goto_213
-    if-eqz v1, :cond_227
+    :goto_214
+    if-eqz v1, :cond_228
 
     .line 93
     iget-boolean v3, v9, Lorg/lunaris/dolby/info/AudioText$Source;->average:Z
 
-    if-eqz v3, :cond_227
+    if-eqz v3, :cond_228
 
     new-instance v3, Ljava/lang/StringBuilder;
 
-    const-string v6, "\u7ea6 "
+    const-string v12, "\u7ea6 "
 
-    invoke-direct {v3, v6}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+    invoke-direct {v3, v12}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
     invoke-virtual {v3, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
@@ -787,333 +1031,494 @@
     move-result-object v1
 
     .line 94
-    :cond_227
+    :cond_228
     iget-object v3, v7, Lorg/lunaris/dolby/info/AudioText;->lines:Ljava/util/List;
 
-    if-eqz v1, :cond_22d
+    if-eqz v1, :cond_22e
 
-    move-object v6, v1
+    move-object v12, v1
 
-    goto :goto_234
+    goto :goto_235
 
-    :cond_22d
-    if-nez v9, :cond_232
+    :cond_22e
+    if-nez v9, :cond_233
 
-    const-string v6, "\u8bfb\u4e0d\u5230\uff08\u591a\u4e3a\u5728\u7ebf\u64ad\u653e\uff09"
+    const-string v12, "\u8bfb\u4e0d\u5230\uff08\u591a\u4e3a\u5728\u7ebf\u64ad\u653e\uff09"
 
-    goto :goto_234
+    goto :goto_235
 
-    :cond_232
-    const-string v6, "\u6587\u4ef6\u91cc\u6ca1\u6709\u5199"
+    :cond_233
+    const-string v12, "\u6587\u4ef6\u91cc\u6ca1\u6709\u5199"
 
-    :goto_234
-    new-instance v12, Ljava/lang/StringBuilder;
+    :goto_235
+    new-instance v13, Ljava/lang/StringBuilder;
 
-    const-string v13, "\u7801\u7387\uff1a"
+    const-string v14, "\u7801\u7387\uff1a"
 
-    invoke-direct {v12, v13}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+    invoke-direct {v13, v14}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    invoke-virtual {v12, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v13, v12}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {v12}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {v13}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
-    move-result-object v6
+    move-result-object v12
 
-    invoke-interface {v3, v6}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    invoke-interface {v3, v12}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
     .line 96
     new-instance v3, Ljava/lang/StringBuilder;
 
-    const-string v6, "\u4f4d\u6df1\uff1a"
+    const-string v12, "\u4f4d\u6df1\uff1a"
 
-    invoke-direct {v3, v6}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+    invoke-direct {v3, v12}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    if-eqz v19, :cond_262
+    if-eqz v19, :cond_263
 
     .line 98
-    iget v6, v9, Lorg/lunaris/dolby/info/AudioText$Source;->bits:I
+    iget v12, v9, Lorg/lunaris/dolby/info/AudioText$Source;->bits:I
 
-    new-instance v12, Ljava/lang/StringBuilder;
+    new-instance v13, Ljava/lang/StringBuilder;
 
-    invoke-direct {v12}, Ljava/lang/StringBuilder;-><init>()V
+    invoke-direct {v13}, Ljava/lang/StringBuilder;-><init>()V
 
-    invoke-virtual {v12, v6}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
+    invoke-virtual {v13, v12}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
 
-    const-string v6, "bit"
+    const-string v12, "bit"
 
-    invoke-virtual {v12, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v13, v12}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {v12}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-
-    move-result-object v6
-
-    goto :goto_263
-
-    :cond_262
-    const/4 v6, 0x0
-
-    .line 99
-    :goto_263
-    iget v12, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->format:I
-
-    invoke-static {v12}, Lorg/lunaris/dolby/info/AudioNames;->bits(I)Ljava/lang/String;
+    invoke-virtual {v13}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object v12
 
-    iget v13, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->halFormat:I
+    goto :goto_264
+
+    :cond_263
+    const/4 v12, 0x0
+
+    .line 99
+    :goto_264
+    iget v13, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->format:I
 
     invoke-static {v13}, Lorg/lunaris/dolby/info/AudioNames;->bits(I)Ljava/lang/String;
 
     move-result-object v13
 
+    iget v14, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->halFormat:I
+
+    invoke-static {v14}, Lorg/lunaris/dolby/info/AudioNames;->bits(I)Ljava/lang/String;
+
+    move-result-object v14
+
+    if-eqz v19, :cond_275
+
     .line 100
-    new-instance v14, Ljava/util/ArrayList;
+    iget v11, v9, Lorg/lunaris/dolby/info/AudioText$Source;->bits:I
 
-    invoke-direct {v14}, Ljava/util/ArrayList;-><init>()V
+    goto :goto_276
 
-    if-eqz v6, :cond_279
+    :cond_275
+    const/4 v11, 0x0
 
-    .line 101
-    invoke-interface {v14, v6}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    :goto_276
+    iget v6, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->format:I
 
-    .line 102
-    :cond_279
-    const-string v11, "\u64ad\u653e "
+    move/from16 v19, v5
 
-    if-eqz v12, :cond_29f
+    iget v5, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->halFormat:I
 
-    invoke-virtual {v12, v6}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v19
-
-    if-nez v19, :cond_29f
-
-    invoke-virtual {v12, v13}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v19
-
-    if-nez v19, :cond_29f
-
-    move/from16 p3, v5
-
-    if-nez v6, :cond_29a
-
-    new-instance v5, Ljava/lang/StringBuilder;
-
-    invoke-direct {v5, v11}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
-
-    invoke-virtual {v5, v12}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v5}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-static {v11, v6, v5}, Lorg/lunaris/dolby/info/AudioText;->depthNote(III)Ljava/lang/String;
 
     move-result-object v5
 
-    goto :goto_29b
+    .line 101
+    new-instance v6, Ljava/util/ArrayList;
 
-    :cond_29a
-    move-object v5, v12
+    invoke-direct {v6}, Ljava/util/ArrayList;-><init>()V
 
-    :goto_29b
-    invoke-interface {v14, v5}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    if-eqz v12, :cond_28a
 
-    goto :goto_2a1
-
-    :cond_29f
-    move/from16 p3, v5
+    .line 102
+    invoke-interface {v6, v12}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
     .line 103
-    :goto_2a1
-    const-string v5, "\u8f93\u51fa "
+    :cond_28a
+    const-string v11, "\u64ad\u653e "
 
-    if-eqz v13, :cond_2b5
+    if-eqz v13, :cond_2b0
 
-    new-instance v6, Ljava/lang/StringBuilder;
+    invoke-virtual {v13, v12}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
-    invoke-direct {v6, v5}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+    move-result v22
 
-    invoke-virtual {v6, v13}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    if-nez v22, :cond_2b0
 
-    invoke-virtual {v6}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {v13, v14}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
-    move-result-object v6
+    move-result v22
 
-    invoke-interface {v14, v6}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    if-nez v22, :cond_2b0
 
-    goto :goto_2cc
+    move-object/from16 v22, v8
 
-    :cond_2b5
-    if-eqz v12, :cond_2cc
+    if-nez v12, :cond_2ab
 
-    .line 104
-    invoke-virtual {v12, v6}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    new-instance v8, Ljava/lang/StringBuilder;
 
-    move-result v6
+    invoke-direct {v8, v11}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    if-eqz v6, :cond_2cc
+    invoke-virtual {v8, v13}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    new-instance v6, Ljava/lang/StringBuilder;
-
-    invoke-direct {v6, v11}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
-
-    invoke-virtual {v6, v12}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v6}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-
-    move-result-object v6
-
-    invoke-interface {v14, v6}, Ljava/util/List;->add(Ljava/lang/Object;)Z
-
-    .line 105
-    :cond_2cc
-    :goto_2cc
-    invoke-interface {v14}, Ljava/util/List;->isEmpty()Z
-
-    move-result v6
-
-    if-eqz v6, :cond_2d4
-
-    move-object v6, v8
-
-    goto :goto_2d8
-
-    :cond_2d4
-    invoke-static {v14, v10}, Lorg/lunaris/dolby/info/AudioText;->join(Ljava/util/List;Ljava/lang/String;)Ljava/lang/String;
-
-    move-result-object v6
-
-    :goto_2d8
-    invoke-virtual {v3, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    .line 106
-    iget-object v6, v7, Lorg/lunaris/dolby/info/AudioText;->lines:Ljava/util/List;
-
-    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-
-    move-result-object v3
-
-    invoke-interface {v6, v3}, Ljava/util/List;->add(Ljava/lang/Object;)Z
-
-    .line 108
-    new-instance v3, Ljava/lang/StringBuilder;
-
-    const-string v6, "\u91c7\u6837\u7387\uff1a"
-
-    invoke-direct {v3, v6}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
-
-    if-eqz v9, :cond_2fa
-
-    .line 109
-    iget v6, v9, Lorg/lunaris/dolby/info/AudioText$Source;->rate:I
-
-    if-lez v6, :cond_2fa
-
-    iget v6, v9, Lorg/lunaris/dolby/info/AudioText$Source;->rate:I
-
-    iget v11, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->rate:I
-
-    if-eq v6, v11, :cond_2fa
-
-    move/from16 v17, v18
-
-    goto :goto_2fc
-
-    :cond_2fa
-    const/16 v17, 0x0
-
-    :goto_2fc
-    if-eqz v17, :cond_30a
-
-    .line 110
-    iget v6, v9, Lorg/lunaris/dolby/info/AudioText$Source;->rate:I
-
-    invoke-static {v6}, Lorg/lunaris/dolby/info/AudioNames;->rate(I)Ljava/lang/String;
-
-    move-result-object v6
-
-    invoke-virtual {v3, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v3, v10}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    .line 111
-    :cond_30a
-    iget v6, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->rate:I
-
-    if-lez v6, :cond_314
-
-    iget v6, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->rate:I
-
-    invoke-static {v6}, Lorg/lunaris/dolby/info/AudioNames;->rate(I)Ljava/lang/String;
+    invoke-virtual {v8}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object v8
 
-    :cond_314
-    invoke-virtual {v3, v8}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    goto :goto_2ac
 
-    .line 112
-    iget v6, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->threadRate:I
+    :cond_2ab
+    move-object v8, v13
 
-    if-lez v6, :cond_33c
+    :goto_2ac
+    invoke-interface {v6, v8}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    iget v6, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->threadRate:I
+    goto :goto_2b2
 
-    iget v8, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->rate:I
+    :cond_2b0
+    move-object/from16 v22, v8
 
-    if-eq v6, v8, :cond_33c
+    .line 104
+    :goto_2b2
+    const-string v8, "\u8f93\u51fa "
 
-    if-eqz v17, :cond_324
+    if-eqz v14, :cond_2d5
 
-    goto :goto_326
+    invoke-interface {v6}, Ljava/util/List;->size()I
 
-    :cond_324
-    const-string v10, " \u2192 \u8f93\u51fa "
+    move-result v11
 
-    :goto_326
-    invoke-virtual {v3, v10}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    const/4 v12, 0x2
 
-    iget v6, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->threadRate:I
+    if-ne v11, v12, :cond_2c5
 
-    invoke-static {v6}, Lorg/lunaris/dolby/info/AudioNames;->rate(I)Ljava/lang/String;
+    invoke-virtual {v5}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v11
+
+    if-nez v11, :cond_2c5
+
+    move-object v11, v14
+
+    goto :goto_2d1
+
+    :cond_2c5
+    new-instance v11, Ljava/lang/StringBuilder;
+
+    invoke-direct {v11, v8}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v11, v14}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v11}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v11
+
+    :goto_2d1
+    invoke-interface {v6, v11}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+
+    goto :goto_2ec
+
+    :cond_2d5
+    if-eqz v13, :cond_2ec
+
+    .line 105
+    invoke-virtual {v13, v12}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v12
+
+    if-eqz v12, :cond_2ec
+
+    new-instance v12, Ljava/lang/StringBuilder;
+
+    invoke-direct {v12, v11}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v12, v13}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v12}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v11
+
+    invoke-interface {v6, v11}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+
+    .line 106
+    :cond_2ec
+    :goto_2ec
+    invoke-interface {v6}, Ljava/util/List;->isEmpty()Z
+
+    move-result v11
+
+    if-eqz v11, :cond_2f5
+
+    move-object/from16 v6, v22
+
+    goto :goto_2f9
+
+    :cond_2f5
+    invoke-static {v6, v10}, Lorg/lunaris/dolby/info/AudioText;->join(Ljava/util/List;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v6
 
+    :goto_2f9
     invoke-virtual {v3, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    if-eqz v17, :cond_337
+    invoke-virtual {v3, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-object/from16 v6, v20
-
-    goto :goto_339
-
-    :cond_337
-    const-string v6, "\uff08\u88ab\u8f6c\u6362\uff09"
-
-    :goto_339
-    invoke-virtual {v3, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    .line 113
-    :cond_33c
-    iget-object v6, v7, Lorg/lunaris/dolby/info/AudioText;->lines:Ljava/util/List;
+    .line 107
+    iget-object v5, v7, Lorg/lunaris/dolby/info/AudioText;->lines:Ljava/util/List;
 
     invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object v3
 
-    invoke-interface {v6, v3}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    invoke-interface {v5, v3}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    if-eqz p3, :cond_34a
+    .line 109
+    new-instance v3, Ljava/lang/StringBuilder;
 
-    .line 116
-    const-string v3, "\u5904\u7406\u4e2d"
+    const-string v5, "\u91c7\u6837\u7387\uff1a"
+
+    invoke-direct {v3, v5}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    if-eqz v9, :cond_31e
+
+    .line 111
+    iget v5, v9, Lorg/lunaris/dolby/info/AudioText$Source;->rate:I
+
+    if-lez v5, :cond_31e
+
+    iget v5, v9, Lorg/lunaris/dolby/info/AudioText$Source;->rate:I
+
+    iget v6, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->rate:I
+
+    if-eq v5, v6, :cond_31e
+
+    move/from16 v17, v18
+
+    goto :goto_320
+
+    :cond_31e
+    const/16 v17, 0x0
+
+    :goto_320
+    if-eqz v17, :cond_32e
+
+    .line 112
+    iget v5, v9, Lorg/lunaris/dolby/info/AudioText$Source;->rate:I
+
+    invoke-static {v5}, Lorg/lunaris/dolby/info/AudioNames;->rate(I)Ljava/lang/String;
+
+    move-result-object v5
+
+    invoke-virtual {v3, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v3, v10}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    .line 113
+    :cond_32e
+    iget v5, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->rate:I
+
+    if-lez v5, :cond_339
+
+    iget v5, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->rate:I
+
+    invoke-static {v5}, Lorg/lunaris/dolby/info/AudioNames;->rate(I)Ljava/lang/String;
+
+    move-result-object v5
+
+    goto :goto_33b
+
+    :cond_339
+    move-object/from16 v5, v22
+
+    :goto_33b
+    invoke-virtual {v3, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    .line 114
+    iget v5, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->threadRate:I
+
+    if-lez v5, :cond_345
+
+    iget v5, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->threadRate:I
+
+    goto :goto_347
+
+    :cond_345
+    iget v5, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->rate:I
+
+    .line 115
+    :goto_347
+    iget v6, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->rate:I
+
+    if-eq v5, v6, :cond_35f
+
+    invoke-virtual {v3, v10}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-static {v5}, Lorg/lunaris/dolby/info/AudioNames;->rate(I)Ljava/lang/String;
+
+    move-result-object v6
+
+    invoke-virtual {v3, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    if-eqz v17, :cond_35a
+
+    move-object/from16 v6, v20
 
     goto :goto_35c
 
+    :cond_35a
+    const-string v6, "\uff08\u91cd\u91c7\u6837\uff09"
+
+    :goto_35c
+    invoke-virtual {v3, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    .line 116
+    :cond_35f
+    iget v6, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->hardRate:I
+
+    if-lez v6, :cond_377
+
+    if-lez v5, :cond_377
+
+    iget v6, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->hardRate:I
+
+    if-eq v6, v5, :cond_377
+
+    const-string v5, " \u2192 \u626c\u58f0\u5668\u786c\u4ef6 "
+
+    invoke-virtual {v3, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    iget v5, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->hardRate:I
+
+    invoke-static {v5}, Lorg/lunaris/dolby/info/AudioNames;->rate(I)Ljava/lang/String;
+
+    move-result-object v5
+
+    invoke-virtual {v3, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
     .line 117
-    :cond_34a
+    :cond_377
+    iget-object v5, v7, Lorg/lunaris/dolby/info/AudioText;->lines:Ljava/util/List;
+
+    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v3
+
+    invoke-interface {v5, v3}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+
+    .line 119
+    iget-boolean v3, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->volumes:Z
+
+    if-eqz v3, :cond_3dd
+
+    iget-object v3, v7, Lorg/lunaris/dolby/info/AudioText;->lines:Ljava/util/List;
+
+    iget-wide v5, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->left:D
+
+    iget-wide v9, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->right:D
+
+    cmpl-double v5, v5, v9
+
+    if-nez v5, :cond_395
+
+    iget-wide v5, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->left:D
+
+    invoke-static {v5, v6}, Lorg/lunaris/dolby/info/AudioText;->db(D)Ljava/lang/String;
+
+    move-result-object v5
+
+    goto :goto_3b7
+
+    :cond_395
+    iget-wide v5, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->left:D
+
+    invoke-static {v5, v6}, Lorg/lunaris/dolby/info/AudioText;->db(D)Ljava/lang/String;
+
+    move-result-object v5
+
+    iget-wide v9, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->right:D
+
+    invoke-static {v9, v10}, Lorg/lunaris/dolby/info/AudioText;->db(D)Ljava/lang/String;
+
+    move-result-object v6
+
+    new-instance v9, Ljava/lang/StringBuilder;
+
+    const-string v10, "\u5de6"
+
+    invoke-direct {v9, v10}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v9, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v5, "\u3001\u53f3"
+
+    invoke-virtual {v9, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v9, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v9}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v5
+
+    :goto_3b7
+    iget-boolean v6, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->systemMuted:Z
+
+    if-eqz v6, :cond_3be
+
+    const-string v6, "\u9759\u97f3"
+
+    goto :goto_3c4
+
+    :cond_3be
+    iget-wide v9, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->system:D
+
+    invoke-static {v9, v10}, Lorg/lunaris/dolby/info/AudioText;->db(D)Ljava/lang/String;
+
+    move-result-object v6
+
+    :goto_3c4
+    new-instance v9, Ljava/lang/StringBuilder;
+
+    const-string v10, "\u97f3\u91cf\uff1a\u64ad\u653e\u5668"
+
+    invoke-direct {v9, v10}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v9, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v5, " \u00b7 \u7cfb\u7edf"
+
+    invoke-virtual {v9, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v9, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v9}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v5
+
+    invoke-interface {v3, v5}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+
+    :cond_3dd
+    if-eqz v19, :cond_3e2
+
+    .line 122
+    const-string v3, "\u5904\u7406\u4e2d"
+
+    goto :goto_3f4
+
+    .line 123
+    :cond_3e2
     iget v3, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->threadType:I
 
-    const/4 v6, 0x7
+    const/4 v5, 0x7
 
-    if-eq v3, v6, :cond_35a
+    if-eq v3, v5, :cond_3f2
 
     const-string v3, "1"
 
@@ -1121,227 +1526,278 @@
 
     move-result v3
 
-    if-eqz v3, :cond_358
+    if-eqz v3, :cond_3f0
 
-    goto :goto_35a
+    goto :goto_3f2
 
-    :cond_358
+    :cond_3f0
     const/4 v3, 0x0
 
-    goto :goto_35c
+    goto :goto_3f4
 
-    :cond_35a
-    :goto_35a
+    :cond_3f2
+    :goto_3f2
     const-string v3, "\u672a\u5904\u7406"
 
-    .line 119
-    :goto_35c
+    .line 125
+    :goto_3f4
     iget v4, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->threadType:I
+
+    const/16 v5, 0x8
+
+    if-eqz v4, :cond_414
 
     move/from16 v6, v18
 
-    if-eq v4, v6, :cond_377
-
-    const/16 v6, 0x8
-
-    if-eq v4, v6, :cond_374
+    if-eq v4, v6, :cond_411
 
     const/4 v6, 0x4
 
-    if-eq v4, v6, :cond_371
+    if-eq v4, v6, :cond_40e
 
     const/4 v6, 0x5
 
-    if-eq v4, v6, :cond_36e
+    if-eq v4, v6, :cond_40b
+
+    if-eq v4, v5, :cond_408
 
     const/4 v11, 0x0
 
-    goto :goto_379
+    goto :goto_416
 
-    .line 122
-    :cond_36e
-    const-string v11, "\u4f4e\u5ef6\u8fdf"
-
-    goto :goto_379
-
-    :cond_371
-    move-object/from16 v11, v16
-
-    goto :goto_379
-
-    .line 123
-    :cond_374
+    .line 130
+    :cond_408
     const-string v11, "\u6bd4\u7279\u76f4\u51fa"
 
-    goto :goto_379
+    goto :goto_416
 
-    .line 120
-    :cond_377
+    .line 129
+    :cond_40b
+    const-string v11, "\u4f4e\u5ef6\u8fdf"
+
+    goto :goto_416
+
+    :cond_40e
+    move-object/from16 v11, v16
+
+    goto :goto_416
+
+    .line 127
+    :cond_411
     const-string v11, "\u76f4\u901a"
 
+    goto :goto_416
+
     .line 126
-    :goto_379
+    :cond_414
+    const-string v11, "\u6df7\u97f3"
+
+    .line 133
+    :goto_416
     new-instance v4, Ljava/util/ArrayList;
 
     invoke-direct {v4}, Ljava/util/ArrayList;-><init>()V
 
-    if-nez p5, :cond_383
+    if-eqz v11, :cond_420
 
-    .line 127
-    const-string v0, "\u675c\u6bd4\u5173"
+    .line 134
+    invoke-interface {v4, v11}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    goto :goto_3a2
+    .line 135
+    :cond_420
+    iget v6, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->threadType:I
 
-    :cond_383
-    iget-boolean v0, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->dap:Z
+    const-string v9, "\u7a7a\u95f4\u97f3\u9891"
 
-    if-eqz v0, :cond_3a0
+    const/4 v10, 0x1
 
-    if-eqz p7, :cond_39d
+    if-eq v6, v10, :cond_42b
 
-    new-instance v0, Ljava/lang/StringBuilder;
+    iget v6, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->threadType:I
 
-    const-string v6, "\u675c\u6bd4\u5f00\uff08"
+    if-ne v6, v5, :cond_439
 
-    invoke-direct {v0, v6}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+    :cond_42b
+    iget-boolean v5, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->dap:Z
+
+    if-nez v5, :cond_439
+
+    iget-boolean v5, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->oplus:Z
+
+    if-nez v5, :cond_439
+
+    const-string v0, "\u4e0d\u7ecf\u8fc7\u675c\u6bd4\u548c\u7cfb\u7edf\u97f3\u6548"
+
+    invoke-interface {v4, v0}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+
+    goto :goto_480
+
+    :cond_439
+    if-nez p5, :cond_43e
+
+    .line 137
+    const-string v5, "\u675c\u6bd4\u5173"
+
+    goto :goto_45d
+
+    :cond_43e
+    iget-boolean v5, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->dap:Z
+
+    if-eqz v5, :cond_45b
+
+    if-eqz p7, :cond_458
+
+    new-instance v5, Ljava/lang/StringBuilder;
+
+    const-string v6, "\u675c\u6bd4\uff08"
+
+    invoke-direct {v5, v6}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
     move-object/from16 v6, p7
 
-    invoke-virtual {v0, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v5, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {v0, v15}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v5, v15}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {v5}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
-    move-result-object v0
+    move-result-object v5
 
-    goto :goto_3a2
+    goto :goto_45d
 
-    :cond_39d
-    const-string v0, "\u675c\u6bd4\u5f00"
+    :cond_458
+    const-string v5, "\u675c\u6bd4\u5f00"
 
-    goto :goto_3a2
+    goto :goto_45d
 
-    :cond_3a0
-    const-string v0, "\u675c\u6bd4\u672a\u4f5c\u7528"
+    :cond_45b
+    const-string v5, "\u675c\u6bd4\u672a\u4f5c\u7528"
 
-    :goto_3a2
-    invoke-interface {v4, v0}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    :goto_45d
+    invoke-interface {v4, v5}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 128
-    const-string v0, "\u7a7a\u95f4\u97f3\u9891"
+    if-eqz v3, :cond_477
 
-    if-eqz v3, :cond_3ba
+    if-eqz v11, :cond_468
 
-    if-nez v11, :cond_3ba
+    .line 138
+    iget v5, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->threadType:I
 
-    new-instance v6, Ljava/lang/StringBuilder;
+    if-nez v5, :cond_477
 
-    invoke-direct {v6, v0}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+    :cond_468
+    new-instance v5, Ljava/lang/StringBuilder;
 
-    invoke-virtual {v6, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-direct {v5, v9}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    invoke-virtual {v6}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {v5, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v5}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object v3
 
     invoke-interface {v4, v3}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    :cond_3ba
-    if-eqz v11, :cond_3bf
+    .line 139
+    :cond_477
+    iget-boolean v0, v0, Lorg/lunaris/dolby/info/AudioDump$Playing;->oplus:Z
 
-    .line 129
-    invoke-interface {v4, v11}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    if-eqz v0, :cond_480
 
-    .line 130
-    :cond_3bf
-    iget-object v3, v7, Lorg/lunaris/dolby/info/AudioText;->lines:Ljava/util/List;
+    const-string v0, "OPLUS \u97f3\u6548"
 
-    move-object/from16 v6, v21
+    invoke-interface {v4, v0}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    invoke-static {v4, v6}, Lorg/lunaris/dolby/info/AudioText;->join(Ljava/util/List;Ljava/lang/String;)Ljava/lang/String;
+    .line 141
+    :cond_480
+    :goto_480
+    iget-object v0, v7, Lorg/lunaris/dolby/info/AudioText;->lines:Ljava/util/List;
 
-    move-result-object v4
+    move-object/from16 v3, v21
 
-    new-instance v8, Ljava/lang/StringBuilder;
-
-    const-string v9, "\u5904\u7406\uff1a"
-
-    invoke-direct {v8, v9}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
-
-    invoke-virtual {v8, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v8}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-static {v4, v3}, Lorg/lunaris/dolby/info/AudioText;->join(Ljava/util/List;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v4
 
-    invoke-interface {v3, v4}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    new-instance v5, Ljava/lang/StringBuilder;
 
-    if-eqz p6, :cond_3ef
+    const-string v6, "\u5904\u7406\uff1a"
 
-    .line 131
-    iget-object v3, v7, Lorg/lunaris/dolby/info/AudioText;->lines:Ljava/util/List;
+    invoke-direct {v5, v6}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v5, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v5}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v4
+
+    invoke-interface {v0, v4}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+
+    if-eqz p6, :cond_4b0
+
+    .line 142
+    iget-object v0, v7, Lorg/lunaris/dolby/info/AudioText;->lines:Ljava/util/List;
 
     new-instance v4, Ljava/lang/StringBuilder;
 
-    const-string v8, "\u5e94\u7528\uff1a"
+    const-string v5, "\u5e94\u7528\uff1a"
 
-    invoke-direct {v4, v8}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+    invoke-direct {v4, v5}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    move-object/from16 v8, p6
+    move-object/from16 v5, p6
 
-    invoke-virtual {v4, v8}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v4, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     invoke-virtual {v4}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object v4
 
-    invoke-interface {v3, v4}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    invoke-interface {v0, v4}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 133
-    :cond_3ef
-    new-instance v3, Ljava/util/ArrayList;
+    .line 144
+    :cond_4b0
+    new-instance v0, Ljava/util/ArrayList;
 
-    invoke-direct {v3}, Ljava/util/ArrayList;-><init>()V
+    invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
 
-    .line 134
-    invoke-interface {v3, v2}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    .line 145
+    invoke-interface {v0, v2}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    if-eqz v1, :cond_3fc
+    if-eqz v1, :cond_4bd
 
-    .line 135
-    invoke-interface {v3, v1}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    .line 146
+    invoke-interface {v0, v1}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    :cond_3fc
-    if-eqz v13, :cond_3ff
+    :cond_4bd
+    if-eqz v14, :cond_4c0
 
-    move-object v12, v13
+    move-object v13, v14
 
-    :cond_3ff
-    if-eqz v12, :cond_410
+    :cond_4c0
+    if-eqz v13, :cond_4d1
 
-    .line 137
+    .line 148
     new-instance v1, Ljava/lang/StringBuilder;
 
-    invoke-direct {v1, v5}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+    invoke-direct {v1, v8}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    invoke-virtual {v1, v12}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v1, v13}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object v1
 
-    invoke-interface {v3, v1}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    invoke-interface {v0, v1}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    :cond_410
-    if-eqz p3, :cond_415
+    :cond_4d1
+    if-eqz v19, :cond_4d6
 
-    .line 138
-    invoke-interface {v3, v0}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    .line 149
+    invoke-interface {v0, v9}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 139
-    :cond_415
-    invoke-static {v3, v6}, Lorg/lunaris/dolby/info/AudioText;->join(Ljava/util/List;Ljava/lang/String;)Ljava/lang/String;
+    .line 150
+    :cond_4d6
+    invoke-static {v0, v3}, Lorg/lunaris/dolby/info/AudioText;->join(Ljava/util/List;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v0
 

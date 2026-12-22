@@ -161,7 +161,7 @@ sed -i "s|@PREINIT@|$P|g" "$MODPATH/initrc/dolby.rc" || abort '写入启动配�
 if grep -q '@PREINIT@' "$MODPATH/initrc/dolby.rc"; then abort '启动配置不完整'; fi
 
 # 更新模块时保留原来的设置
-for k in FREEZE_OPLUS FIX_AC3 FIX_SPAT AC4_MC AC4_IMS STEREO_SPAT DIRECT_88K AUDIO_INFO; do
+for k in FREEZE_OPLUS FIX_AC3 FIX_SPAT AC4_MC AC4_IMS STEREO_SPAT MUSIC_ENHANCE AUDIO_INFO; do
     old=$(sed -n "s/^$k=\([01]\).*/\1/p" "/data/adb/modules/$ID/config.conf" 2>/dev/null | tail -n 1)
     [ -z "$old" ] || sed -i "s/^$k=.*/$k=$old/" "$MODPATH/config.conf"
 done
@@ -217,12 +217,69 @@ else
     ui_print '- 游戏（如三角洲行动）可开杜比全景声，由杜比游戏音效渲染（和原生杜比机一样），可在 config.conf 里改'
     ui_print '  （别在 NoMount 里排除游戏，否则游戏看不到本模块）'
 fi
-# 已装本模块时读到的是改好的副本，也算正常
-if ! grep -qE "^EXT_(STOCK|OUT)=$(sha /system_ext/lib64/libaudiopolicyextimpl.so) " "$MODPATH/hiresdirect.sh" ||
-   ! grep -qE "^APM_(STOCK|OUT)=$(sha /system/lib64/libaudiopolicymanagerdefault.so) " "$MODPATH/hiresdirect.sh"; then
-    ui_print '- 系统音频策略库和适配的版本不同，88.2kHz 直通不改（96kHz 起照常直通），其他功能照常'
+# ---- ColorOS 音乐增强（Andrea-lyz 的独立模块 4.2.1，并入 enhance/）--------------------------
+# 设置按这个顺序找：本模块上一版的 enhance/、独立模块 coloros_music_enhance、更早的 SaltMusicEnhance。
+# 只复制，不动正在用的目录；独立模块在最后一步才打卸载标记，安装失败时它原样保留。
+EN_NEW="$MODPATH/enhance"
+EN_SOLO=/data/adb/modules/coloros_music_enhance
+EN_SALT=/data/adb/modules/SaltMusicEnhance
+EN_FROM=
+for d in "/data/adb/modules/$ID/enhance" "$EN_SOLO" "$EN_SALT"; do
+    [ -f "$d/packages.txt" ] && { EN_FROM=$d; break; }
+done
+if [ -n "$EN_FROM" ]; then
+    cp "$EN_FROM/packages.txt" "$EN_NEW/packages.txt" || abort '保留 ColorOS 音乐增强的应用名单失败'
+    [ ! -f "$EN_FROM/apps.conf" ] || cp "$EN_FROM/apps.conf" "$EN_NEW/apps.conf" || abort '保留播放器直通设置失败'
+    mkdir -p "$EN_NEW/.policy_state" || abort '创建策略状态目录失败'
+    # 原始策略副本，以及“在线策略的替身文件要在开机时清掉”的记号
+    for f in "$EN_FROM"/.policy_state/*.source.xml "$EN_FROM/.policy_state/meta_cloud"; do
+        [ -f "$f" ] || continue
+        cp "$f" "$EN_NEW/.policy_state/" || abort '保留原始策略副本失败'
+    done
+    for f in .original_multimedia.xml .original_hash .original_meta_audio_policy.xml .original_meta_audio_hash; do
+        [ ! -f "$EN_FROM/$f" ] || cp "$EN_FROM/$f" "$EN_NEW/$f" || abort '保留原始策略副本失败'
+    done
+    for k in POLICY_TEMPLATE DIRECT_88K DIRECT_VOLUME LAB_DIRECT_ALL RESAMPLER_HQ STEREO_SPATIAL; do
+        v=$(sed -n "s/^$k=\([A-Za-z0-9_. +-]*\).*/\1/p" "$EN_FROM/config.conf" 2>/dev/null | tail -n 1)
+        grep -q "^$k=" "$EN_FROM/config.conf" 2>/dev/null || continue
+        case "$k=$v" in
+            POLICY_TEMPLATE=qqmusic|POLICY_TEMPLATE=heytap|POLICY_TEMPLATE=netease) ;;
+            DIRECT_88K=[01]|LAB_DIRECT_ALL=[01]|RESAMPLER_HQ=[01]) ;;
+            DIRECT_VOLUME=off|DIRECT_VOLUME=[-+0-9]|DIRECT_VOLUME=[-+0-9][0-9]|DIRECT_VOLUME=[-+][0-9][0-9]) ;;
+            STEREO_SPATIAL=*) ;;
+            *) continue ;;
+        esac
+        sed -i "s/^$k=.*/$k=$v/" "$EN_NEW/config.conf" || abort '保留 ColorOS 音乐增强的设置失败'
+    done
+    case "$EN_FROM" in
+        "$EN_SOLO") ui_print '- ColorOS 音乐增强：已从独立模块搬来全部设置' ;;
+        "$EN_SALT") ui_print '- ColorOS 音乐增强：已从旧版 Salt Music音频增强 搬来设置' ;;
+    esac
 else
-    ui_print '- 播放器申请直通时，88.2kHz 的歌也能直通（原来 96kHz 起），可在 config.conf 里关'
+    # 1.5.6 的 88.2kHz 直通开关在本模块自己的 config.conf 里
+    v=$(sed -n 's/^DIRECT_88K=\([01]\).*/\1/p' "/data/adb/modules/$ID/config.conf" 2>/dev/null | tail -n 1)
+    [ -z "$v" ] || sed -i "s/^DIRECT_88K=.*/DIRECT_88K=$v/" "$EN_NEW/config.conf"
+fi
+if [ "$(sed -n 's/^MUSIC_ENHANCE=\([01]\).*/\1/p' "$MODPATH/config.conf" | tail -n 1)" = 0 ]; then
+    ui_print '- ColorOS 音乐增强：设置为关闭（config.conf 的 MUSIC_ENHANCE）'
+else
+    en=$(
+        MODDIR="$EN_NEW"; LOG="$EN_NEW/enhance.log"
+        . "$EN_NEW/common/policy.sh" && . "$EN_NEW/common/direct.sh" || { echo broken; exit; }
+        policy_nomount_ready || { echo nomount; exit; }
+        policy_packages "$EN_NEW/packages.txt" >/dev/null 2>&1 || { echo packages; exit; }
+        if [ "$(direct_setting)" = 0 ]; then echo direct_off
+        elif direct_supported "$EN_SOLO" || direct_supported "/data/adb/modules/$ID/enhance"; then echo ok
+        else echo direct_unsupported; fi
+    )
+    case "$en" in
+        broken) abort 'ColorOS 音乐增强的脚本不完整，安装包可能损坏' ;;
+        nomount) ui_print '- ColorOS 音乐增强要用 NoMount 元模块，当前不可用：这部分不生效，杜比照常' ;;
+        packages) ui_print '- ColorOS 音乐增强：enhance/packages.txt 有写错的行，音效名单这部分开机时会报错' ;;
+        direct_off) ui_print '- ColorOS 音乐增强：音效名单照常；88.2kHz 直通设置为关闭' ;;
+        direct_unsupported) ui_print '- ColorOS 音乐增强：系统音频策略库和适配的版本不同，直通不改，音效名单照常' ;;
+        *) ui_print '- ColorOS 音乐增强：88.2kHz 起直通、按播放器指定直通、系统音乐音效名单，在杜比 App 的“音乐”页设置' ;;
+    esac
 fi
 ui_print '- 想在通知栏看当前音频信息：杜比 App → 高级 → 打开“通知显示音频信息”'
 ui_print "- 出错时自动存档到 $LOGS，可在 config.conf 里关"
@@ -234,3 +291,12 @@ if [ -n "$LATE_ONLY" ]; then
 else
     ui_print '- 临时 root 下也能用：开机时没加载启动配置的话，开机完成后会自动补应用，不用手动操作'
 fi
+# 最后一步：独立安装的 ColorOS 音乐增强交给本模块接手（设置上面已经搬过来），重启时由管理器卸载
+for d in "$EN_SOLO" "$EN_SALT"; do
+    [ -d "$d" ] && [ ! -e "$d/remove" ] || continue
+    if touch "$d/remove"; then
+        ui_print "- 已给独立模块 ${d##*/} 打上卸载标记，重启后由本模块接手（两份同时运行会互相冲突）"
+    else
+        ui_print "- 请在重启前手动卸载独立模块 ${d##*/}，两份同时运行会互相冲突"
+    fi
+done

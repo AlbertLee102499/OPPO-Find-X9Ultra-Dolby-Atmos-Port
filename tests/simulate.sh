@@ -740,7 +740,7 @@ else
   echo '跳过  补丁：设备换算、问设备（没有 gcc）'
 fi
 if command -v gcc >/dev/null && command -v python3 >/dev/null; then
-  ok '音频信息：小程序 82 项' 'python3 "$HERE/tests/test_audioinfo.py" "$HERE/app/helper/audioinfo.c" > "$W/ai.log" 2>&1 && grep -qx "小程序合计：通过 82，失败 0" "$W/ai.log"'
+  ok '音频信息：小程序 95 项' 'python3 "$HERE/tests/test_audioinfo.py" "$HERE/app/helper/audioinfo.c" > "$W/ai.log" 2>&1 && grep -qx "小程序合计：通过 95，失败 0" "$W/ai.log"'
 else
   echo '跳过  音频信息小程序（没有 gcc 或 python3）'
 fi
@@ -873,6 +873,36 @@ ok 'clearkey 清单里已经有杜比服务：拒绝刷入' 'grep -q "ABORT 系�
 echo '<manifest version="10.0" type="device"></manifest>' > "$CK"; rm -rf "$N"; flash
 ok 'clearkey 清单格式不认识：拒绝刷入' 'grep -q "ABORT 系统清单与适配版本不同（格式不认识）" "$ROOT/flash.log"'
 echo stock2 > "$CK"
+
+# ColorOS 音乐增强（并入 enhance/）
+SOLO="$ROOT/data/adb/modules/coloros_music_enhance"
+rm -rf "$N"; flash
+ok '音乐增强：装进 enhance/，没有 NoMount 时只提示不中止' '! grep -q ABORT "$ROOT/flash.log" && [ -f "$N/enhance/common/direct.sh" ] && [ -f "$N/enhance/common/reload.dex" ] && grep -q "ColorOS 音乐增强要用 NoMount 元模块" "$ROOT/flash.log" && grep -qx MUSIC_ENHANCE=1 "$N/config.conf"'
+rm -rf "$D/enhance"; echo DIRECT_88K=0 >> "$D/config.conf"; rm -rf "$N"; flash
+ok '音乐增强：1.5.6 的 DIRECT_88K 设置沿用' 'grep -qx DIRECT_88K=0 "$N/enhance/config.conf"'
+sed -i '/^DIRECT_88K=/d' "$D/config.conf"
+mkdir -p "$SOLO/.policy_state"; printf 'com.salt.music\ncom.example.player\n' > "$SOLO/packages.txt"; echo 'com.aspiro.tidal direct 4' > "$SOLO/apps.conf"
+cp "$TPL/enhance/config.conf" "$SOLO/config.conf"; sed -i 's/^DIRECT_VOLUME=.*/DIRECT_VOLUME=-3/; s/^POLICY_TEMPLATE=.*/POLICY_TEMPLATE=heytap/; s/^STEREO_SPATIAL=.*/STEREO_SPATIAL=com.example.player/; s/^RESAMPLER_HQ=.*/RESAMPLER_HQ=0/' "$SOLO/config.conf"
+echo src > "$SOLO/.policy_state/system_multimedia.source.xml"; : > "$SOLO/.policy_state/meta_cloud"
+rm -rf "$N"; flash
+ok '音乐增强：从独立模块搬来名单、播放器设置、选项和原始策略副本' '! grep -q ABORT "$ROOT/flash.log" && cmp -s "$SOLO/packages.txt" "$N/enhance/packages.txt" && cmp -s "$SOLO/apps.conf" "$N/enhance/apps.conf" && grep -qx DIRECT_VOLUME=-3 "$N/enhance/config.conf" && grep -qx POLICY_TEMPLATE=heytap "$N/enhance/config.conf" && grep -qx STEREO_SPATIAL=com.example.player "$N/enhance/config.conf" && grep -qx RESAMPLER_HQ=0 "$N/enhance/config.conf" && [ -f "$N/enhance/.policy_state/system_multimedia.source.xml" ] && [ -e "$N/enhance/.policy_state/meta_cloud" ] && grep -q "已从独立模块搬来全部设置" "$ROOT/flash.log"'
+ok '音乐增强：独立模块打上卸载标记' '[ -e "$SOLO/remove" ] && grep -q "已给独立模块 coloros_music_enhance 打上卸载标记" "$ROOT/flash.log"'
+rm -rf "$D/enhance"; cp -R "$N/enhance" "$D/enhance"; echo com.example.mine > "$D/enhance/packages.txt"; sed -i 's/^MUSIC_ENHANCE=.*/MUSIC_ENHANCE=0/' "$D/config.conf"; rm -rf "$N"; flash
+ok '音乐增强：更新时本模块自己的设置优先，总开关沿用' 'grep -qx com.example.mine "$N/enhance/packages.txt" && grep -qx MUSIC_ENHANCE=0 "$N/config.conf" && grep -q "设置为关闭" "$ROOT/flash.log"'
+rm -rf "$SOLO"
+start_boot; pfd
+ok '音乐增强：关着时开机不跑，状态写明' 'grep -qx "ENHANCE off" "$D/.runtime/post-fs-data.log" && grep -q "状态: 已关闭（config.conf 的 MUSIC_ENHANCE=0）" "$D/enhance/module.prop"'
+sed -i 's/^MUSIC_ENHANCE=.*/MUSIC_ENHANCE=1/' "$D/config.conf"; start_boot; pfd
+ok '音乐增强：开着时开机准备照常（杜比部分不影响它）' 'grep -qx "ENHANCE post-fs-data" "$D/.runtime/post-fs-data.log" && [ -s "$D/enhance/.policy_state/boot_id" ]'
+mkdir -p "$SOLO"; start_boot; pfd
+ok '音乐增强：又装了独立模块时让它来，本模块这份不跑' 'grep -qx "ENHANCE off" "$D/.runtime/post-fs-data.log" && grep -q "独立模块 coloros_music_enhance 在运行" "$D/enhance/module.prop"'
+rm -rf "$SOLO"
+bash "$D/enhance_ui.sh" master 0 > "$ROOT/ui.log"
+ok '音乐页：总开关写进 config.conf' 'grep -qx MUSIC_ENHANCE=0 "$D/config.conf" && grep -qx exit=0 "$ROOT/ui.log"'
+bash "$D/enhance_ui.sh" master 1 > /dev/null; bash "$D/enhance_ui.sh" 'rm -rf /' > "$ROOT/ui.log"; bash "$D/enhance_ui.sh" master 7 >> "$ROOT/ui.log"
+ok '音乐页：不认得的命令和参数一律拒绝' '[ "$(grep -c "^exit=2$" "$ROOT/ui.log")" = 2 ] && grep -qx MUSIC_ENHANCE=1 "$D/config.conf"'
+bash "$D/enhance_ui.sh" state > "$ROOT/ui.log"
+ok '音乐页：读状态带上总开关和 NoMount' 'grep -qx master=1 "$ROOT/ui.log" && grep -qx running=1 "$ROOT/ui.log" && grep -q "^nomount=" "$ROOT/ui.log" && grep -q "^template=" "$ROOT/ui.log" && tail -n 1 "$ROOT/ui.log" | grep -q "^exit="'
 echo
 echo "合计：通过 $pass，失败 $fail，用时 $SECONDS 秒"
 [ "$fail" = 0 ]

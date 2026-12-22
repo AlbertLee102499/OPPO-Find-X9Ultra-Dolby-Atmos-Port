@@ -63,6 +63,23 @@ mount_problem() {
 
 # 读配置，只认 0 和 1
 conf() { sed -n "s/^$1=\([01]\).*/\1/p" "$M/config.conf" 2>/dev/null | tail -n 1; }
+# ColorOS 音乐增强（Andrea-lyz 的独立模块 4.2.1，并入 enhance/；脚本原样，只是从本模块的各阶段调用）
+EN="$M/enhance"
+enhance_setting() { v=$(conf MUSIC_ENHANCE); echo "${v:-1}"; }
+# 另外又装了独立的 ColorOS 音乐增强（或旧版 SaltMusicEnhance）而且开着：让它来，本模块这份不跑，免得两份抢同一批规则
+enhance_solo() {
+    for d in /data/adb/modules/coloros_music_enhance /data/adb/modules/SaltMusicEnhance; do
+        [ -d "$d" ] && [ ! -e "$d/disable" ] && [ ! -e "$d/remove" ] && { echo "${d##*/}"; return 0; }
+    done
+    return 1
+}
+enhance_on() { [ "$(enhance_setting)" != 0 ] && [ -f "$EN/common/policy.sh" ] && ! enhance_solo >/dev/null; }
+# 不跑时也给状态页留一句
+enhance_off_status() {
+    if solo=$(enhance_solo); then why="独立模块 $solo 在运行，本模块这份不跑"
+    else why='已关闭（config.conf 的 MUSIC_ENHANCE=0）'; fi
+    sed -i "s|^description=.*|description=ColorOS 音乐增强 \| 状态: $why|" "$EN/module.prop" 2>/dev/null
+}
 # 读 0~3 档位配置（用于 AC4_TUNE）
 conf_tune() { sed -n "s/^$1=\([0-3]\).*/\1/p" "$M/config.conf" 2>/dev/null | tail -n 1; }
 

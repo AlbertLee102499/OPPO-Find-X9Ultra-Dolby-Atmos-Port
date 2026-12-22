@@ -65,7 +65,7 @@ private const val ROUTE_APP_PROFILES = "app_profiles"
 const val ROUTE_IMPORT_EXPORT = "import_export"
 
 /** 四个页面；Style 是底栏右边独立的圆钮（切到原版界面），不是页面。 */
-enum class Tab { Home, Equalizer, Advanced, Tracking, Style }
+enum class Tab { Home, Equalizer, Music, Advanced, Tracking, Style }
 
 @Composable
 fun DolbyGlassApp(dolbyVm: DolbyViewModel, eqVm: EqualizerViewModel, dark: Boolean) {
@@ -189,6 +189,7 @@ private fun MainShell(
     val items = buildList {
         add(GlasmioTabItem(Tab.Home, stringResource(R.string.home_tab), SfSymbol.Waveform))
         add(GlasmioTabItem(Tab.Equalizer, stringResource(R.string.equalizer), SfSymbol.MusicNoteList))
+        add(GlasmioTabItem(Tab.Music, stringResource(R.string.music_tab), SfSymbol.MusicNote))
         add(GlasmioTabItem(Tab.Advanced, stringResource(R.string.advanced), SfSymbol.Gearshape))
         if (trackingVisible) add(GlasmioTabItem(Tab.Tracking, stringResource(R.string.tracking_tab), SfSymbol.RadioWaves))
     }
@@ -197,6 +198,7 @@ private fun MainShell(
     val homeList = rememberLazyListState()
     val eqList = rememberLazyListState()
     val advList = rememberLazyListState()
+    val musicList = rememberLazyListState()
     var trackingTop by remember { mutableIntStateOf(0) }
 
     val compact = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -220,6 +222,7 @@ private fun MainShell(
             Tab.Home -> homeList
             Tab.Equalizer -> eqList
             Tab.Advanced -> advList
+            Tab.Music -> musicList
             else -> null
         }
         if (list != null) scope.launch { list.animateScrollToItem(0) } else if (t == Tab.Tracking) trackingTop++
@@ -261,6 +264,7 @@ private fun MainShell(
                                 onImportExport = { nav.navigate(ROUTE_IMPORT_EXPORT) },
                                 listState = eqList,
                             )
+                            Tab.Music -> MusicPage(listState = musicList)
                             Tab.Advanced -> AdvancedPage(
                                 vm = dolbyVm,
                                 onHeadTrackTabChanged = { headTrackVersion++ },

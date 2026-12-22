@@ -25,11 +25,17 @@
 
 .field public halMask:J
 
+.field public hardRate:I
+
 .field public id:I
+
+.field public left:D
 
 .field public mask:J
 
 .field public muted:Z
+
+.field public oplus:Z
 
 .field public pid:I
 
@@ -37,7 +43,13 @@
 
 .field public rate:I
 
+.field public right:D
+
 .field public session:I
+
+.field public system:D
+
+.field public systemMuted:Z
 
 .field public threadRate:I
 
@@ -46,6 +58,8 @@
 .field public uid:I
 
 .field public usage:I
+
+.field public volumes:Z
 
 
 # direct methods

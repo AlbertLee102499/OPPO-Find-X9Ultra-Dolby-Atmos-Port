@@ -266,7 +266,7 @@
 .method private app(I)Ljava/lang/String;
     .registers 6
 
-    .line 414
+    .line 415
     iget v0, p0, Lorg/lunaris/dolby/info/AudioInfo;->lastUid:I
 
     if-ne p1, v0, :cond_7
@@ -275,7 +275,7 @@
 
     return-object p0
 
-    .line 415
+    .line 416
     :cond_7
     iget-object v0, p0, Lorg/lunaris/dolby/info/AudioInfo;->ctx:Landroid/content/Context;
 
@@ -283,7 +283,7 @@
 
     move-result-object v0
 
-    .line 416
+    .line 417
     invoke-virtual {v0, p1}, Landroid/content/pm/PackageManager;->getPackagesForUid(I)[Ljava/lang/String;
 
     move-result-object v1
@@ -292,7 +292,7 @@
 
     if-eqz v1, :cond_2c
 
-    .line 417
+    .line 418
     array-length v3, v1
 
     if-nez v3, :cond_18
@@ -302,7 +302,7 @@
     :cond_18
     const/4 v3, 0x0
 
-    .line 419
+    .line 420
     :try_start_19
     aget-object v1, v1, v3
 
@@ -318,10 +318,10 @@
 
     move-result-object v0
 
-    .line 420
+    .line 421
     iput p1, p0, Lorg/lunaris/dolby/info/AudioInfo;->lastUid:I
 
-    .line 421
+    .line 422
     iput-object v0, p0, Lorg/lunaris/dolby/info/AudioInfo;->lastApp:Ljava/lang/String;
     :try_end_2b
     .catch Landroid/content/pm/PackageManager$NameNotFoundException; {:try_start_19 .. :try_end_2b} :catch_2c
@@ -684,7 +684,7 @@
 .method private device(J)Ljava/lang/String;
     .registers 11
 
-    .line 392
+    .line 393
     invoke-static {p1, p2}, Lorg/lunaris/dolby/info/AudioNames;->device(J)[Ljava/lang/Object;
 
     move-result-object v0
@@ -693,7 +693,7 @@
 
     if-nez v0, :cond_46
 
-    .line 395
+    .line 396
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
@@ -715,7 +715,7 @@
 
     if-eqz v4, :cond_36
 
-    .line 397
+    .line 398
     invoke-static {v2, v3}, Lorg/lunaris/dolby/info/AudioNames;->device(J)[Ljava/lang/Object;
 
     move-result-object v4
@@ -724,7 +724,7 @@
 
     goto :goto_36
 
-    .line 398
+    .line 399
     :cond_24
     invoke-virtual {v0}, Ljava/lang/StringBuilder;->length()I
 
@@ -736,7 +736,7 @@
 
     invoke-virtual {v0, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    .line 399
+    .line 400
     :cond_2f
     invoke-direct {p0, v2, v3}, Lorg/lunaris/dolby/info/AudioInfo;->device(J)Ljava/lang/String;
 
@@ -750,7 +750,7 @@
 
     goto :goto_e
 
-    .line 401
+    .line 402
     :cond_38
     invoke-virtual {v0}, Ljava/lang/StringBuilder;->length()I
 
@@ -772,7 +772,7 @@
     :cond_46
     const/4 p1, 0x0
 
-    .line 403
+    .line 404
     aget-object p2, v0, p1
 
     check-cast p2, Ljava/lang/Integer;
@@ -789,7 +789,7 @@
 
     goto :goto_8c
 
-    .line 405
+    .line 406
     :cond_55
     iget-object p0, p0, Lorg/lunaris/dolby/info/AudioInfo;->audio:Landroid/media/AudioManager;
 
@@ -804,7 +804,7 @@
 
     aget-object v3, p0, p1
 
-    .line 406
+    .line 407
     invoke-virtual {v3}, Landroid/media/AudioDeviceInfo;->getType()I
 
     move-result v4
@@ -813,7 +813,7 @@
 
     goto :goto_84
 
-    .line 407
+    .line 408
     :cond_67
     invoke-virtual {v3}, Landroid/media/AudioDeviceInfo;->getProductName()Ljava/lang/CharSequence;
 
@@ -821,7 +821,7 @@
 
     if-eqz v3, :cond_84
 
-    .line 408
+    .line 409
     invoke-interface {v3}, Ljava/lang/CharSequence;->length()I
 
     move-result v4
@@ -852,7 +852,7 @@
 
     goto :goto_5c
 
-    .line 410
+    .line 411
     :cond_87
     aget-object p0, v0, v1
 
@@ -860,7 +860,7 @@
 
     return-object p0
 
-    .line 404
+    .line 405
     :cond_8c
     :goto_8c
     aget-object p0, v0, v1
@@ -901,7 +901,7 @@
 .method private hideKeepAlive()V
     .registers 6
 
-    .line 438
+    .line 439
     iget-wide v0, p0, Lorg/lunaris/dolby/info/AudioInfo;->quietTries:J
 
     const-wide/16 v2, 0x3
@@ -936,7 +936,7 @@
 
     goto :goto_62
 
-    .line 439
+    .line 440
     :cond_20
     iget-wide v0, p0, Lorg/lunaris/dolby/info/AudioInfo;->quietTries:J
 
@@ -946,7 +946,7 @@
 
     iput-wide v0, p0, Lorg/lunaris/dolby/info/AudioInfo;->quietTries:J
 
-    .line 441
+    .line 442
     :try_start_27
     const-string v0, "quiet"
 
@@ -989,7 +989,7 @@
     :catch_4a
     move-exception p0
 
-    .line 443
+    .line 444
     invoke-static {p0}, Ljava/lang/String;->valueOf(Ljava/lang/Object;)Ljava/lang/String;
 
     move-result-object p0
@@ -1271,7 +1271,7 @@
 .method private problem()V
     .registers 5
 
-    .line 448
+    .line 449
     iget-wide v0, p0, Lorg/lunaris/dolby/info/AudioInfo;->failures:J
 
     const-wide/16 v2, 0x1
@@ -1288,30 +1288,30 @@
 
     return-void
 
-    .line 449
+    .line 450
     :cond_e
     new-instance v0, Lorg/lunaris/dolby/info/AudioText;
 
     invoke-direct {v0}, Lorg/lunaris/dolby/info/AudioText;-><init>()V
 
-    .line 450
+    .line 451
     const-string v1, "\u8bfb\u4e0d\u5230\u5f53\u524d\u97f3\u9891\u4fe1\u606f"
 
     iput-object v1, v0, Lorg/lunaris/dolby/info/AudioText;->title:Ljava/lang/String;
 
-    .line 451
+    .line 452
     const-string v1, "\u6a21\u5757\u7684\u540e\u53f0\u5c0f\u7a0b\u5e8f\u6ca1\u6709\u56de\u5e94"
 
     iput-object v1, v0, Lorg/lunaris/dolby/info/AudioText;->summary:Ljava/lang/String;
 
-    .line 452
+    .line 453
     iget-object v1, v0, Lorg/lunaris/dolby/info/AudioText;->lines:Ljava/util/List;
 
     const-string v2, "\u8bf7\u5728 KernelSU \u91cc\u70b9\u8fd9\u4e2a\u6a21\u5757\u7684\u201c\u64cd\u4f5c\u201d\uff0c\u770b\u201c\u97f3\u9891\u4fe1\u606f\u201d\u4e00\u884c\u3002"
 
     invoke-interface {v1, v2}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 453
+    .line 454
     invoke-direct {p0, v0}, Lorg/lunaris/dolby/info/AudioInfo;->show(Lorg/lunaris/dolby/info/AudioText;)V
 
     return-void
@@ -1320,7 +1320,7 @@
 .method private profileName(I)Ljava/lang/String;
     .registers 6
 
-    .line 379
+    .line 380
     const-string v0, "array"
 
     :try_start_2
@@ -1330,14 +1330,14 @@
 
     move-result-object v1
 
-    .line 380
+    .line 381
     iget-object p0, p0, Lorg/lunaris/dolby/info/AudioInfo;->ctx:Landroid/content/Context;
 
     invoke-virtual {p0}, Landroid/content/Context;->getPackageName()Ljava/lang/String;
 
     move-result-object p0
 
-    .line 381
+    .line 382
     const-string v2, "dolby_profile_entries"
 
     invoke-virtual {v1, v2, v0, p0}, Landroid/content/res/Resources;->getIdentifier(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I
@@ -1348,7 +1348,7 @@
 
     move-result-object v2
 
-    .line 382
+    .line 383
     const-string v3, "dolby_profile_values"
 
     invoke-virtual {v1, v3, v0, p0}, Landroid/content/res/Resources;->getIdentifier(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I
@@ -1361,7 +1361,7 @@
 
     const/4 v0, 0x0
 
-    .line 383
+    .line 384
     :goto_23
     array-length v1, p0
 
@@ -1371,7 +1371,7 @@
 
     if-ge v0, v1, :cond_3b
 
-    .line 384
+    .line 385
     aget-object v1, p0, v0
 
     invoke-virtual {v1}, Ljava/lang/String;->trim()Ljava/lang/String;
@@ -1434,17 +1434,17 @@
     .line 359
     iget-object v2, v0, Lorg/lunaris/dolby/info/PlaybackReader$Snapshot;->playing:Lorg/lunaris/dolby/info/AudioDump$Playing;
 
-    if-eqz v2, :cond_8b
+    if-eqz v2, :cond_96
 
     .line 360
     iget-object v3, v0, Lorg/lunaris/dolby/info/PlaybackReader$Snapshot;->format:Lorg/lunaris/dolby/info/PlaybackFormat;
 
-    if-nez v3, :cond_19
+    if-nez v3, :cond_1a
 
-    goto :goto_8b
+    goto/16 :goto_96
 
     .line 361
-    :cond_19
+    :cond_1a
     invoke-static {}, Landroid/os/SystemClock;->elapsedRealtime()J
 
     move-result-wide v3
@@ -1458,21 +1458,21 @@
 
     const/4 v6, 0x0
 
-    if-nez v5, :cond_29
+    if-nez v5, :cond_2a
 
     iput-object v6, p0, Lorg/lunaris/dolby/info/AudioInfo;->bt:Ljava/lang/String;
 
-    goto :goto_4c
+    goto :goto_4d
 
     .line 363
-    :cond_29
+    :cond_2a
     iget-wide v7, p0, Lorg/lunaris/dolby/info/AudioInfo;->btDevice:J
 
     iget-wide v9, v2, Lorg/lunaris/dolby/info/AudioDump$Playing;->devices:J
 
     cmp-long v5, v7, v9
 
-    if-nez v5, :cond_3c
+    if-nez v5, :cond_3d
 
     iget-wide v7, p0, Lorg/lunaris/dolby/info/AudioInfo;->btAt:J
 
@@ -1482,10 +1482,10 @@
 
     cmp-long v5, v7, v9
 
-    if-lez v5, :cond_4c
+    if-lez v5, :cond_4d
 
     .line 364
-    :cond_3c
+    :cond_3d
     const-string v5, "bluetooth"
 
     invoke-static {v5}, Lorg/lunaris/dolby/info/InfoClient;->ask(Ljava/lang/String;)Lorg/lunaris/dolby/info/InfoClient$Answer;
@@ -1504,13 +1504,24 @@
     iput-wide v3, p0, Lorg/lunaris/dolby/info/AudioInfo;->btAt:J
 
     .line 367
-    :cond_4c
-    :goto_4c
+    :cond_4d
+    :goto_4d
     iget-wide v3, v2, Lorg/lunaris/dolby/info/AudioDump$Playing;->devices:J
 
     iput-wide v3, p0, Lorg/lunaris/dolby/info/AudioInfo;->btDevice:J
 
     .line 368
+    sget-object v3, Landroid/os/Build;->MODEL:Ljava/lang/String;
+
+    iget-wide v4, v2, Lorg/lunaris/dolby/info/AudioDump$Playing;->devices:J
+
+    invoke-static {v3, v4, v5}, Lorg/lunaris/dolby/info/AudioNames;->hardwareRate(Ljava/lang/String;J)I
+
+    move-result v3
+
+    iput v3, v2, Lorg/lunaris/dolby/info/AudioDump$Playing;->hardRate:I
+
+    .line 369
     sget-object v3, Lorg/lunaris/dolby/service/DolbyStateStore;->INSTANCE:Lorg/lunaris/dolby/service/DolbyStateStore;
 
     iget-object v4, p0, Lorg/lunaris/dolby/info/AudioInfo;->ctx:Landroid/content/Context;
@@ -1519,7 +1530,7 @@
 
     move-result v7
 
-    .line 369
+    .line 370
     iget-object v3, v0, Lorg/lunaris/dolby/info/PlaybackReader$Snapshot;->format:Lorg/lunaris/dolby/info/PlaybackFormat;
 
     iget-wide v4, v2, Lorg/lunaris/dolby/info/AudioDump$Playing;->devices:J
@@ -1542,9 +1553,9 @@
 
     move-result-object v8
 
-    if-eqz v7, :cond_7b
+    if-eqz v7, :cond_86
 
-    .line 370
+    .line 371
     sget-object v0, Lorg/lunaris/dolby/service/DolbyStateStore;->INSTANCE:Lorg/lunaris/dolby/service/DolbyStateStore;
 
     iget-object v9, p0, Lorg/lunaris/dolby/info/AudioInfo;->ctx:Landroid/content/Context;
@@ -1557,10 +1568,10 @@
 
     move-result-object v0
 
-    :cond_7b
+    :cond_86
     move-object v9, v0
 
-    .line 369
+    .line 370
     invoke-static/range {v2 .. v9}, Lorg/lunaris/dolby/info/AudioText;->of(Lorg/lunaris/dolby/info/AudioDump$Playing;Lorg/lunaris/dolby/info/PlaybackFormat;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;)Lorg/lunaris/dolby/info/AudioText;
 
     move-result-object v0
@@ -1569,17 +1580,17 @@
 
     const-wide/16 v2, 0x0
 
-    .line 371
+    .line 372
     iput-wide v2, p0, Lorg/lunaris/dolby/info/AudioInfo;->failures:J
 
-    .line 372
+    .line 373
     invoke-direct {p0}, Lorg/lunaris/dolby/info/AudioInfo;->hideKeepAlive()V
 
     return v1
 
     .line 360
-    :cond_8b
-    :goto_8b
+    :cond_96
+    :goto_96
     invoke-direct {p0}, Lorg/lunaris/dolby/info/AudioInfo;->hide()V
 
     const/4 p0, 0x0
@@ -2090,12 +2101,12 @@
 .method private show(Lorg/lunaris/dolby/info/AudioText;)V
     .registers 11
 
-    .line 457
+    .line 458
     invoke-static {}, Landroid/os/SystemClock;->elapsedRealtime()J
 
     move-result-wide v0
 
-    .line 458
+    .line 459
     iget-object v2, p1, Lorg/lunaris/dolby/info/AudioText;->title:Ljava/lang/String;
 
     iget-object v3, p1, Lorg/lunaris/dolby/info/AudioText;->summary:Ljava/lang/String;
@@ -2126,7 +2137,7 @@
 
     move-result-object v2
 
-    .line 460
+    .line 461
     iget-boolean v3, p0, Lorg/lunaris/dolby/info/AudioInfo;->shown:Z
 
     if-eqz v3, :cond_3f
@@ -2151,11 +2162,11 @@
 
     return-void
 
-    .line 461
+    .line 462
     :cond_3f
     iput-object v2, p0, Lorg/lunaris/dolby/info/AudioInfo;->lastText:Ljava/lang/String;
 
-    .line 462
+    .line 463
     iget-object v2, p0, Lorg/lunaris/dolby/info/AudioInfo;->ctx:Landroid/content/Context;
 
     new-instance v3, Landroid/content/Intent;
@@ -2168,7 +2179,7 @@
 
     const/high16 v4, 0x34000000
 
-    .line 463
+    .line 464
     invoke-virtual {v3, v4}, Landroid/content/Intent;->addFlags(I)Landroid/content/Intent;
 
     move-result-object v3
@@ -2177,12 +2188,12 @@
 
     const/16 v6, 0xe76
 
-    .line 462
+    .line 463
     invoke-static {v2, v6, v3, v4}, Landroid/app/PendingIntent;->getActivity(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;
 
     move-result-object v2
 
-    .line 464
+    .line 465
     iget-object v3, p0, Lorg/lunaris/dolby/info/AudioInfo;->nm:Landroid/app/NotificationManager;
 
     new-instance v4, Landroid/app/Notification$Builder;
@@ -2197,7 +2208,7 @@
 
     sget v8, Lorg/lunaris/dolby/R$drawable;->ic_dolby_qs:I
 
-    .line 465
+    .line 466
     invoke-static {v7, v8}, Landroid/graphics/drawable/Icon;->createWithResource(Landroid/content/Context;I)Landroid/graphics/drawable/Icon;
 
     move-result-object v7
@@ -2208,14 +2219,14 @@
 
     iget-object v7, p1, Lorg/lunaris/dolby/info/AudioText;->title:Ljava/lang/String;
 
-    .line 466
+    .line 467
     invoke-virtual {v4, v7}, Landroid/app/Notification$Builder;->setContentTitle(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
 
     move-result-object v4
 
     iget-object v7, p1, Lorg/lunaris/dolby/info/AudioText;->summary:Ljava/lang/String;
 
-    .line 467
+    .line 468
     invoke-virtual {v4, v7}, Landroid/app/Notification$Builder;->setContentText(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
 
     move-result-object v4
@@ -2226,7 +2237,7 @@
 
     iget-object p1, p1, Lorg/lunaris/dolby/info/AudioText;->lines:Ljava/util/List;
 
-    .line 468
+    .line 469
     invoke-static {v5, p1}, Ljava/lang/String;->join(Ljava/lang/CharSequence;Ljava/lang/Iterable;)Ljava/lang/String;
 
     move-result-object p1
@@ -2239,61 +2250,61 @@
 
     move-result-object p1
 
-    .line 469
+    .line 470
     invoke-virtual {p1, v2}, Landroid/app/Notification$Builder;->setContentIntent(Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;
 
     move-result-object p1
 
     const/4 v2, 0x1
 
-    .line 470
+    .line 471
     invoke-virtual {p1, v2}, Landroid/app/Notification$Builder;->setOngoing(Z)Landroid/app/Notification$Builder;
 
     move-result-object p1
 
-    .line 471
+    .line 472
     invoke-virtual {p1, v2}, Landroid/app/Notification$Builder;->setOnlyAlertOnce(Z)Landroid/app/Notification$Builder;
 
     move-result-object p1
 
     const/4 v4, 0x0
 
-    .line 472
+    .line 473
     invoke-virtual {p1, v4}, Landroid/app/Notification$Builder;->setShowWhen(Z)Landroid/app/Notification$Builder;
 
     move-result-object p1
 
     const-string v4, "status"
 
-    .line 473
+    .line 474
     invoke-virtual {p1, v4}, Landroid/app/Notification$Builder;->setCategory(Ljava/lang/String;)Landroid/app/Notification$Builder;
 
     move-result-object p1
 
-    .line 474
+    .line 475
     invoke-virtual {p1, v2}, Landroid/app/Notification$Builder;->setVisibility(I)Landroid/app/Notification$Builder;
 
     move-result-object p1
 
     const-wide/16 v4, 0x61a8
 
-    .line 475
+    .line 476
     invoke-virtual {p1, v4, v5}, Landroid/app/Notification$Builder;->setTimeoutAfter(J)Landroid/app/Notification$Builder;
 
     move-result-object p1
 
-    .line 476
+    .line 477
     invoke-virtual {p1}, Landroid/app/Notification$Builder;->build()Landroid/app/Notification;
 
     move-result-object p1
 
-    .line 464
+    .line 465
     invoke-virtual {v3, v6, p1}, Landroid/app/NotificationManager;->notify(ILandroid/app/Notification;)V
 
-    .line 477
+    .line 478
     iput-boolean v2, p0, Lorg/lunaris/dolby/info/AudioInfo;->shown:Z
 
-    .line 478
+    .line 479
     iput-wide v0, p0, Lorg/lunaris/dolby/info/AudioInfo;->shownAt:J
 
     return-void
@@ -2302,7 +2313,7 @@
 .method private static spat()Ljava/lang/String;
     .registers 3
 
-    .line 430
+    .line 431
     :try_start_0
     const-string v0, "android.os.SystemProperties"
 
@@ -2340,7 +2351,7 @@
 
     return-object v0
 
-    .line 432
+    .line 433
     :catch_20
     const-string v0, ""
 
@@ -2652,7 +2663,7 @@
 .method public static zh()Z
     .registers 2
 
-    .line 482
+    .line 483
     invoke-static {}, Ljava/util/Locale;->getDefault()Ljava/util/Locale;
 
     move-result-object v0

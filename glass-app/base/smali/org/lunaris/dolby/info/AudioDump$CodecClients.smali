@@ -34,17 +34,17 @@
 .method public constructor <init>()V
     .registers 2
 
-    .line 238
+    .line 276
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
-    .line 239
+    .line 277
     new-instance v0, Ljava/util/ArrayList;
 
     invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
 
     iput-object v0, p0, Lorg/lunaris/dolby/info/AudioDump$CodecClients;->names:Ljava/util/List;
 
-    .line 240
+    .line 278
     const-string v0, ""
 
     iput-object v0, p0, Lorg/lunaris/dolby/info/AudioDump$CodecClients;->signature:Ljava/lang/String;

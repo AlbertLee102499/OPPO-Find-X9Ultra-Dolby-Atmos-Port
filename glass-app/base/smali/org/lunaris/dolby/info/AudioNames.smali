@@ -1564,6 +1564,34 @@
     return-object p0
 .end method
 
+.method public static hardwareRate(Ljava/lang/String;J)I
+    .registers 5
+
+    const-wide/16 v0, 0x2
+
+    cmp-long p1, p1, v0
+
+    if-nez p1, :cond_12
+
+    .line 206
+    const-string p1, "PJZ110"
+
+    invoke-virtual {p1, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result p0
+
+    if-eqz p0, :cond_12
+
+    const p0, 0xbb80
+
+    return p0
+
+    :cond_12
+    const/4 p0, 0x0
+
+    return p0
+.end method
+
 .method public static kbps(J)Ljava/lang/String;
     .registers 4
 

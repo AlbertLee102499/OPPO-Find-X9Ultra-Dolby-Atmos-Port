@@ -5,6 +5,8 @@ M=${0%/*}
 R="$M/.runtime"
 mkdir -p "$R"
 exec > "$R/service.log" 2>&1
+# ColorOS 音乐增强：检查交付结果、写状态（post-mount 没跑时它自己补一次）；不等它
+enhance_on && { /system/bin/sh "$EN/service.sh" >/dev/null 2>&1 & }
 P=$(preinit_dir) || { echo 'NO_PREINIT'; exit 0; }
 
 # ---- 临时 root：开机完成后自动补应用 ------------------------------------------------

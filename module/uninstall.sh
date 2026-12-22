@@ -3,6 +3,10 @@
 # 出错存档一起删；杜比自己的数据 /data/vendor/dolby 不删。
 M=${0%/*}
 . "$M/common.sh"
+# ColorOS 音乐增强：在线 MetaAudio 策略缺失时，它会在 /data 里放一个替身文件（开机时自己清）；模块没了就没人清，这里清掉
+if [ -e "$M/enhance/.policy_state/meta_cloud" ]; then
+    rm -f /data/oplus/multimedia/Meta_Audio_Policy_Online.xml "$M/enhance/.policy_state/meta_cloud"
+fi
 R="$M/.runtime"
 CENTER=com.oplus.audio.effectcenter
 restore_center=0

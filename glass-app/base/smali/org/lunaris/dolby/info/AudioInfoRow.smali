@@ -388,12 +388,12 @@
     if-eqz p2, :cond_45
 
     .line 80
-    const-string v1, "\u64ad\u653e\u65f6\u5728\u901a\u77e5\u680f\u663e\u793a\u8bbe\u5907\u3001\u89e3\u7801\u5668\u3001\u58f0\u9053\u3001\u7801\u7387\u3001\u4f4d\u6df1"
+    const-string v1, "\u64ad\u653e\u65f6\u5728\u901a\u77e5\u680f\u663e\u793a\u8bbe\u5907\u3001\u89e3\u7801\u5668\u3001\u58f0\u9053\u3001\u7801\u7387\u3001\u4f4d\u6df1\u3001\u97f3\u91cf"
 
     goto :goto_47
 
     :cond_45
-    const-string v1, "While playing, show device, decoder, channels, bitrate and bit depth"
+    const-string v1, "While playing, show device, decoder, channels, bitrate, bit depth and volume"
 
     :goto_47
     if-ne p0, v0, :cond_51
