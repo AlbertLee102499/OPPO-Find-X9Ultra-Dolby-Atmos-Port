@@ -67,7 +67,6 @@
     <string name="glass_glow_soft">柔和</string>
     <string name="glass_glow_bright">明亮</string>
     <string name="glass_glow_hint">柔光：给所有按钮加一圈柔和的光晕和顶部高光，像光从上方照在玻璃上；调到“关”就是平的按钮。</string>
-    <string name="ui_section">界面</string>
     <string name="ui_style_title">界面风格</string>
     <string name="ui_style_glass">液态玻璃</string>
     <string name="ui_style_original">原版</string>
@@ -75,10 +74,14 @@
     <string name="ui_theme_system">跟随系统</string>
     <string name="ui_theme_light">浅色</string>
     <string name="ui_theme_dark">深色</string>
-    <string name="ui_style_hint">点底栏右边的圆形调色板按钮，可以在液态玻璃界面和原版界面之间切换。</string>
+    <string name="ui_style_hint">想切回来，点原版界面右下角的圆钮。</string>
     <string name="ui_back_to_glass">iOS 风格</string>
     <string name="ui_palette_title">风格</string>
     <string name="ui_palette_glass">液态玻璃</string>
     <string name="ui_palette_music">Apple Music</string>
-    <string name="music_mini_off">已关闭</string>
+    <string name="appearance_summary">深浅色、风格、玻璃和原版界面</string>
+    <string name="appearance_glass">玻璃</string>
+    <string name="appearance_back">返回</string>
+    <string name="more_tuning_summary">高音、中音、响度平衡等</string>
+    <string name="ui_switch_original">切换到原版界面</string>
 </resources>

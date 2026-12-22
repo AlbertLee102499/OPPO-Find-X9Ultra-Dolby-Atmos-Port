@@ -37,7 +37,6 @@ fun TrackingPage(selected: Boolean, scrollToTop: Int = 0, onScrolled: (Int) -> U
 
     val parentComposition = androidx.compose.runtime.rememberCompositionContext()
     val currentOnScrolled = androidx.compose.runtime.rememberUpdatedState(onScrolled)
-    val extraPx = with(androidx.compose.ui.platform.LocalDensity.current) { LocalBottomExtra.current.roundToPx() }
     AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { ctx ->
@@ -69,7 +68,6 @@ fun TrackingPage(selected: Boolean, scrollToTop: Int = 0, onScrolled: (Int) -> U
             )
             GlassSkin.restyle(v, card, stroke, green.toArgb(), content.a(if (dark) 0.24f else 0.16f))
             v.setPageSelected(selected)
-            addScrollBottom(v, extraPx)
             // 再点一次底栏的“追踪”：滚回顶部
             if (v.getTag(0x7f0c0d02) != scrollToTop) {
                 v.setTag(0x7f0c0d02, scrollToTop)
@@ -127,20 +125,5 @@ private fun installCamSegment(v: HeadTrackPageView, parent: androidx.compose.run
         host.addView(cv, host.indexOfChild(seg) + 1, newLp)
     } catch (t: Throwable) {
         DbgLog.w("DolbyGlass", "tracking: camera segment not replaced: $t")
-    }
-}
-
-/** Apple Music 风格下底栏上面多了迷你播放器条：给原页面里的滚动区底部多留出这段，最后一张卡片不被挡住。 */
-private fun addScrollBottom(root: android.view.View, extra: Int) {
-    fun find(v: android.view.View): android.view.ViewGroup? {
-        if (v is android.widget.ScrollView || v.javaClass.name.endsWith("NestedScrollView")) return v as android.view.ViewGroup
-        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
-        return null
-    }
-    val sv = find(root) ?: return
-    val base = (sv.getTag(0x7f0c0d01) as? Int) ?: sv.paddingBottom.also { sv.setTag(0x7f0c0d01, it) }
-    if (sv.paddingBottom != base + extra) {
-        sv.clipToPadding = false
-        sv.setPadding(sv.paddingLeft, sv.paddingTop, sv.paddingRight, base + extra)
     }
 }

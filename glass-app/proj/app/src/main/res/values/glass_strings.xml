@@ -67,7 +67,6 @@
     <string name="glass_glow_soft">Soft</string>
     <string name="glass_glow_bright">Bright</string>
     <string name="glass_glow_hint">Glow adds a soft halo and top highlight to every button, like light falling on glass. Set to Off for flat buttons.</string>
-    <string name="ui_section">Interface</string>
     <string name="ui_style_title">Interface style</string>
     <string name="ui_style_glass">Liquid Glass</string>
     <string name="ui_style_original">Original</string>
@@ -75,10 +74,14 @@
     <string name="ui_theme_system">System</string>
     <string name="ui_theme_light">Light</string>
     <string name="ui_theme_dark">Dark</string>
-    <string name="ui_style_hint">Tap the round palette button to the right of the bottom bar to switch between the Liquid Glass and the original interface.</string>
+    <string name="ui_style_hint">To come back, tap the round button at the bottom right of the original UI.</string>
     <string name="ui_back_to_glass">iOS style</string>
     <string name="ui_palette_title">Style</string>
     <string name="ui_palette_glass">Liquid Glass</string>
     <string name="ui_palette_music">Apple Music</string>
-    <string name="music_mini_off">Off</string>
+    <string name="appearance_summary">Theme, style, glass and glow, original UI</string>
+    <string name="appearance_glass">Glass</string>
+    <string name="appearance_back">Back</string>
+    <string name="more_tuning_summary">Treble, mid, volume leveler and more</string>
+    <string name="ui_switch_original">Switch to the original UI</string>
 </resources>

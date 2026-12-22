@@ -2,7 +2,7 @@
 
 把 [Andrea-lyz/dolby-pjz110-fix](https://github.com/Andrea-lyz/dolby-pjz110-fix)（一加 13 / PJZ110 的杜比全景声 + 解码器模块）移植到 **OPPO Find X9 Ultra（PMA120）· ColorOS 17 · KernelSU + NoMount**，并附带一套液态玻璃风格的杜比 App 界面。
 
-当前版本：`1.6.0-pma120.2`（同步上游 `1.6.0`，并入 ColorOS 音乐增强 `4.2.1`）。上游原有功能和技术说明见 [README.upstream.md](README.upstream.md)，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：`1.6.0-pma120.3`（同步上游 `1.6.0`，并入 ColorOS 音乐增强 `4.2.1`）。上游原有功能和技术说明见 [README.upstream.md](README.upstream.md)，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 原模块作者：科比；PJZ110 修复与增强：Andrea-lyz；Find X9 Ultra 移植与液态玻璃界面：本仓库。
 
@@ -19,7 +19,7 @@
 
 ## 液态玻璃界面（glass-app/）
 
-在原版杜比 App（Material 界面）之外，增加一套 iOS 26 风格的液态玻璃界面，两套界面可随时切换（底栏右边的圆钮）：
+在原版杜比 App（Material 界面）之外，增加一套 iOS 26 风格的液态玻璃界面，两套界面可随时切换（“外观”页里切到原版，原版界面右下角的圆钮切回来）：
 
 - 液态玻璃底栏：可拖动的透镜选中块（按压放大、色散折射、随速度拉伸），往下翻收成小圆钮、往上翻展开（参考 [Kyant0/Backdrop](https://github.com/Kyant0/AndroidLiquidGlass)，Apache-2.0，移植部分已标注出处）；
 - 液态玻璃分段控件、开关、按钮（基于 [Glasmio](https://github.com/neoruaa/glasmio)）；

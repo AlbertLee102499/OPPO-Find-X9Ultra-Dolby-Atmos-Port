@@ -9,7 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -84,7 +83,7 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptic = rememberHaptics()
-    val bottom = pageBottomPadding(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+    val bottom = pageBottomPadding()
 
     var state by remember { mutableStateOf<MusicState?>(null) }
     // 连不上小程序：null 还没试过；刚开机时它要等系统起来，和真的没在跑分开说

@@ -4,12 +4,14 @@ import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
@@ -43,12 +45,9 @@ object MusicStyle {
     fun red(dark: Boolean) = if (dark) redDark else redLight
 }
 
-/** 页面底部额外留白（以后底栏上方要是再放东西，在这里加）。 */
-val LocalBottomExtra = compositionLocalOf { 0.dp }
-
 /** 页面底部留白：系统导航条 + 底栏。 */
 @Composable
-fun pageBottomPadding(navBars: Dp): Dp = navBars + 96.dp + LocalBottomExtra.current
+fun pageBottomPadding(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
 
 /**
  * 背景流动用的时钟（秒）。两层背景（玻璃取样那层、页面那层）读同一个值，画面完全一致。

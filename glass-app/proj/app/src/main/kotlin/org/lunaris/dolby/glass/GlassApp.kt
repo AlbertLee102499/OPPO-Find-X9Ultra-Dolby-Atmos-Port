@@ -17,7 +17,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.currentComposer
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,8 +49,6 @@ import io.github.neoruaa.glasmio.glass.glassBackdropSource
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.glass.trackBackdropPosition
 import io.github.neoruaa.glasmio.icons.SfSymbol
-import io.github.neoruaa.glasmio.scaffold.GlasmioNavigationBarWithTrailingItem
-import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import kotlinx.coroutines.launch
 import org.lunaris.dolby.R
 import org.lunaris.dolby.ui.OldUi
@@ -63,9 +60,10 @@ import org.lunaris.dolby.ui.viewmodel.EqualizerViewModel
 private const val ROUTE_MAIN = "main_pager"
 private const val ROUTE_APP_PROFILES = "app_profiles"
 const val ROUTE_IMPORT_EXPORT = "import_export"
+private const val ROUTE_APPEARANCE = "appearance"
 
-/** 四个页面；Style 是底栏右边独立的圆钮（切到原版界面），不是页面。 */
-enum class Tab { Home, Equalizer, Music, Advanced, Tracking, Style }
+/** 底栏的页面。 */
+enum class Tab { Home, Equalizer, Music, Advanced, Tracking }
 
 @Composable
 fun DolbyGlassApp(dolbyVm: DolbyViewModel, eqVm: EqualizerViewModel, dark: Boolean) {
@@ -82,6 +80,7 @@ fun DolbyGlassApp(dolbyVm: DolbyViewModel, eqVm: EqualizerViewModel, dark: Boole
     ) {
         CompositionLocalProvider(LocalGlow provides glow) {
             val nav = rememberNavController()
+            AmbientClockDriver(UiStyle.music)   // 放在各页外面：推入“外观”页时背景接着流动
             // 进子页面像 iOS 的推入：新页从右边滑进来，底下那页往左让开三分之一并稍微变暗；返回时反过来。
             // 系统返回手势（预测性返回）拖动时，同一套动画跟着手指走。
             val push = tween<IntOffset>(IosMotion.PUSH_MILLIS, easing = IosMotion.pushEasing)
@@ -98,9 +97,14 @@ fun DolbyGlassApp(dolbyVm: DolbyViewModel, eqVm: EqualizerViewModel, dark: Boole
                         dolbyVm = dolbyVm,
                         eqVm = eqVm,
                         nav = nav,
+                    )
+                }
+                composable(ROUTE_APPEARANCE) {
+                    AppearancePage(
                         transparency = transparency,
                         onTransparencyChange = { transparency = it },
                         onTransparencyCommit = { prefs.transparency = transparency },
+                        onBack = { nav.popBackStack() },
                     )
                 }
                 composable(ROUTE_APP_PROFILES) {
@@ -169,13 +173,8 @@ private fun MainShell(
     dolbyVm: DolbyViewModel,
     eqVm: EqualizerViewModel,
     nav: NavController,
-    transparency: Int,
-    onTransparencyChange: (Int) -> Unit,
-    onTransparencyCommit: () -> Unit,
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val haptic = rememberHaptics()
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     // “始终显示头部追踪页”开关改了以后重新判断底栏要不要这一页
     var headTrackVersion by remember { mutableIntStateOf(0) }
@@ -187,11 +186,11 @@ private fun MainShell(
     OldUi.headTrackSelected(tab == Tab.Tracking, currentComposer)
 
     val items = buildList {
-        add(GlasmioTabItem(Tab.Home, stringResource(R.string.home_tab), SfSymbol.Waveform))
-        add(GlasmioTabItem(Tab.Equalizer, stringResource(R.string.equalizer), SfSymbol.MusicNoteList))
-        add(GlasmioTabItem(Tab.Music, stringResource(R.string.music_tab), SfSymbol.MusicNote))
-        add(GlasmioTabItem(Tab.Advanced, stringResource(R.string.advanced), SfSymbol.Gearshape))
-        if (trackingVisible) add(GlasmioTabItem(Tab.Tracking, stringResource(R.string.tracking_tab), SfSymbol.RadioWaves))
+        add(DockTab(Tab.Home, stringResource(R.string.home_tab), SfSymbol.Waveform.systemName))
+        add(DockTab(Tab.Equalizer, stringResource(R.string.equalizer), SfSymbol.MusicNoteList.systemName))
+        add(DockTab(Tab.Music, stringResource(R.string.music_tab), SfSymbol.MusicNote.systemName))
+        add(DockTab(Tab.Advanced, stringResource(R.string.advanced), SfSymbol.Gearshape.systemName))
+        if (trackingVisible) add(DockTab(Tab.Tracking, stringResource(R.string.tracking_tab), SfSymbol.RadioWaves.systemName))
     }
 
     // 每页各自记住滚动位置（iOS 切标签再回来还在原处）；再点一次当前标签滚回顶部
@@ -206,11 +205,6 @@ private fun MainShell(
     val minimizer = remember(scope, density) { TabBarMinimizer(scope, compact, with(density) { 28.dp.toPx() }) }
 
     fun select(t: Tab) {
-        if (t == Tab.Style) {
-            haptic.confirm()
-            UiStyle.setStyle(context, UiStyle.ORIGINAL)
-            return
-        }
         if (t != tab) {
             tab = t
             minimizer.expand()
@@ -228,7 +222,6 @@ private fun MainShell(
         if (list != null) scope.launch { list.animateScrollToItem(0) } else if (t == Tab.Tracking) trackingTop++
     }
 
-    AmbientClockDriver(UiStyle.music)
     val pages = rememberSaveableStateHolder()
 
     GlasmioBackdropHost(
@@ -252,9 +245,7 @@ private fun MainShell(
                         when (tab) {
                             Tab.Home -> HomePage(
                                 vm = dolbyVm,
-                                transparency = transparency,
-                                onTransparencyChange = onTransparencyChange,
-                                onTransparencyCommit = onTransparencyCommit,
+                                onOpenAppearance = { nav.navigate(ROUTE_APPEARANCE) { launchSingleTop = true } },
                                 onOpenAppProfiles = { nav.navigate(ROUTE_APP_PROFILES) },
                                 onOpenAdvanced = { select(Tab.Advanced) },
                                 listState = homeList,
@@ -275,19 +266,15 @@ private fun MainShell(
                                 scrollToTop = trackingTop,
                                 onScrolled = { minimizer.onViewScrolled(it) },
                             )
-                            Tab.Style -> Unit
                         }
                     }
                 }
-                // 液态玻璃 Dock：选中块可以按住左右拖、松手吸附；右边独立圆钮切界面；往下翻收成小圆钮
+                // 液态玻璃 Dock：选中块可以按住左右拖、松手吸附；往下翻收成小圆钮
                 LiquidDock(
-                    tabs = items.map { DockTab(it.key, it.label, it.symbol.systemName) },
+                    tabs = items,
                     selected = tab,
                     onSelect = { select(it) },
                     onReselect = { reselect(it) },
-                    trailingSymbol = BottomBarMetrics.ICON,
-                    trailingDescription = stringResource(R.string.ui_style_original),
-                    onTrailing = { select(Tab.Style) },
                     compact = { compact.value },
                     onExpand = { minimizer.expand() },
                     backdrop = pageBackdrop,

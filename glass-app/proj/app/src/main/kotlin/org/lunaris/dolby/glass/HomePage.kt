@@ -4,7 +4,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 
 import androidx.compose.foundation.lazy.LazyListState
 
-import androidx.compose.foundation.background
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -12,13 +11,9 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -35,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -50,13 +46,9 @@ import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
 import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
 import io.github.neoruaa.glasmio.ui.GlasmioButton
-import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
 import io.github.neoruaa.glasmio.ui.GlasmioGroupedTableFooter
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
-import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
-import io.github.neoruaa.glasmio.ui.GlasmioSlider
 import io.github.neoruaa.glasmio.ui.GlasmioSwitch
-import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.StateFlow
 import org.lunaris.dolby.R
 import org.lunaris.dolby.domain.models.DolbyUiState
@@ -84,15 +76,16 @@ private val IeqOptions = listOf(
     3 to R.string.dolby_warm,
 )
 
+/** 低音曲线：0 均衡 / 1 超低音增强 / 2 冲击力（dolby_bass_curve_values）。 */
+private val BassCurves = listOf(0, 1, 2)
+
 /** “动态”场景下原 App 不显示调音项。 */
 private const val DYNAMIC_PROFILE = 0
 
 @Composable
 fun HomePage(
     vm: DolbyViewModel,
-    transparency: Int,
-    onTransparencyChange: (Int) -> Unit,
-    onTransparencyCommit: () -> Unit,
+    onOpenAppearance: () -> Unit,
     onOpenAppProfiles: () -> Unit,
     onOpenAdvanced: () -> Unit,
     listState: LazyListState = rememberLazyListState(),
@@ -116,8 +109,9 @@ fun HomePage(
     val context = LocalContext.current
     val dark = GlasmioTheme.colors.isDark
     var confirmReset by remember { mutableStateOf(false) }
-    val bottom = pageBottomPadding(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+    val bottom = pageBottomPadding()
     val profileNames = Profiles.associate { it.id to stringResource(it.name) }
+    val curveNames = stringArrayResource(R.array.dolby_bass_curve_entries)
     val unknownName = stringResource(R.string.dolby_unknown)
 
     GlasmioPinnedListPage(
@@ -201,7 +195,7 @@ fun HomePage(
             }
         }
 
-        // 调音（“动态”场景下原 App 不显示）
+        // 常用调音：低音、对白、虚拟环绕；高音、中音、响度平衡在“高级”页，两页不重复（“动态”场景下原 App 不显示）
         item { SectionHeader(stringResource(R.string.dolby_category_settings)) }
         if (profile == DYNAMIC_PROFILE) {
             item { GlasmioGroupedTableFooter(stringResource(R.string.dolby_adv_settings_footer)) }
@@ -216,20 +210,19 @@ fun HomePage(
                     )
                     Reveal(ps.bassLevel > 0) {
                         LevelSlider(stringResource(R.string.dolby_bass_level), ps.bassLevel, 0..100, { vm.setBassLevel(it) }, on)
-                    }
-                    SwitchRow(
-                        stringResource(R.string.dolby_treble_enhancer), stringResource(R.string.dolby_treble_enhancer_summary),
-                        "sparkles", TileColors.treble, ps.trebleLevel > 0, { vm.setTrebleLevel(if (it) 30 else 0) }, enabled = on,
-                    )
-                    Reveal(ps.trebleLevel > 0) {
-                        LevelSlider(stringResource(R.string.dolby_treble_level), ps.trebleLevel, 0..100, { vm.setTrebleLevel(it) }, on)
-                    }
-                    SwitchRow(
-                        stringResource(R.string.dolby_mid_enhancer), stringResource(R.string.dolby_mid_enhancer_summary),
-                        "music.mic", TileColors.mid, ps.midLevel > 0, { vm.setMidLevel(if (it) 40 else 0) }, enabled = on,
-                    )
-                    Reveal(ps.midLevel > 0) {
-                        LevelSlider(stringResource(R.string.dolby_mid_level), ps.midLevel, 0..100, { vm.setMidLevel(it) }, on)
+                        GlasmioListRow(
+                            title = stringResource(R.string.dolby_bass_curve),
+                            leading = { IconTile("waveform.path.ecg", TileColors.bass) },
+                            enabled = on,
+                        )
+                        PickSegmented(
+                            items = BassCurves.mapIndexed { i, v -> v to curveNames.getOrElse(i) { v.toString() } },
+                            value = ps.bassCurve,
+                            onPick = { vm.setBassCurve(it) },
+                            enabled = on,
+                            resetKey = profile,
+                            modifier = Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 12.dp),
+                        )
                     }
                     SwitchRow(
                         stringResource(R.string.dolby_dialogue_enhancer), stringResource(R.string.dolby_dialogue_enhancer_summary),
@@ -263,6 +256,7 @@ fun HomePage(
                     }
                     GlasmioListRow(
                         title = stringResource(R.string.more_tuning),
+                        subtitle = stringResource(R.string.more_tuning_summary),
                         leading = { IconTile("slider.horizontal.3", TileColors.leveler) },
                         onClick = onOpenAdvanced,
                     )
@@ -292,80 +286,18 @@ fun HomePage(
         item { AppProfileGlassCard(onManage = onOpenAppProfiles) }
         item { GlasmioGroupedTableFooter(stringResource(R.string.app_profiles_desc)) }
 
-        // 界面：风格（液态玻璃 / 原版）和深浅色
-        item { SectionHeader(stringResource(R.string.ui_section)) }
-        item { GlassGroup { UiStyleGlassRows() } }
-        item { GlasmioGroupedTableFooter(stringResource(R.string.ui_style_hint)) }
-
-        // 外观：玻璃透明度
-        item { SectionHeader(stringResource(R.string.glass_appearance)) }
+        // 外观单独一页：深浅色、风格、玻璃透明度、柔光、切到原版界面
         item {
-            GlassGroup {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.glass_transparency), style = IosTypography.body,
-                            color = GlasmioTheme.colors.content, modifier = Modifier.weight(1f))
-                        Text("$transparency%", style = IosTypography.body, color = GlasmioTheme.colors.secondaryContent)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    GlasmioSlider(
-                        value = transparency.toFloat(),
-                        onValueChange = { onTransparencyChange(it.roundToInt()) },
-                        valueRange = 0f..100f,
-                        onValueChangeFinished = onTransparencyCommit,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    val presets = listOf(
-                        GlassPreset.Frosted to stringResource(R.string.glass_frosted),
-                        GlassPreset.Standard to stringResource(R.string.glass_standard),
-                        GlassPreset.Clear to stringResource(R.string.glass_clear),
-                    )
-                    GlasmioSegmentedControl(
-                        items = presets,
-                        selected = GlassPreset.entries.firstOrNull { it.value == transparency },
-                        onSelected = { onTransparencyChange(it.value); onTransparencyCommit() },
-                        modifier = Modifier.fillMaxWidth().glassGlow(CapsuleShape),
-                    )
-                }
-                // 柔光：所有按钮的液态玻璃柔光强度
-                androidx.compose.foundation.layout.Box(
-                    Modifier.fillMaxWidth().padding(start = 16.dp).height(0.5.dp)
-                        .background(GlasmioTheme.colors.separator),
+            GlassGroup(Modifier.padding(top = 8.dp)) {
+                GlasmioListRow(
+                    title = stringResource(R.string.glass_appearance),
+                    subtitle = stringResource(R.string.appearance_summary),
+                    leading = { IconTile("paintpalette.fill", TileColors.surround) },
+                    onClick = onOpenAppearance,
+                    showTopSeparator = false,
                 )
-                val glow = LocalGlow.current
-                if (glow != null) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.glass_glow), style = IosTypography.body,
-                            color = GlasmioTheme.colors.content, modifier = Modifier.weight(1f))
-                        Text(if (glow.value == 0) stringResource(R.string.glass_glow_off) else "${glow.value}%",
-                            style = IosTypography.body, color = GlasmioTheme.colors.secondaryContent)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    GlasmioSlider(
-                        value = glow.value.toFloat(),
-                        onValueChange = { glow.value = it.roundToInt() },
-                        valueRange = 0f..100f,
-                        onValueChangeFinished = { glow.commit() },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    val levels = listOf(
-                        0 to stringResource(R.string.glass_glow_off),
-                        25 to stringResource(R.string.glass_glow_soft),
-                        GlowState.DEFAULT to stringResource(R.string.glass_standard),
-                        75 to stringResource(R.string.glass_glow_bright),
-                    )
-                    GlasmioSegmentedControl(
-                        items = levels,
-                        selected = levels.firstOrNull { it.first == glow.value }?.first,
-                        onSelected = { glow.value = it; glow.commit() },
-                        modifier = Modifier.fillMaxWidth().glassGlow(CapsuleShape),
-                    )
-                }
             }
         }
-        item { GlasmioGroupedTableFooter(stringResource(R.string.glass_transparency_hint) + "\n" + stringResource(R.string.glass_glow_hint)) }
 
         // 重置所有场景
         item {
@@ -394,8 +326,6 @@ fun HomePage(
         ),
     )
 }
-
-enum class GlassPreset(val value: Int) { Frosted(15), Standard(50), Clear(85) }
 
 /** 当前输出设备的名字：扬声器，或蓝牙/有线耳机的产品名。 */
 private fun outputDeviceName(context: Context, onSpeaker: Boolean): String {
