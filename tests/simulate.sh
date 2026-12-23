@@ -702,6 +702,7 @@ SRC="$HERE/一加13官方c17103杜比全景+解码器_KSU_1.zip"
 AIDL=system/vendor/lib64/soundfx/libswdapaidl.so
 HAL=system/system_ext/lib64/libdmshal_dolby.so
 AC4=system/system_ext/lib64/libcodec2_soft_ac4dec_dolby.so
+SWDAP=system/vendor/lib64/soundfx/libswdap.so
 APK=system/system_ext/priv-app/LunarisDolby.apk
 orig() { case "$1" in "$APK") echo system/system_ext/priv-app/LunarisDolby/LunarisDolby.apk ;; system/system_ext/lib64/*/*) echo "$1" ;; system/system_ext/lib64/*) echo "system/system_ext/lib64/dolbyaidl/${1##*/}" ;; *) echo "$1" ;; esac; }
 ok '补丁：杜比音效那个库是补好的' '[ "$(in_zip $AIDL)" = 4ea073f978f64c61e6cc0fad5ae16111c1eb905812cd291599a5c4a177dca5e9 ]'
@@ -712,6 +713,7 @@ ok '不建新目录：两个服务从 /system_ext/lib64 找库' '( for f in dolb
 ok '不建新目录：杜比配置改读 /odm/etc/dolby' '( for f in system/system_ext/lib64/libdlbdsservice_dolby.so system/vendor/lib64/libdlbdsservice.so; do unzip -p "$ZIP" $f | grep -qa "/vendor/etc/dolby" && exit 1; unzip -p "$ZIP" $f | grep -qa "/odm/etc////dolby/dax-default.xml" || exit 1; done )'
 ok '补丁：AC4 解码器是补好的' '[ "$(in_zip $AC4)" = 2b22e8c322b8c7994571e97ab1b842e4e8555d47ab79bc6b77742ebd6ddee072 ]'
 ok '补丁：解码器那个库是补好的' '[ "$(in_zip $HAL)" = 53b86a55f9a43dd7fdf0cdf4441db5746d7e7102a2bba1e1b97f74fe8b320e04 ]'
+ok '补丁：杜比音效核心是补好的' '[ "$(in_zip $SWDAP)" = 49349b18077a82e6d2e6efa41d31aac7b8da0fe4f80202922a7e9933991e6598 ]'
 # AC4 解码器改过的地方（从 0 数的 4 字节，每处都得改到）：代码段大小 2 处（0x140、0x148）、
 # 两条调用（崩溃修复，0x2cf3cc、0x2cf4f0）、多声道/7.1.4 9 处、客户端只留 2 声道地方的 7 处；另外只有代码段末尾的补丁代码（0x2e25c0 起 6712 字节）
 ac4_diff_ok() {
@@ -730,15 +732,20 @@ if [ -n "$_NDK_BIN" ] && { [ -x "$_NDK_BIN/llvm-objdump" ] || [ -x "$_NDK_BIN/ll
 else
   echo '跳过  补丁：AC4 多声道代码逐条执行（未找到 NDK llvm-objdump 或 python；可设置 NDK_BIN 后另跑 python patch/run_hook_ac4.py）'
 fi
+if [ -n "$_PY" ] && "$_PY" -c 'import unicorn' 2>/dev/null; then
+  ok '补丁：杜比音效核心用模拟器照手机的顺序跑一遍' '"$_PY" "$HERE/tests/test_swdap.py" 15 > "$W/swdap.log" 2>&1 && grep -q "失败 0$" "$W/swdap.log"'
+else
+  echo '跳过  补丁：杜比音效核心用模拟器跑一遍（pip install unicorn 后可跑 python3 tests/test_swdap.py）'
+fi
 same=0; diff=
-while IFS=$'	' read -r s _ _; do # 除了两个补过的库和精简过的解码清单，都和原模块一样
+while IFS=$'	' read -r s _ _; do # 除了补过的库和精简过的解码清单，都和原模块一样
   if [ "$(in_zip "$s")" = "$(unzip -p "$SRC" "$(orig "$s")" | sha256sum | cut -d' ' -f1)" ]; then same=$((same+1)); else diff="$diff ${s##*/}"; fi
 done < <(unzip -p "$ZIP" files.tsv)
 ok '补丁：除移植改的音效配置和空间音频库外，其他文件和原模块完全一样' '[ "$(echo $diff | tr " " "
 " | sort | tr "
-" " ")" = "LunarisDolby.apk audio_effects_config.xml audio_effects_config.xml dolbycodecservice libOplusSpatializerAidl.so libcodec2_soft_ac4dec_dolby.so libdlbdsservice.so libdlbdsservice_dolby.so libdmshal_dolby.so libspatializerparamstorage.so libswdapaidl.so libswgdp.so libswgdpaidl.so media_codecs_c2_audio.xml privapp-permissions-dolby.xml vendor.dolby.dms.service " ] && [ "$same" = 42 ]'
-ok '补丁：文件大小没变，登记表对得上' '[ "$(unzip -p "$ZIP" files.tsv | awk -F"	" -v a=$AIDL -v b=$HAL -v c=$AC4 "\$1==a||\$1==b||\$1==c{print \$3}" | sort | tr "
-" " ")" = "337721 348113 3664001 " ]'
+" " ")" = "LunarisDolby.apk audio_effects_config.xml audio_effects_config.xml dolbycodecservice libOplusSpatializerAidl.so libcodec2_soft_ac4dec_dolby.so libdlbdsservice.so libdlbdsservice_dolby.so libdmshal_dolby.so libspatializerparamstorage.so libswdap.so libswdapaidl.so libswgdp.so libswgdpaidl.so media_codecs_c2_audio.xml privapp-permissions-dolby.xml vendor.dolby.dms.service " ] && [ "$same" = 41 ]'
+ok '补丁：文件大小没变，登记表对得上' '[ "$(unzip -p "$ZIP" files.tsv | awk -F"	" -v a=$AIDL -v b=$HAL -v c=$AC4 -v d=$SWDAP "\$1==a||\$1==b||\$1==c||\$1==d{print \$3}" | sort | tr "
+" " ")" = "2836545 337721 348113 3664001 " ]'
 if command -v gcc >/dev/null; then
   ok '补丁：设备换算 18 种情况' 'gcc -O2 -o "$W/test_hook" "$HERE/patch/test_hook.c" && [ "$("$W/test_hook" | grep -c ^通过)" = 18 ] && "$W/test_hook" | grep -qx "合计：失败 0"'
   ok '补丁：解码器问设备 56 种情况' 'gcc -O2 -o "$W/test_hook_dms" "$HERE/patch/test_hook_dms.c" && [ "$("$W/test_hook_dms" | grep -c ^通过)" = 56 ] && "$W/test_hook_dms" | grep -qx "合计：失败 0"'

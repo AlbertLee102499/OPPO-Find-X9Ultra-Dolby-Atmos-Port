@@ -36,8 +36,9 @@ NUPLAYER = [  # 系统版本、stock/ 里的文件、校验值、代码段位置
 ]
 NUPLAYER_OLD = '68074939'   # ldrb w8, [x27, #0x241]：读“空间音频已打开”，改成调用上面那段
 NUPLAYER_FUNC = '_ZN7android8NuPlayer18instantiateDecoderEbPNS_2spINS0_11DecoderBaseEEEb'
-HOOK = os.path.join(HERE, 'patch', 'out', 'hook.bin')  # 这两个由 patch/build_hook.sh 编译
+HOOK = os.path.join(HERE, 'patch', 'out', 'hook.bin')  # 这三个由 patch/build_hook.sh 编译
 HOOK_DMS = os.path.join(HERE, 'patch', 'out', 'hook_dms.bin')
+HOOK_SWDAP = os.path.join(HERE, 'patch', 'out', 'swdap.bin')
 AC4DEC = 'system/system_ext/lib64/dolbyaidl/libcodec2_soft_ac4dec_dolby.so'
 AC4DEC_SHA = '356ed05e5352d1af9c134ccfa88d6c6b19e3a1a75a1ebb50535d4b2ba96f65dc'
 # AC4 解码器里两个函数和 E-AC3 解码器同名，服务先加载 E-AC3，AC4 就调到了 E-AC3 的那个：
@@ -86,6 +87,7 @@ AC4_CLIENT_FIX = [  # 位置、原指令、新指令
 AC4_KIND_LOG = (0x2d0e30, '35008052', '75080011')   # mov w21, #1 -> add w21, w3, #2
 PATCHED = {  # 打完补丁后应有的校验值，见 patch/patch_libs.py
     patch_libs.AIDL: '4ea073f978f64c61e6cc0fad5ae16111c1eb905812cd291599a5c4a177dca5e9',    # 换设备时转告杜比音效核心
+    patch_libs.SWDAP: '49349b18077a82e6d2e6efa41d31aac7b8da0fe4f80202922a7e9933991e6598',   # 杜比音效核心自带的内存错误（播放 7.1.4 时音频服务崩溃）
     patch_libs.DMSHAL: '53b86a55f9a43dd7fdf0cdf4441db5746d7e7102a2bba1e1b97f74fe8b320e04',  # 解码器问设备时，答案从 HIDL 管理服务取；空间音频在处理双声道时不加环绕
     AC4DEC: '2b22e8c322b8c7994571e97ab1b842e4e8555d47ab79bc6b77742ebd6ddee072',  # AC4 调自己的初始化函数；支持 5.1 及 7.1.4（12 声道对象渲染）；AC4_IMS 开关；仅对 IMS 生效的实时 Q28 Biquad 调音（debug.mio.dolby.ac4tune=1..3）；每个解码器第一帧和换种类时打出核心报告的节目类型（见 AC4_KIND_LOG）
 }
@@ -356,6 +358,9 @@ def patched(name, lib):
         hook = open(HOOK, 'rb').read()
         assert sha(hook) == patch_libs.HOOK_SHA, '补丁代码和审过的版本不同'
         new = patch_libs.patch_aidl(lib, hook)[0]
+    elif name == patch_libs.SWDAP:
+        assert sha(lib) == patch_libs.SWDAP_SHA, name
+        new = patch_libs.patch_swdap(lib, open(HOOK_SWDAP, 'rb').read())
     else:
         assert sha(lib) == patch_libs.DMSHAL_SHA, name
         hook = open(HOOK_DMS, 'rb').read()

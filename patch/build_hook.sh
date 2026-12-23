@@ -1,5 +1,5 @@
 #!/bin/bash
-# 编译补丁代码：hook.c、hook_dms.c、hook_ac4.c、hook_gdp.c、nuplayer.S -> out/*.bin
+# 编译补丁代码：hook.c、hook_dms.c、hook_ac4.c、hook_gdp.c、nuplayer.S、swdap.S -> out/*.bin
 set -e
 cd "$(dirname "$0")"
 if [ -n "$NDK_BIN" ]; then
@@ -25,7 +25,9 @@ for h in hook hook_dms hook_ac4 hook_gdp; do
   "$B/llvm-readelf$EXE" -SW out/$h.elf | grep -E '\.(text|data|bss|rodata|got)' || true
   sha256sum out/$h.bin; stat -c '%s 字节' out/$h.bin
 done
-"$B/clang$EXE" --target=aarch64-linux-android30 -c nuplayer.S -o out/nuplayer.o
-"$B/ld.lld$EXE" -T nuplayer.ld -nostdlib -static --no-dynamic-linker out/nuplayer.o -o out/nuplayer.elf
-"$B/llvm-objcopy$EXE" -O binary --only-section=.text out/nuplayer.elf out/nuplayer.bin
-sha256sum out/nuplayer.bin; stat -c '%s 字节' out/nuplayer.bin
+for h in nuplayer swdap; do
+  "$B/clang$EXE" --target=aarch64-linux-android30 -c $h.S -o out/$h.o
+  "$B/ld.lld$EXE" -T $h.ld -nostdlib -static --no-dynamic-linker out/$h.o -o out/$h.elf
+  "$B/llvm-objcopy$EXE" -O binary --only-section=.text out/$h.elf out/$h.bin
+  sha256sum out/$h.bin; stat -c '%s 字节' out/$h.bin
+done

@@ -3,6 +3,7 @@
 # 2) libdmshal_dolby.so：解码器问“现在用什么设备”时，答案改从杜比音效用的管理服务（HIDL）取；
 #    手机自带的空间音频在处理双声道声音时，让解码器不再加环绕（见 hook_dms.c）
 #    test5 试过让解码器整个改连 HIDL 服务：它给不出 AC4 启动要的 16 字节，AC4 会静音，不要再那样做
+# 3) libswdap.so：杜比音效核心自带的内存错误，会让音频服务崩溃（见下面“补丁 3”；build.py 调用）
 import hashlib, os, struct, sys, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -222,6 +223,73 @@ def patch_dmshal(src, hook):
     assert len(bss) == 1 and bss[0]['addr'] == DMS_BSS and bss[0]['size'] == DMS_BSS_OLD
     struct.pack_into('<Q', b, bss[0]['at'] + 0x20, DMS_BSS_NEW)
     return bytes(b), info
+
+# ---------- 补丁 3：杜比音效核心 libswdap.so 的内存错误 ----------
+# 来历：PMA120 上 2026-12-07 ~ 12-22 的 11 份音频 HAL 崩溃日志（崩的地方每次不同，但杜比和空间音频的处理线程都在跑）。
+# 库是原厂的，这些都是它自己的毛病；在电脑上用模拟器跑原库，按手机上的操作顺序能原样复现（tests/test_swdap.py）。
+#
+# A. 虚拟低音（2 型，调音文件里的 virtual_bass_process="2"）的延迟线衰减多做了一个声道：
+#    循环写成“通道 <= 声道数”。12 声道时，多出来的 0x3200 字节正好盖住后面 virt_chain 的指针表，
+#    指针被乘上 -2 dB（volmax-boost=32），紧接着就崩在 dap_cpdp_virt_chain_process（12-15 22:46:52、12-16 08:03:38）。
+#    1 型的同名函数写的是“通道 < 声道数”，照它改。
+# B. DlbBufferProvider::configure(容量, 格式, 声道) 在容量传 0（意思是“不变”）时，按 0 算要多大内存，
+#    于是不重新分配，可每帧字节数已经变了。AIDL 外壳从不填 frameCount，所以手机上每次换声道数都是这种情况：
+#    2 声道时分的 7680 字节，换成 12 声道后每次写 46080 字节，超写的 38400 字节是声音数据（安静时全是 0）。
+#    只在淡入淡出（刚开音效、换设备、开关音效）时用这块缓冲，所以时好时坏，被写坏的可能是任何东西。
+#    12-09 08:47:58 那次直接崩在 DlbCrossfadeProcess::crossfade：12 声道，缓冲的指针已经被写成 0。
+#    改成先定下实际容量，再拿它算大小。
+# C. 参数回调线程会释放并重建处理实例，处理声音的线程没拿锁（见 swdap.S）。日志里没见过，防万一。
+# D. 外壳不发 EFFECT_CMD_INIT，处理实例要等杜比服务第一次参数回调（vbon 1 -> 2）才建好。在那之前：
+#    用多声道配置（7.1.4 播放中新建音效）、提交参数、处理声音都会空指针，音频 HAL 跟着崩。
+#    改成：实例没建好时，配置只记下来（建实例时会按当前声道设）、参数先不下发（建好后会全部重发一遍）、声音原样放行。
+#    日志里没见过，防万一；杜比管理服务起不来时也不会再拖垮音频 HAL，只是没有杜比效果。
+#
+# 还有一处没改：高于 48 kHz 且有天空声道、又打开 process optimizer 时，dap_cpdp_internal_chain_process 会用到指针表后面一格。
+# 手机的 7.1.4 通路是 48 kHz，调音文件也没开 process optimizer，碰不到。
+SWDAP = 'system/vendor/lib64/soundfx/libswdap.so'
+SWDAP_SHA = 'aad4c14008804e762e57378933d53419d382ea71089dc1636afaaeb934d06d90'
+SWDAP_CODE_SHA = '5b2619b429ddc5f3230ebf4aa6c6483ad27b819cd65da4f6d3ea5a6e722526c0'
+SWDAP_CODE_AT = 0x261f80     # 代码段末尾空白处（与 swdap.ld 一致）
+SWDAP_CALL_AT = 0x136994     # DlbEffect::effectProcess：ldr x0, [x21, #8]，后面就是跳去 process
+SWDAP_FIX = [  # 位置、原指令、新指令
+    # A  DAP_CPDP_PVT_virtual_bass_delayline_buf_attenuate
+    (0x259620, '481c0154', '421c0154'),   # b.hi 结束  -> b.hs 结束（没有要处理的声道就不做）
+    (0x25b9a4, '89e6fe54', '83e6fe54'),   # b.ls 循环  -> b.lo 循环
+    # B  DlbBufferProvider::configure：w9 = 旧容量，w8 = 每帧字节，w20 = 传入的容量，w22 = 已分配的字节数
+    (0x14653c, '8a7e4093', '9f020071'),   # sxtw x10, w20            -> cmp w20, #0
+    (0x146540, '9f020071', '8ac2891a'),   # cmp w20, #0              -> csel w10, w20, w9, gt（实际容量）
+    (0x146544, '087d4093', '6a2a00b9'),   # sxtw x8, w8              -> str w10, [x19, #0x28]
+    (0x146548, '157d0a9b', '157d2a9b'),   # mul x21, x8, x10         -> smull x21, w8, w10（每帧字节 × 实际容量）
+    (0x14654c, '88c2891a', '1f2003d5'),   # csel w8, w20, w9, gt     -> nop
+    (0x146554, '682a00b9', '1f2003d5'),   # str w8, [x19, #0x28]     -> nop
+    # D  Dap2Process::configure：调用 setMave / updateOutputMode 的两句，改成先看实例建好没有（swdap.S 第二段）
+    (0x142388, '46760494', '107f0494'),   # bl setMave@plt            -> bl guard_mave
+    (0x142450, '10760494', 'e17e0494'),   # bl updateOutputMode@plt   -> bl guard_mode
+    # D  Dap2Process::setParam：占用一段只在 persist.vendor.dolby.loglevel >= 4 时才跑的日志代码
+    (0x143070, '1f100071 ab020054 680240f9 e00313aa', '681a40f9 a80200b5 f5031f2a 8e060014'),
+    #   ldr x8, [x19, #0x30]（实例）；cbnz x8, 0x1430c8（和原来不打日志时一样往下走）；mov w21, wzr；b 0x144ab4（返回 0）
+    # D  Dap2Process::process：同样占用一段调试日志代码
+    (0x142c64, '68024239 88020034 60f7ffd0 41008052 00e82991 d2710494 1f100071 8b010054 680240f9 e00313aa'
+               ' 082d40f9 00013fd6 62f7ffb0 63f7ffb0 e10300aa 42483b91 63200a91 40008052 c9710494',
+               '601a40f9 800000b4 68024239 48020034 0f000014 801240f9 a11240f9 820e4569 000040f9 210040f9'
+               ' 427c039b 1f0001eb 40000054 e6710494 e0031f2a ddffff17 1f2003d5 1f2003d5 1f2003d5'),
+    #   ldr x0, [x19, #0x30]（实例）；cbz x0, 1f；ldrb w8, [x19, #0x80]；cbz w8, 0x142cb8；b 0x142cb0（和原来一样往下走）
+    #   1: 输出指针 x0 = **[x20, #0x20]，输入指针 x1 = **[x21, #0x20]，长度 = 帧数 × 每帧字节；不是同一块就 memcpy；返回 0
+]
+
+def patch_swdap(src, code):
+    assert sha(code) == SWDAP_CODE_SHA, '补丁代码和审过的版本不同'
+    b = bytearray(src)
+    for at, old, new in SWDAP_FIX:
+        o, old, new = va2off(b, at), bytes.fromhex(old), bytes.fromhex(new)
+        assert b[o:o + len(old)] == old and len(new) == len(old), hex(at)
+        b[o:o + len(old)] = new
+    put_code(b, SWDAP_CODE_AT, code)
+    o = va2off(b, SWDAP_CALL_AT)
+    assert b[o:o + 4] == bytes.fromhex('a00640f9'), hex(SWDAP_CALL_AT)
+    struct.pack_into('<I', b, o, 0x14000000 | (SWDAP_CODE_AT - SWDAP_CALL_AT) >> 2)   # b hook_process
+    assert len(b) == len(src)
+    return bytes(b)
 
 def main():
     z = zipfile.ZipFile(SRC)
