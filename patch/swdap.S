@@ -3,10 +3,14 @@
  *
  * 一、给“处理一段声音”加锁（DlbEffect::effectProcess）。
  *
- * 杜比管理服务的参数回调（HwBinder 线程，DapEffectContext::updateDapParams）会改同一个音效对象：
- * 音效刚建好后的第一次回调里 vbon 从 1 变成 2，EffectDap::setParam 就把整个处理实例释放、重新建一遍。
- * 改参数、改配置的几个函数都拿着对象里的锁（EffectContext + 8），只有处理声音这条路没拿，
- * 正好在处理时来回调，就会接着用已经释放的内存。这里让它也先拿同一把锁，处理完再放。
+ * 处理实例是杜比管理服务的参数回调（HwBinder 线程，DapEffectContext::updateDapParams）建的：vbon 从 1 变成 2 时，
+ * EffectDap::setParam 就释放旧实例、重新建一遍。改参数、改配置的几个函数都拿着对象里的锁（EffectContext + 8），
+ * 只有处理声音这条路没拿。正好建到一半时来处理：要么用到还没分配 / 已经释放的内存；要么输出声道还没设好，
+ * 处理返回错误，外层（EffectDap::process）据此不再处理，杜比就一直没效果，直到关掉再打开。
+ * 这里让它也先拿同一把锁，处理完再放。
+ *
+ * 代价：回调改一遍参数约 2 万条指令，建实例约 150 万条（1 毫秒上下，只有第一次）；杜比解码器开始 / 停止时，
+ * 回调会拿着锁向管理服务要一次参数（setContentProcEnabled -> getStoredParams，一次跨进程调用），处理线程最多等这么久。
  *
  * 从 effectProcess 里“检查完三个指针”之后跳进来（地址见 swdap.ld）：
  * 栈帧已建好（x29/x30、x21、x20/x19 都存过），x21 = 音效句柄，x20 = 输入，x19 = 输出。
