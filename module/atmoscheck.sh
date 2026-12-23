@@ -27,7 +27,7 @@ st=$(/system/bin/sh "$M/atmosgame.sh" status)
 
 t=$(date '+%m-%d %H:%M:%S.000')
 probe=$("$BB" timeout -s KILL 15 "$M/atmosprobe" 3 2>&1)
-log=$(logcat -d -T "$t" 2>/dev/null | grep -E 'create atmos channel|Do not support Atmos|isSupportAtmosGame|GAMEEXT, process type|DlbDapBufferAdapter: configure|DownmixBufferProvider|Created effect DAP_game' | cut -c1-220)
+log=$(logcat -d -T "$t" 2>/dev/null | grep -E 'create atmos channel|Do not support Atmos|isSupportAtmosGame|GAMEEXT|DlbGameEffectContext|DlbDapBufferAdapter: configure|DownmixBufferProvider|Created effect DAP_game' | cut -c1-220)
 detail="$probe
 $log"
 has() { echo "$log" | grep -q "$1"; }
@@ -46,6 +46,13 @@ esac
 if [ "$v" = 3 ]; then
     has 'GAMEEXT, process type, -1' || result '没通过：游戏能开全景声，但 AudioFlinger 没交给杜比游戏音效' "$detail"
     has 'outChannelMask = 0x3' || result '没通过：杜比游戏音效没按 5.1.2 进、双声道出建起来' "$detail"
-    result '通过：游戏能开全景声，5.1.2 由杜比游戏音效渲染成双声道' "$detail"
+    # 音效核心收到的设备号：2 扬声器；80 蓝牙、8 / 4 有线、4000 / 4000000 USB 都按耳机渲染。没收到时它自己当成有线耳机
+    devs=$(echo "$log" | sed -n 's/.*DlbGameEffectContext.*setDevice(0*\([0-9a-fA-F]*\)).*/\1/p')
+    dev=$(echo "$devs" | tail -n 1)
+    # “没有设备”那条后面跟着的一次 setDevice 是它自己填的
+    if [ -z "$dev" ] || { has 'active device is not configured' && [ "$(echo "$devs" | wc -l)" -le 1 ]; }; then as='，但系统没告诉它当前设备，会按耳机渲染（扬声器上效果不对）'
+    elif case "$dev" in 1|2|3|40000[0-3]) true ;; *) false ;; esac; then as='（这次按扬声器）'
+    else as='（这次按耳机）'; fi
+    result "通过：游戏能开全景声，5.1.2 由杜比游戏音效渲染成双声道$as" "$detail"
 fi
 result '通过：游戏能开全景声' "$detail"

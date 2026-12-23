@@ -887,6 +887,17 @@ echo '<manifest version="10.0" type="device"></manifest>' > "$CK"; rm -rf "$N"; 
 ok 'clearkey 清单格式不认识：拒绝刷入' 'grep -q "ABORT 系统清单与适配版本不同（格式不认识）" "$ROOT/flash.log"'
 echo stock2 > "$CK"
 
+# 游戏杜比自检：按音效核心收到的设备号写结论
+AC="$ROOT/ac"; mkdir -p "$AC/bin"; sed "s,/system/bin/sh,bash,g" "$HERE/module/atmoscheck.sh" > "$AC/atmoscheck.sh"; cp "$HERE/module/config.conf" "$AC/"
+printf 'BB=%s\n' "$AC/bin/bb" > "$AC/common.sh"; printf 'echo "atmosgame 3 3"\n' > "$AC/atmosgame.sh"
+printf '#!/bin/bash\nshift 4; exec "$@"\n' > "$AC/bin/bb"; printf '#!/bin/bash\necho "create=0 realize=0 buffers=295 seconds=3"\n' > "$AC/atmosprobe"
+printf '#!/bin/bash\ncat "%s"\n' "$AC/log" > "$AC/bin/logcat"; /bin/chmod 755 "$AC/bin/bb" "$AC/bin/logcat" "$AC/atmosprobe"
+achk() { { echo 'D AudioMixer: setParameter(GAMEEXT, process type, -1)'; echo 'I DlbDapBufferAdapter: configure(sampleRate = 48000, format = 5, inChannelMask = 0xC003F, outChannelMask = 0x3)'; printf '%b' "$1"; } > "$AC/log"; PATH="$AC/bin:$PATH" bash "$AC/atmoscheck.sh"; }
+W0='W DlbGameEffectContext: process() called when active device is not configured.\n'; D0='D DlbGameEffectContext: setDevice'
+ok '游戏自检：核心收到扬声器' 'achk "$D0(00000002)\n" | grep -q "^ATMOS_CHECK 通过.*（这次按扬声器）$"'
+ok '游戏自检：核心收到蓝牙耳机' 'achk "$D0(00000080)\n" | grep -q "（这次按耳机）$"'
+ok '游戏自检：核心没收到设备、自己当成有线耳机，如实写明' 'achk "$W0$D0(00000008)\n" | grep -q "没告诉它当前设备" && achk "" | grep -q "没告诉它当前设备"'
+ok '游戏自检：先自己填了、随后收到扬声器' 'achk "$W0$D0(00000008)\n$D0(00000002)\n" | grep -q "（这次按扬声器）$"'
 # ColorOS 音乐增强（并入 enhance/）
 SOLO="$ROOT/data/adb/modules/coloros_music_enhance"
 rm -rf "$N"; flash

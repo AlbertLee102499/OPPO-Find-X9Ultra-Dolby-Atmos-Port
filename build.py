@@ -181,15 +181,16 @@ GDP_STR = [  # 位置、原字节、新字节（长度相同）
     (0x116b0, b'9d4921da-8225-4f29-aefa-39537a04bcaa\0', b'3783c334-d3a0-4d13-874f-0032e5fb80e2\0'),   # 实现 uuid（DAP_game）
     (0x54cf2, b'libswdapaidl.so\0', b'libswgdpaidl.so\0'),   # 自己的库名
 ]
-GDP_HOOK = os.path.join(HERE, 'patch', 'out', 'hook_gdp.bin')   # 8 进 2 出，由 patch/build_hook.sh 编译
-GDP_HOOK_SHA = 'ccfcbb7848ced19e6131f7602d69c4af31f5794e6e017d788ce84ada13aae796'
+GDP_HOOK = os.path.join(HERE, 'patch', 'out', 'hook_gdp.bin')   # 8 进 2 出、转告设备，由 patch/build_hook.sh 编译
+GDP_HOOK_SHA = '471a5e38a7eb1d42b361d5099298212b58528243cebd5ec4e8da3b1a4d52dd47'
 GDP_AT = 0x45240        # 代码段末尾空白处（与 hook_gdp.ld 一致）
+GDP_DEVICE = GDP_AT + 0x228   # hook_set_output_device：把当前设备转告杜比游戏音效（和普通杜比音效外壳的补丁 1 同一段代码）
 GDP_CALLS = [  # 位置、原指令、跳到补丁里哪里（相对 GDP_AT）、是否 bl
     (0x1b5ec, 0xd10183ff, 0x000, False),   # DolbyDapEffect::effectProcessImpl 开头：整个换掉
     (0x196fc, 0x52800089, 0x1d4, True),    # DolbyDapContext::applyConfig：mov w9,#4 前填好输入、输出声道
     (0x2d8d4, 0xd342fc08, 0x208, True),    # EffectImpl::process：lsr x8,x0,#2（输出能写多少）按声道比换算
 ]
-GDP_SHA = '95fd566caf9fdb8280d1d611e180d7cf50367d2a4a4cc5260642064b2f6611f5'
+GDP_SHA = '5ee41264bc45a36744955ee93606d2fdc9b19ffc7f707ca6e7321c85d3519300'
 def gamedap_aidl(lib):
     assert sha(lib) == patch_libs.AIDL_SHA
     b = bytearray(lib)
@@ -198,6 +199,7 @@ def gamedap_aidl(lib):
         b[at:at + len(new)] = new
     hook = open(GDP_HOOK, 'rb').read()
     assert sha(hook) == GDP_HOOK_SHA, '补丁代码和审过的版本不同'
+    patch_libs.swap_slot(b, patch_libs.SLOT, patch_libs.OLD_TARGET, GDP_DEVICE)
     patch_libs.put_code(b, GDP_AT, hook)
     for at, old, to, link in GDP_CALLS:
         assert struct.unpack_from('<I', b, at)[0] == old, hex(at)

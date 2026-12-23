@@ -7,6 +7,9 @@
  * 2. process 按输入能读的量处理（原来取输入、输出两边的较小值，输出小 4 倍就只处理 1/4）。
  * 3. effectProcessImpl 一次读入 N 帧 × 输入声道，写出 N 帧 × 输出声道，分块经栈上缓冲转写。
  *
+ * 另外带上 hook.c：系统告诉游戏音效“声音从哪个设备出”时转告杜比游戏音效核心。原外壳只记下来不转告，
+ * 核心不知道设备就一律当有线耳机渲染，扬声器上听到的是耳机用的双耳声。
+ *
  * 只用相对寻址，链接到代码段末尾空白（地址见 hook_gdp.ld）。
  */
 #include <stddef.h>
@@ -18,6 +21,8 @@
 
 struct abuf { size_t frames; float *raw; };
 typedef int32_t (*process_fn)(void *h, struct abuf *in, struct abuf *out);
+
+#include "hook.c"   /* hook_set_output_device */
 
 #define EFF_CTX     0x130   /* DolbyDapEffect -> DolbyDapContext* */
 #define CTX_IN_FS   0x10    /* EffectContext::mInputFrameSize（字节） */
