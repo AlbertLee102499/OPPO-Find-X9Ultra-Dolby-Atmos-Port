@@ -5,6 +5,9 @@ M=${0%/*}
 R="$M/.runtime"
 mkdir -p "$R"
 exec > "$R/post-fs-data.log" 2>&1
+# 各阶段的开始和结束时刻（开机后的秒数），查开机慢用
+echo "BEGIN $(cat /proc/uptime)"
+trap 'echo "END $(cat /proc/uptime)"' 0
 rm -f "$R/refuse" "$R/refuse.boot" "$R/info-full"
 echo "$(boot_id) $(enhance_setting)" > "$R/enhance.boot"
 # ColorOS 音乐增强：和杜比互不依赖，放在最前面，杜比这次不启用也照常准备

@@ -1,6 +1,7 @@
 # Shared, conservative parser for the supported ColorOS policy XML format.
 # Keep the original document and insert at token boundaries; never rebuild OEM fields.
 BEGIN {
+    pieces = 0;
     if (mode == "") mode = "patch";
     if (model == "") model = "com.tencent.qqmusic";
     if (mode != "version") {
@@ -17,7 +18,15 @@ BEGIN {
         if (!package_count) fail("no packages configured");
     }
 }
-{ document = document $0 "\n"; }
+# Dolby port: the document is kept as the pieces between "<" characters, piece[0] "<" piece[1] "<" piece[2] ...
+# One long string made every index/substr walk the whole file; with the phone's own awk that took minutes for the
+# 200 KB policy and held up the boot. Every token starts at a "<", so insertions happen in front of a piece.
+{
+    n = split($0, part, "<");
+    piece[pieces] = piece[pieces] (n ? part[1] : "");
+    for (i = 2; i <= n; i++) piece[++pieces] = part[i];
+    piece[pieces] = piece[pieces] "\n";
+}
 
 function fail(message) {
     if (!failed) print "policy XML: " message > "/dev/stderr";
@@ -40,21 +49,25 @@ function entities_ok(value,    pos, tail) {
     return 1;
 }
 
-function tag_end(start,    pos, c, quote) {
-    quote = "";
-    for (pos = start + 1; pos <= length(document); pos++) {
-        c = substr(document, pos, 1);
-        if (quote != "") {
-            if (c == quote) quote = "";
-        } else if (c == "\"" || c == "'") {
-            quote = c;
-        } else if (c == ">") {
-            return pos;
-        } else if (c == "<") {
-            return 0;
-        }
+# The text of the document between two places: from character "from" of piece "first" up to the "<" of piece "last".
+function span(first, from, last,    i, result) {
+    result = substr(piece[first], from);
+    for (i = first + 1; i < last; i++) result = result "<" piece[i];
+    return result;
+}
+
+# Skips a comment or the like that starts in piece "at" and leaves what follows it in "rest".
+# Returns the piece in which it ends, or -1.
+function skip_to(at, from, stop, no_dashes,    text, pos) {
+    text = substr(piece[at], from);
+    while (!(pos = index(text, stop))) {
+        if (no_dashes && index(text, "--")) return -1;
+        if (at >= pieces) return -1;
+        text = piece[++at];
     }
-    return 0;
+    if (no_dashes && index(substr(text, 1, pos - 1), "--")) return -1;
+    rest = substr(text, pos + length(stop));
+    return at;
 }
 
 function attributes_ok(value,    attr, quote, pos, content, key) {
@@ -80,48 +93,39 @@ function attributes_ok(value,    attr, quote, pos, content, key) {
     return 1;
 }
 
-function parse_document(    pos, rel, start, end, token, body, name, text, empty) {
-    pos = 1;
-    while (pos <= length(document)) {
-        rel = index(substr(document, pos), "<");
-        start = rel ? pos + rel - 1 : length(document) + 1;
-        text = substr(document, pos, start - pos);
-        if ((!depth && trim(text) != "") || !entities_ok(text)) return fail("invalid text outside a tag");
-        if (!rel) break;
-        if (substr(document, start, 4) == "<!--") {
-            rel = index(substr(document, start + 4), "-->");
-            if (!rel) return fail("unterminated comment");
-            if (index(substr(document, start + 4, rel - 1), "--")) return fail("invalid comment");
-            pos = start + 4 + rel - 1 + 3;
+function parse_document(    at, end, body, name, empty) {
+    rest = piece[0];
+    for (at = 0; ; ) {
+        if ((!depth && trim(rest) != "") || !entities_ok(rest)) return fail("invalid text outside a tag");
+        if (++at > pieces) break;
+        if (substr(piece[at], 1, 3) == "!--") {
+            if ((at = skip_to(at, 4, "-->", 1)) < 0) return fail("invalid or unterminated comment");
             continue;
         }
-        if (substr(document, start, 9) == "<![CDATA[") {
+        if (substr(piece[at], 1, 8) == "![CDATA[") {
             if (!depth) return fail("CDATA outside root");
-            rel = index(substr(document, start + 9), "]]>");
-            if (!rel) return fail("unterminated CDATA");
-            pos = start + 9 + rel - 1 + 3;
+            if ((at = skip_to(at, 9, "]]>", 0)) < 0) return fail("unterminated CDATA");
             continue;
         }
-        if (substr(document, start, 2) == "<?") {
-            rel = index(substr(document, start + 2), "?>");
-            if (!rel) return fail("unterminated processing instruction");
-            pos = start + 2 + rel - 1 + 2;
+        if (substr(piece[at], 1, 1) == "?") {
+            if ((at = skip_to(at, 2, "?>", 0)) < 0) return fail("unterminated processing instruction");
             continue;
         }
-        if (substr(document, start, 2) == "<!") return fail("unsupported declaration");
-        end = tag_end(start);
-        if (!end) return fail("unterminated tag");
-        token = substr(document, start, end - start + 1);
-        if (substr(token, 1, 2) == "</") {
-            name = trim(substr(token, 3, length(token) - 3));
+        if (substr(piece[at], 1, 1) == "!") return fail("unsupported declaration");
+        # Up to the first ">" outside quotes; a "<" inside quotes is not allowed anyway.
+        if (!match(piece[at], /^([^"'>]|"[^"]*"|'[^']*')*>/)) return fail("unterminated tag");
+        end = RLENGTH;
+        body = substr(piece[at], 1, end - 1);
+        rest = substr(piece[at], end + 1);
+        if (substr(body, 1, 1) == "/") {
+            name = trim(substr(body, 2));
             if (name !~ /^[A-Za-z_][A-Za-z0-9_.:-]*$/ || !depth || stack[depth] != name) return fail("mismatched closing tag: " name);
-            policy_close(name, depth, opened[depth], open_end[depth], start, end);
+            policy_close(name, depth, opened[depth], open_end[depth], at, end);
             if (failed) return 0;
-            if (depth == 1) { root_closed++; root_close = start; }
+            if (depth == 1) { root_closed++; root_close = at; }
             delete stack[depth]; delete opened[depth]; delete open_end[depth];
             depth--;
         } else {
-            body = substr(token, 2, length(token) - 2);
             empty = body ~ /\/[[:space:]]*$/;
             if (empty) sub(/\/[[:space:]]*$/, "", body);
             if (!match(body, /^[A-Za-z_][A-Za-z0-9_.:-]*/)) return fail("invalid opening tag");
@@ -129,38 +133,39 @@ function parse_document(    pos, rel, start, end, token, body, name, text, empty
             if (!attributes_ok(substr(body, RLENGTH + 1))) return fail("invalid attributes in " name);
             depth++;
             if (depth == 1 && (++root_seen != 1 || name != "filter-conf")) return fail("expected one filter-conf root");
-            stack[depth] = name; opened[depth] = start; open_end[depth] = end;
-            policy_open(name, depth, start);
+            stack[depth] = name; opened[depth] = at; open_end[depth] = end;
+            policy_open(name, depth);
             if (empty) {
-                policy_close(name, depth, start, end, end, end);
-                if (depth == 1) { root_closed++; root_close = start; }
+                policy_close(name, depth, at, end, at, end);
+                if (depth == 1) { root_closed++; root_close = at; }
                 delete stack[depth]; delete opened[depth]; delete open_end[depth];
                 depth--;
             }
         }
-        pos = end + 1;
     }
     if (depth || root_seen != 1 || root_closed != 1) return fail("incomplete XML document");
     if (version_count != 1 || version !~ /^[0-9]+$/ || version + 0 <= 0 || version + 0 > 2147483647) return fail("expected one positive integer version");
     return !failed;
 }
 
-function policy_open(name, level, start) {
+function policy_open(name, level) {
     if (level == 2) {
         section_id++;
         last_name = "";
         if (kind == "meta_audio" && name == "MetaAudioItem") {
-            item_start = start; item_name = ""; item_names = 0;
+            item_name = ""; item_names = 0;
         }
     }
 }
 
-function add_insertion(pos, value) {
-    if (value != "") { insert_at[++insert_count] = pos; insert_text[insert_count] = value; }
+function add_insertion(at, value) {
+    if (value != "") insertion[at] = insertion[at] value;
 }
 
-function policy_close(name, level, start, opening_end, closing_start, end,    value, raw, j, pkg, addition) {
-    value = trim(substr(document, opening_end + 1, closing_start - opening_end - 1));
+# The element: opening tag in piece "first" up to character opening_end, closing tag in piece "last" up to "end".
+function policy_close(name, level, first, opening_end, last, end,    value, raw, j, pkg, addition) {
+    value = "";
+    if (last > first && ((level == 2 && name == "version") || (level == 3 && name == "name"))) value = trim(span(first, opening_end + 1, last));
     if (level == 2 && name == "version") { version_count++; version = value; }
     if (mode == "version") return;
     if (kind == "multimedia") {
@@ -170,7 +175,7 @@ function policy_close(name, level, start, opening_end, closing_start, end,    va
             if (value == model) model_seen[section_id] = 1;
         }
         if (level == 3 && name == "attribute" && last_name == model) {
-            raw = substr(document, start, end - start + 1);
+            raw = "<" (last > first ? span(first, 1, last) "<" : "") substr(piece[last], 1, end);
             if (template[section_id] != "" && template[section_id] != raw) { fail("ambiguous attributes of " model); return; }
             template[section_id] = raw;
         }
@@ -186,36 +191,35 @@ function policy_close(name, level, start, opening_end, closing_start, end,    va
                 pkg = package_list[j];
                 if (!existing[section_id SUBSEP pkg]) addition = addition "\n        <name>" pkg "</name>\n        " template[section_id] "\n";
             }
-            add_insertion(closing_start, addition);
+            add_insertion(last, addition);
         }
     } else if (kind == "meta_audio") {
         if (level == 3 && name == "name" && stack[2] == "MetaAudioItem") {
             item_names++; item_name = value;
-            item_name_from = opening_end + 2 - item_start;
-            item_name_to = closing_start - item_start + 1;
+            item_name_first = first; item_name_from = opening_end; item_name_last = last;
         }
         if (level == 2 && name == "MetaAudioItem") {
             if (item_names != 1) { fail("MetaAudioItem must have one name"); return; }
             meta_existing[item_name] = 1;
-            raw = substr(document, start, end - start + 1);
-            if (item_name == model && meta_template == "") {
-                meta_template = raw; meta_from = item_name_from; meta_to = item_name_to;
+            if (item_name == model && !meta_found) {
+                meta_found = 1;
+                meta_before = "<" span(first, 1, item_name_first) "<" substr(piece[item_name_first], 1, item_name_from);
+                meta_after = "<" span(item_name_last, 1, last) "<" substr(piece[last], 1, end);
             }
         }
     } else fail("unknown policy kind");
 }
 
-function finish_patch(    j, pkg, addition, clone) {
+function finish_patch(    j, pkg, addition) {
     if (kind == "multimedia") {
         if (!template_count) { missing = 1; return fail(model " not found"); }
     } else if (kind == "meta_audio") {
-        if (meta_template == "") { missing = 1; return fail(model " not found"); }
+        if (!meta_found) { missing = 1; return fail(model " not found"); }
         addition = "";
         for (j = 1; j <= package_count; j++) {
             pkg = package_list[j];
             if (meta_existing[pkg]) continue;
-            clone = substr(meta_template, 1, meta_from - 1) pkg substr(meta_template, meta_to);
-            addition = addition "\n    " clone "\n";
+            addition = addition "\n    " meta_before pkg meta_after "\n";
         }
         add_insertion(root_close, addition);
     }
@@ -226,10 +230,6 @@ END {
     if (failed || !parse_document()) exit 1;
     if (mode == "version") { print version; exit 0; }
     if (!finish_patch()) exit missing ? 3 : 1;
-    cursor = 1;
-    for (i = 1; i <= insert_count; i++) {
-        printf "%s%s", substr(document, cursor, insert_at[i] - cursor), insert_text[i];
-        cursor = insert_at[i];
-    }
-    printf "%s", substr(document, cursor);
+    printf "%s", piece[0];
+    for (i = 1; i <= pieces; i++) printf "%s<%s", insertion[i], piece[i];
 }

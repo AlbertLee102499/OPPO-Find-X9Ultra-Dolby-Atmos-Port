@@ -215,7 +215,6 @@ policy_prepare() (
         policy_log "$id ERROR: source changed while reading; no patch published"
         return 1
     fi
-    version=$(policy_version "$source_tmp" 2>> "$LOG") || { policy_log "$id ERROR: source XML/version unsupported"; return 1; }
     package_hash=$(printf '%s\n' "$packages" | sha256sum | awk '{print $1}') || return 1
     engine_hash=$({ cat "$MODDIR/common/policy.sh" "$MODDIR/common/policy_xml.awk" "$MODDIR/common/patch_$kind.sh"; } | sha256sum | awk '{print $1}') || return 1
     key="4|$(policy_template)|$kind|$target|$source_hash|$package_hash|$engine_hash"
@@ -223,6 +222,9 @@ policy_prepare() (
     [ ! -f "$built" ] || output_hash=$(policy_hash "$built")
     saved=''
     [ ! -f "$fingerprint" ] || saved=$(cat "$fingerprint")
+    # Dolby port: the version of an unchanged source was checked when the kept policy was built.
+    version=$(cat "$state/$id.version" 2>/dev/null)
+    case "$version" in ''|*[!0-9]*) saved='' ;; esac
     if [ -n "$output_hash" ] && [ "$saved" = "$key|$output_hash" ]; then
         original_hash=''
         [ ! -f "$original" ] || original_hash=$(policy_hash "$original")
@@ -231,6 +233,9 @@ policy_prepare() (
         fi
         policy_log "$id cached: version=$version source=$target"
     else
+        rm -f "$fingerprint"
+        version=$(policy_version "$source_tmp" 2>> "$LOG") || { policy_log "$id ERROR: source XML/version unsupported"; return 1; }
+        printf '%s\n' "$version" > "$state/$id.version" || return 1
         if ! sh "$MODDIR/common/patch_$kind.sh" "$MODDIR" "$source_tmp" "$output_tmp" "$packages" 2>> "$LOG"; then
             policy_log "$id ERROR: patch generation failed; previous output will not be mounted"
             return 1

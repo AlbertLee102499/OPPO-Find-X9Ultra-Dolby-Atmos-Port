@@ -912,6 +912,33 @@ mkdir -p "$ROOT/awkbin"; printf '%s\n' '#!/bin/bash' 'for a in "$@"; do case "$a
 printf '%s\n' '<A><MetaAudioItem><name>com.tencent.qqmusic</name></MetaAudioItem></A>' > "$ROOT/pol.xml"
 ( MODDIR="$D/enhance"; LOG="$ROOT/pol.log"; : > "$LOG"; PATH="$ROOT/awkbin:$PATH"; . "$MODDIR/common/policy.sh"; policy_transform meta_audio "$ROOT/pol.xml" "$ROOT/pol.out" "$(printf 'com.a.b\ncom.c.d')" ) > /dev/null 2> "$ROOT/pol.err"
 ok '音乐增强：名单里有两个以上应用时，系统的 awk 也收得下' '! grep -q "newline in string" "$ROOT/pol.err" "$ROOT/pol.log"'
+# 开机慢：手机的 awk 是 one-true-awk，长字符串反复截取时按文件大小的平方变慢，20 万字节的系统策略要几分钟
+EA="$(command -v original-awk || command -v awk)"
+python3 - "$ROOT/big.xml" <<'PY'
+import sys
+item='    <other-app>\n      <name>com.vendor.app%d</name>\n      <!-- 说明 %d -->\n      <scene id="%d" mode=\'music\'/>\n    </other-app>\n'
+open(sys.argv[1],'w').write('<?xml version="1.0" encoding="UTF-8" ?>\n<filter-conf>\n  <version>20260805</version>\n  <hires>\n    <name>com.tencent.qqmusic</name>\n    <attribute>q &amp; a</attribute>\n  </hires>\n  <list>\n'+''.join(item%(k,k,k) for k in range(1500))+'  </list>\n</filter-conf>\n')
+PY
+t0=$(date +%s%N); timeout 60 "$EA" -v kind=multimedia -v packages=com.example.a -v model=com.tencent.qqmusic -f "$D/enhance/common/policy_xml.awk" "$ROOT/big.xml" > "$ROOT/big.out"; brc=$?; bms=$(( ($(date +%s%N) - t0) / 1000000 ))
+ok "音乐增强：20 万字节的系统策略几秒内处理完（这次 $bms 毫秒），只多出加进去的应用" '[ "$brc" = 0 ] && [ "$bms" -lt 5000 ] && [ "$(diff "$ROOT/big.xml" "$ROOT/big.out" | grep -c "^<")" -le 1 ] && [ "$(grep -c "com.vendor.app" "$ROOT/big.out")" = 1500 ] && [ "$(grep -c "com.example.a<" "$ROOT/big.out")" = 1 ]'
+# 有缓存时不再重新解析；系统策略一变就重新做
+( MODDIR="$ROOT/pc"; mkdir -p "$MODDIR/t/system_ext/etc"; cp -R "$D/enhance/common" "$MODDIR/common"; LOG="$ROOT/pc.log"; : > "$LOG"; echo com.example.a > "$MODDIR/packages.txt"; cp "$ROOT/big.xml" "$MODDIR/t/system_ext/etc/Multimedia_Daemon_List.xml"
+  sh() { command bash "$@"; }
+  . "$MODDIR/common/policy.sh"; policy_nomount_active() { return 1; }; policy_is_mounted() { return 1; }
+  X="$MODDIR/t/system_ext/etc/Multimedia_Daemon_List.xml"
+  policy_prepare multimedia m1 "$X" > "$ROOT/pc1"; policy_version() { echo CALLED >> "$ROOT/pc.called"; return 1; }; rm -f "$ROOT/pc.called"
+  policy_prepare multimedia m1 "$X" > "$ROOT/pc2"; [ -e "$ROOT/pc.called" ] && echo again > "$ROOT/pc.again"
+  sed -i 's/20260805/20260901/' "$X"; policy_prepare multimedia m1 "$X" > "$ROOT/pc3" ) > /dev/null 2>&1
+ok '音乐增强：系统策略没变就直接用上次的结果，不重新解析' 'grep -q "|20260805$" "$ROOT/pc1" && cmp -s "$ROOT/pc1" "$ROOT/pc2" && grep -q "m1 cached" "$ROOT/pc.log" && [ ! -e "$ROOT/pc.again" ]'
+ok '音乐增强：系统策略变了就重新解析，解析不过不交付' 'grep -q CALLED "$ROOT/pc.called" && [ ! -s "$ROOT/pc3" ] && [ ! -e "$ROOT/pc/.policy_state/m1.fingerprint" ]'
+# 开机等待有上限
+cp "$D/enhance/post-mount.sh" "$ROOT/pm.keep"; mkdir -p "$ROOT/realbin"; ln -sf /usr/bin/sleep "$ROOT/realbin/sleep"; printf 'sleep 11\n' > "$D/enhance/post-mount.sh"
+t0=$(date +%s); PATH="$ROOT/realbin:$PATH" bash "$D/post-mount.sh"; pmt=$(( $(date +%s) - t0 ))
+ok "音乐增强：准备卡住时开机最多等 8 秒多（这次 $pmt 秒），之后转到后台" '[ "$pmt" -ge 7 ] && [ "$pmt" -le 10 ] && grep -q "^LATE" "$D/.runtime/post-mount.log"'
+"$ROOT/realbin/sleep" 5; ok '音乐增强：转到后台的准备做完会记一笔' 'grep -q "^DONE" "$D/.runtime/post-mount.log"'
+printf 'exit 0\n' > "$D/enhance/post-mount.sh"; t0=$(date +%s); PATH="$ROOT/realbin:$PATH" bash "$D/post-mount.sh"; pmt=$(( $(date +%s) - t0 ))
+ok '音乐增强：平时做完就走，不多等' '[ "$pmt" -le 1 ] && grep -q "^DONE" "$D/.runtime/post-mount.log" && ! grep -q "^LATE" "$D/.runtime/post-mount.log"'
+cp "$ROOT/pm.keep" "$D/enhance/post-mount.sh"
 mkdir -p "$SOLO"; start_boot; pfd
 ok '音乐增强：又装了独立模块时让它来，本模块这份不跑' 'grep -qx "ENHANCE off" "$D/.runtime/post-fs-data.log" && grep -q "独立模块 coloros_music_enhance 在运行" "$D/enhance/module.prop"'
 rm -rf "$SOLO"

@@ -108,6 +108,7 @@ else echo "音频信息：后台小程序没在运行；$(tail -n 1 "$R/audioinf
 show '早期检查' "$P/early.log"
 show '启动前检查' "$P/gate.log"
 show '文件加载' "$R/post-fs-data.log"
+show '音乐增强的开机准备（开机后的秒数，正常不到 1 秒）' "$R/post-mount.log"
 show '稳定检查' "$R/service.log"
 show '系统播放器' "$R/player.log"
 show '空间音频' "$R/spat.log"

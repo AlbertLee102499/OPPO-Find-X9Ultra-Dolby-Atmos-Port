@@ -6,6 +6,7 @@ P=${0%/*}
 ID=dolby_pjz110_fix
 M=/data/adb/modules/$ID
 exec > "$P/gate.log" 2>&1
+echo "BEGIN $(cat /proc/uptime)"
 tab=$(printf '\t')
 boot=$(cat /proc/sys/kernel/random/boot_id)
 sha() { set -- $(sha256sum "$1" 2>/dev/null); echo "$1"; }
