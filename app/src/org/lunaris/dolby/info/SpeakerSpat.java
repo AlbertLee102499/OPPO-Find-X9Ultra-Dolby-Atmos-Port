@@ -19,6 +19,7 @@ public final class SpeakerSpat {
     private static final java.io.File MANUAL = new java.io.File("/data/user_de/0/org.lunaris.dolby/files/spatial_speaker_manual");
     private static final int ROLE_OUTPUT = 2;           // AudioDeviceAttributes.ROLE_OUTPUT
     private static final int TYPE_BUILTIN_SPEAKER = 2;  // AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+    private static final int TYPE_EARPIECE = 1;         // AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
     public static void main(String[] args) {
         String cmd = args.length > 0 ? args[0] : "status";
         try {
@@ -70,9 +71,8 @@ public final class SpeakerSpat {
     }
 
     /**
-     * 常驻：外放时关掉空间音频总开关，离开扬声器时放回去。
-     * 只在“进入扬声器”时动手，并用标记文件记住“是模块关的”；离开扬声器时只恢复模块关掉的，
-     * 戴耳机时用户自己在设置里开关空间音频，不去改。重启后标记还在，按当前设备补一次。
+     * 常驻：外放放歌时关掉空间音频总开关，停下来或换到耳机后放回去。什么时候关、什么时候放回去见 SpkGuard。
+     * 用标记文件记住“是模块关的”，只恢复模块关掉的；重启后标记还在，按当前设备补一次。
      */
     private static void watch(Class<?> c, Object svc, String markPath) throws Exception {
         java.io.File mark = new java.io.File(markPath);
@@ -85,15 +85,16 @@ public final class SpeakerSpat {
         Method setEn = c.getMethod("setSpatializerEnabled", boolean.class);
         Object media = new android.media.AudioAttributes.Builder()
                 .setUsage(android.media.AudioAttributes.USAGE_MEDIA).build();
-        int last = -1;   // 1 扬声器，0 其他
-        int errors = 0, tick = 0, hp = 0;
-        boolean manualSeen = false;
-        boolean userWanted = (Boolean) isEn.invoke(svc) || mark.exists();
+        SpkGuard guard = new SpkGuard(mark.exists());
+        SpkGuard.Switch sw = () -> (Boolean) isEn.invoke(svc);
+        int last = SpkGuard.OTHER, errors = 0;
+        boolean playing = false, manualSeen = false;
         String lastTypes = null;
         // 省电：能收到系统通知（媒体输出设备变了、空间音频开关变了）就平时睡着，有事件再醒；
         // 每次醒来后 BURST 毫秒内照旧每 150 毫秒看一次（判断逻辑不变），之后每 IDLE 毫秒兜底看一次。
         // 收不到通知时和原来一样一直每 150 毫秒看一次。
         int events = listen(c, svc, media);
+        boolean playEvents = (events & 4) != 0;      // 有声音开始或停止时会通知
         boolean idleOk = (events & 1) != 0;          // 设备变化收得到才敢睡
         boolean spatEvents = (events & 2) != 0;      // 空间音频开关变化也收得到：外放时不用频繁再查
         System.out.println("OK watching" + (idleOk ? " (events" + (spatEvents ? "" : ", no spatial events") + ")" : " (polling)"));
@@ -117,19 +118,22 @@ public final class SpeakerSpat {
                 }
             }
             boolean fast = !idleOk || t0 < burstUntil;
-            int now = -1;
+            int now = SpkGuard.OTHER;
             String types = "";
             try {
                 List<?> list = (List<?>) devices.invoke(svc, media);
                 if (list != null && !list.isEmpty()) {
                     // 只要有耳机类设备就算“不是扬声器”；一个都没有才算外放（第一个设备不一定是扬声器）
-                    now = 1;
+                    now = SpkGuard.SPEAKER;
+                    boolean headphone = false;
                     StringBuilder sb = new StringBuilder();
                     for (Object d : list) {
                         int type = (Integer) d.getClass().getMethod("getType").invoke(d);
                         sb.append(type).append(' ');
-                        if (isHeadphone(type)) now = 0;
+                        if (isHeadphone(type)) headphone = true;
+                        if (type == TYPE_EARPIECE) now = SpkGuard.OTHER;   // 打电话时的听筒：不动
                     }
+                    if (headphone) now = SpkGuard.HEADPHONE;
                     types = sb.toString().trim();
                 }
                 errors = 0;
@@ -151,53 +155,43 @@ public final class SpeakerSpat {
                 }
                 lastTypes = types;
             }
-            if (now == 0) {
-                if (last != 0 && MANUAL.exists()) MANUAL.delete();
-                if (last != 0 && mark.exists()) {
+            if (now == SpkGuard.HEADPHONE && last != now && MANUAL.exists()) MANUAL.delete();
+            boolean manual = now == SpkGuard.SPEAKER && MANUAL.exists();
+            if (manual && !manualSeen) System.out.println(System.currentTimeMillis() / 1000 + " speaker: manual on, leave it");
+            manualSeen = manual;
+            playing = now == SpkGuard.SPEAKER && musicActive();
+            last = now;
+            switch (guard.step(t0, now, playing, manual, sw)) {
+                case SpkGuard.TURN_OFF:
+                    mark.getParentFile().mkdirs();
+                    mark.createNewFile();   // 先记下再关：中途被杀也知道要放回去
+                    setEn.invoke(svc, false);
+                    System.out.println(System.currentTimeMillis() / 1000 + " speaker playing: spatial off");
+                    break;
+                case SpkGuard.TURN_ON:
                     setEn.invoke(svc, true);
+                    System.out.println(System.currentTimeMillis() / 1000 + (now == SpkGuard.HEADPHONE ? " headphones" : " speaker idle") + ": spatial on");
+                    break;
+                case SpkGuard.SETTLED:
                     mark.delete();
-                    System.out.println(System.currentTimeMillis() / 1000 + " not speaker: spatial on");
-                }
-                // 戴耳机时用户在设置里开或关，以这时读到的为准
-                // 刚切过来时系统还在处理（开关是异步的），稳定 2 秒后再读
-                hp = last == 0 ? hp + 1 : 0;
-                if (hp >= 14 || (hp >= 1 && !fast)) userWanted = (Boolean) isEn.invoke(svc);
-                last = 0;
-            } else if (now == 1) {
-                // 断开蓝牙那一刻系统读回来的开关状态不可靠，所以只看戴耳机时用户想不想要；
-                // 外放期间每 1.5 秒再看一次，被系统重新打开就再关
-                // 用户在杜比 App 里外放时手动打开了空间音频：尊重它，不再自动关（换到耳机后作废）
-                boolean manual = MANUAL.exists();
-                if (manual && !manualSeen) System.out.println(System.currentTimeMillis() / 1000 + " speaker: manual on, leave it");
-                manualSeen = manual;
-                // 刚到扬声器：戴耳机时开着（或之前是模块关的）就直接关，不看此刻读回来的值（断开那一刻不可靠）；
-                // 另外只要此刻空间音频实际开着也关（睡眠省电后不再每 150 毫秒重读耳机上的开关，以防漏关）。
-                // 快速期间每 10 次（1.5 秒）再查一次；睡眠期间每次醒来都查
-                if (!manual && (last != 1 || !fast || ++tick % 10 == 0)) {
-                    boolean en = (Boolean) isEn.invoke(svc);
-                    boolean force = last != 1 && (userWanted || mark.exists());
-                    if (force || en) {
-                        mark.getParentFile().mkdirs();
-                        mark.createNewFile();
-                        setEn.invoke(svc, false);
-                        System.out.println(System.currentTimeMillis() / 1000 + " speaker: spatial off" + (last == 1 ? " (again)" : ""));
-                    }
-                }
-                last = 1;
+                    System.out.println(System.currentTimeMillis() / 1000 + " restored, enabled=" + isEn.invoke(svc));
+                    break;
+                default:
             }
             if (fast) {
                 Thread.sleep(150);
             } else {
-                // 外放且要关空间音频、却收不到空间音频开关的通知：每 1.5 秒查一次（和原来一样），否则睡到兜底时间
-                long idle = (last == 1 && !spatEvents) ? 1500 : devConfirmed ? IDLE : 500;
+                // 收不到通知的那几种情况，外放时改成勤查
+                long idle = devConfirmed ? IDLE : 500;
+                // 播放通知也要亲眼见过一次才信（ColorOS 有注册得上却不通知的先例）
+                if (now == SpkGuard.SPEAKER && (!playEvents || playPing == 0)) idle = Math.min(idle, 1000);
+                idle = guard.sleep(t0, playing, idle);
                 // 处理期间已经来过事件就不睡（否则会多等一整个兜底时间）
-                if (lastEvent > t0 || waitEvent(idle)) {
+                if (lastEvent > t0 || waitEvent(idle, now == SpkGuard.SPEAKER)) {
                     burstUntil = android.os.SystemClock.uptimeMillis() + BURST;
-                    tick = -1;   // 醒来第一轮就查空间音频开关（外放时被系统重新打开的情况）
                 }
             }
             if (lastEvent > t0) {
-                if (lastEvent + BURST > burstUntil) tick = -1;
                 burstUntil = Math.max(burstUntil, lastEvent + BURST);
             }
         }
@@ -229,13 +223,56 @@ public final class SpeakerSpat {
         }
     }
 
-    /** 等到有事件或超时；返回是否有事件。 */
-    private static boolean waitEvent(long ms) throws InterruptedException {
+    /** 有声音开始或停止。按键音也会来，所以单独记：外放时只多看一眼，不进入密集查询；戴耳机时不理。 */
+    private static final class PlayWake extends android.os.Binder {
+        @Override
+        protected boolean onTransact(int code, android.os.Parcel data, android.os.Parcel reply, int flags)
+                throws android.os.RemoteException {
+            if (code == INTERFACE_TRANSACTION || code == DUMP_TRANSACTION || code == PING_TRANSACTION)
+                return super.onTransact(code, data, reply, flags);
+            synchronized (LOCK) {
+                playPing++;
+                LOCK.notifyAll();
+            }
+            return true;
+        }
+    }
+
+    private static volatile int playPing;
+    private static int playSeen;
+
+    private static Method activeM;
+    private static boolean activeBroken;
+    /** 媒体声音此刻有没有在放；查不到时当作在放（和旧版一样只看设备）。 */
+    private static boolean musicActive() {
+        if (activeBroken) return true;
+        try {
+            if (activeM == null) activeM = Class.forName("android.media.AudioSystem").getMethod("isStreamActive", int.class, int.class);
+            return (Boolean) activeM.invoke(null, android.media.AudioManager.STREAM_MUSIC, 0);
+        } catch (Throwable t) {
+            Throwable e = t.getCause() != null ? t.getCause() : t;
+            System.out.println("music state unavailable: " + e);
+            activeBroken = true;
+            return true;
+        }
+    }
+
+    /** 等到有设备 / 开关事件（返回 true），或者有声音开始停止（只在 play 时理会）、或超时（返回 false）。 */
+    private static boolean waitEvent(long ms, boolean play) throws InterruptedException {
         synchronized (LOCK) {
-            long start = android.os.SystemClock.uptimeMillis();
-            if (lastEvent >= start) return true;
-            LOCK.wait(ms);
-            return lastEvent >= start;
+            long start = android.os.SystemClock.uptimeMillis(), end = start + ms;
+            while (true) {
+                if (lastEvent >= start) return true;
+                if (play && playSeen != playPing) {
+                    playSeen = playPing;
+                    // 通知可能比声音真正开始早一点：稍等再看
+                    LOCK.wait(120);
+                    return lastEvent >= start;
+                }
+                long left = end - android.os.SystemClock.uptimeMillis();
+                if (left <= 0) return false;
+                LOCK.wait(left);
+            }
         }
     }
 
@@ -254,7 +291,7 @@ public final class SpeakerSpat {
                 });
     }
 
-    /** 注册系统通知；返回位：1 媒体输出设备变化，2 空间音频开关变化。注册不上的就不用。 */
+    /** 注册系统通知；返回位：1 媒体输出设备变化，2 空间音频开关变化，4 有声音开始或停止。注册不上的就不用。 */
     private static int listen(Class<?> c, Object svc, Object media) {
         int got = 0;
         try {
@@ -294,29 +331,15 @@ public final class SpeakerSpat {
             Throwable e = t.getCause() != null ? t.getCause() : t;
             System.out.println("spatial events unavailable: " + e);
         }
-        return got;
-    }
-
-    /**
-     * 让音频策略重新给媒体声音选一次输出：把媒体的强制路由临时改成“不走蓝牙”再改回原值。
-     * 外放时这两个值选出的设备一样，只是借这次调用让系统重新检查输出，把还挂在空间音频输出上的声音挪走。
-     */
-    private static void reroute() {
         try {
-            Class<?> as = Class.forName("android.media.AudioSystem");
-            Method get = as.getMethod("getForceUse", int.class);
-            Method set = as.getMethod("setForceUse", int.class, int.class);
-            final int FOR_MEDIA = 1, FORCE_NO_BT_A2DP = 10;
-            int was = (Integer) get.invoke(null, FOR_MEDIA);
-            Thread.sleep(100);
-            set.invoke(null, FOR_MEDIA, was == FORCE_NO_BT_A2DP ? 0 : FORCE_NO_BT_A2DP);
-            Thread.sleep(50);
-            set.invoke(null, FOR_MEDIA, was);
-            System.out.println(System.currentTimeMillis() / 1000 + " reroute (force use " + was + ")");
+            Object cb = callback("android.media.IPlaybackConfigDispatcher", new PlayWake());
+            c.getMethod("registerPlaybackCallback", Class.forName("android.media.IPlaybackConfigDispatcher")).invoke(svc, cb);
+            got |= 4;
         } catch (Throwable t) {
             Throwable e = t.getCause() != null ? t.getCause() : t;
-            System.out.println("reroute failed: " + e);
+            System.out.println("playback events unavailable: " + e);
         }
+        return got;
     }
 
     /** 能做耳机空间音频的设备：有线耳机、蓝牙 A2DP / LE、USB 耳机、助听器。 */

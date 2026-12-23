@@ -76,7 +76,7 @@ while [ "$(getprop sys.boot_completed)" != 1 ] && [ "$n" -lt 120 ]; do n=$((n+1)
 # 后台小程序现在就启动，只服务“音乐”页；音频信息等杜比确认稳定后再放开（见 audioinfo.sh）
 [ -e "$M/disable" ] || [ -e "$M/remove" ] || setprop ctl.start mio-dolby-info
 # 双声道空间音频只给耳机：系统开机才读一次那个开关，没法随设备切；OPLUS 判断扬声器能不能用空间音频
-# 也不看系统的设备列表。所以开着 STEREO_SPAT 时常驻一个小程序：外放时关掉空间音频总开关，离开扬声器时放回去。
+# 也不看系统的设备列表。所以开着 STEREO_SPAT 时常驻一个小程序：外放放歌时关掉空间音频总开关，停下来或离开扬声器时放回去。
 # 1.3.1-pma120.10 把扬声器从设备列表里拿掉过（没用），先放回去
 if [ -e "$SPK_MARK" ]; then
     sleep 5
