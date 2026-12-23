@@ -161,7 +161,8 @@ policy_transform() (
         tried="$tried$name "
         model=$(policy_model "$name")
         grep -qF "$model" "$source" || continue      # reading the whole file takes seconds on a phone
-        awk -v kind="$kind" -v packages="$packages" -v model="$model" -f "$MODDIR/common/policy_xml.awk" "$source" > "$transformed"
+        # One line: the system's awk refuses -v values with line breaks (busybox awk accepts them).
+        awk -v kind="$kind" -v packages="$(printf '%s' "$packages" | tr '\n' ' ')" -v model="$model" -f "$MODDIR/common/policy_xml.awk" "$source" > "$transformed"
         status=$?
         if [ "$status" -ne 3 ]; then policy_log "$kind template: $model"; break; fi
     done

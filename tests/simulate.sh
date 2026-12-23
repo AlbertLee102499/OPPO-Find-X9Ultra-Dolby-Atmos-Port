@@ -907,6 +907,11 @@ start_boot; pfd
 ok '音乐增强：关着时开机不跑，状态写明' 'grep -qx "ENHANCE off" "$D/.runtime/post-fs-data.log" && grep -q "状态: 已关闭（config.conf 的 MUSIC_ENHANCE=0）" "$D/enhance/module.prop"'
 sed -i 's/^MUSIC_ENHANCE=.*/MUSIC_ENHANCE=1/' "$D/config.conf"; start_boot; pfd
 ok '音乐增强：开着时开机准备照常（杜比部分不影响它）' 'grep -qx "ENHANCE post-fs-data" "$D/.runtime/post-fs-data.log" && [ -s "$D/enhance/.policy_state/boot_id" ]'
+# 手机的 awk 不接受带换行的 -v 参数（报 newline in string），这里用一个同样会拒绝的替身
+mkdir -p "$ROOT/awkbin"; printf '%s\n' '#!/bin/bash' 'for a in "$@"; do case "$a" in packages=*$'"'\\n'"'*) echo "awk: newline in string" >&2; exit 2 ;; esac; done' "exec $(command -v awk) \"\$@\"" > "$ROOT/awkbin/awk"; chmod 755 "$ROOT/awkbin/awk"
+printf '%s\n' '<A><MetaAudioItem><name>com.tencent.qqmusic</name></MetaAudioItem></A>' > "$ROOT/pol.xml"
+( MODDIR="$D/enhance"; LOG="$ROOT/pol.log"; : > "$LOG"; PATH="$ROOT/awkbin:$PATH"; . "$MODDIR/common/policy.sh"; policy_transform meta_audio "$ROOT/pol.xml" "$ROOT/pol.out" "$(printf 'com.a.b\ncom.c.d')" ) > /dev/null 2> "$ROOT/pol.err"
+ok '音乐增强：名单里有两个以上应用时，系统的 awk 也收得下' '! grep -q "newline in string" "$ROOT/pol.err" "$ROOT/pol.log"'
 mkdir -p "$SOLO"; start_boot; pfd
 ok '音乐增强：又装了独立模块时让它来，本模块这份不跑' 'grep -qx "ENHANCE off" "$D/.runtime/post-fs-data.log" && grep -q "独立模块 coloros_music_enhance 在运行" "$D/enhance/module.prop"'
 rm -rf "$SOLO"
