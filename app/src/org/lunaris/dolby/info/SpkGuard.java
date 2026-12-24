@@ -12,6 +12,9 @@ package org.lunaris.dolby.info;
  * 另外，耳机每次重连后，手机蓝牙服务仍记着“已经通知过耳机打开”（日志：set = true, preMode = true），不再通知，
  * 耳机就不送转头数据；要把开关关一下再打开才行。所以耳机连上稳定后替用户做一次（“重新通知”），
  * 之后真的在放歌而耳机仍没数据时，再做最多一次。
+ *
+ * 打电话（响铃、通话、微信语音）时声音会在扬声器、听筒、蓝牙通话通道之间切来切去，都不是“换到耳机”：
+ * 通话期间绝不打开；一直在外放的，通话中也保持关着（系统切到听筒时会自己打开）；戴着耳机的完全不碰，打完再说。
  */
 public final class SpkGuard {
     public static final int OTHER = -1, HEADPHONE = 0, SPEAKER = 1;
@@ -35,6 +38,9 @@ public final class SpkGuard {
     static final long KICK_GAP = 1200;
     static final int KICKS = 2;
     static final long HEAD_MAX = 60000;
+    /** 挂断后这么久以内短暂落到扬声器，不算耳机断开（蓝牙从通话通道切回音乐通道）。 */
+    static final long AFTER_CALL = 5000;
+    private static final int IN_CALL = -2;
 
     /** 头部跟踪的状态：没开或没有头部传感器；没在用；在用但没有数据；有数据。 */
     public static final int HEAD_UNWANTED = 0, HEAD_IDLE = 1, HEAD_NODATA = 2, HEAD_DATA = 3;
@@ -53,6 +59,10 @@ public final class SpkGuard {
     private int lastReal = OTHER, kicks;
     private boolean headDone;
     private long headNext, headGap, silentSince;
+    /** 已经确定是在外放（等够了时间），不是耳机重连的空当；换到耳机才清掉。 */
+    private boolean onSpeaker;
+    private boolean hadHeadphone;
+    private long callEnd = Long.MIN_VALUE / 2;
 
     /** owed：上次留下的“是模块关的”标记。 */
     public SpkGuard(boolean owed) { this.owed = owed; dirty = owed; }
@@ -61,13 +71,20 @@ public final class SpkGuard {
     public boolean owed() { return owed; }
 
     /** 返回要做的事。TURN_OFF / TURN_ON 之后 owed() 仍为 true；SETTLED 表示已核对（或放弃），标记可删。 */
-    public int step(long now, int device, boolean playing, boolean manual, Switch sw) throws Exception {
+    public int step(long now, int device, boolean playing, boolean manual, boolean call, Switch sw) throws Exception {
+        if (call) return call(now, device, manual, sw);
+        if (dev == IN_CALL) {
+            callEnd = now;
+            headNext = Math.max(headNext, now + HEAD_FIRST);
+        }
         if (device != dev) {
             dev = device; devSince = now; nextCheck = now; nextTry = now; tries = 0;
         }
-        if (device != OTHER && device != lastReal) {
+        boolean blip = device == SPEAKER && lastReal == HEADPHONE && now - callEnd < AFTER_CALL;
+        if (device != OTHER && device != lastReal && !blip) {
             lastReal = device;
             if (device == HEADPHONE) {
+                onSpeaker = false; hadHeadphone = true;
                 if (dirty) owed = true;      // 外放时关过：在耳机上放回去并核对
                 kicks = 0; headDone = false; silentSince = 0;
                 headNext = now + HEAD_FIRST; headGap = HEAD_SILENT;
@@ -85,8 +102,23 @@ public final class SpkGuard {
             owed = false;
             return SETTLED;
         }
-        if (now - devSince < (playing ? STABLE : IDLE_OFF) || now < nextCheck) return NONE;
+        if (!onSpeaker && now - devSince < (playing ? STABLE : IDLE_OFF) || now < nextCheck) return NONE;
+        onSpeaker = true;
         nextCheck = now + RECHECK;    // 关掉以后系统可能自己重新打开，醒着时再看
+        if (!sw.enabled()) return NONE;
+        owed = dirty = true;
+        return TURN_OFF;
+    }
+
+    /** 响铃或通话中。只会关，不会开。 */
+    private int call(long now, int device, boolean manual, Switch sw) throws Exception {
+        if (dev != IN_CALL) {
+            dev = IN_CALL; nextCheck = now;
+            // 来电前一瞬间落到扬声器，不算耳机断开
+            if (lastReal == SPEAKER && !onSpeaker && hadHeadphone) lastReal = HEADPHONE;
+        }
+        if (!onSpeaker || device == HEADPHONE || manual || now < nextCheck) return NONE;
+        nextCheck = now + RECHECK;
         if (!sw.enabled()) return NONE;
         owed = dirty = true;
         return TURN_OFF;
@@ -163,10 +195,11 @@ public final class SpkGuard {
     /** 现在起最多可以睡多久不用叫醒（毫秒）；没有要等的事就返回 max。 */
     public long sleep(long now, boolean playing, long max) {
         long t = max;
-        if (dev == SPEAKER && playing) t = Math.min(t, Math.max(nextCheck, devSince + STABLE) - now);
+        if (dev == IN_CALL) t = onSpeaker ? Math.min(t, nextCheck - now) : t;
+        else if (dev == SPEAKER && playing) t = Math.min(t, Math.max(nextCheck, onSpeaker ? now : devSince + STABLE) - now);
         else if (owed && dev == HEADPHONE) t = Math.min(t, nextTry - now);
         else if (dev == HEADPHONE && !headDone) t = Math.min(t, headNext > now ? headNext - now : max);
-        else if (dev == SPEAKER && now - devSince < IDLE_OFF) t = Math.min(t, devSince + IDLE_OFF - now);
+        else if (dev == SPEAKER && !onSpeaker && now - devSince < IDLE_OFF) t = Math.min(t, devSince + IDLE_OFF - now);
         return Math.max(50, t);
     }
 }

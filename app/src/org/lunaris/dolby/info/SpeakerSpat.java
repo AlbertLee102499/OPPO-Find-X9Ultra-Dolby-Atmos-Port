@@ -20,6 +20,7 @@ public final class SpeakerSpat {
     private static final int ROLE_OUTPUT = 2;           // AudioDeviceAttributes.ROLE_OUTPUT
     private static final int TYPE_BUILTIN_SPEAKER = 2;  // AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
     private static final int TYPE_EARPIECE = 1;         // AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+    private static final int TYPE_SCO = 7;              // AudioDeviceInfo.TYPE_BLUETOOTH_SCO：蓝牙通话通道
     public static void main(String[] args) {
         String cmd = args.length > 0 ? args[0] : "status";
         try {
@@ -81,6 +82,9 @@ public final class SpeakerSpat {
             if (m.getName().equals("getDevicesForAttributes") && m.getParameterTypes().length == 1) devices = m;
         }
         if (devices == null) { System.out.println("ERR no getDevicesForAttributes"); System.exit(1); }
+        Method mode = null;
+        try { mode = c.getMethod("getMode"); }
+        catch (Throwable t) { System.out.println("call mode unavailable: " + t); }   // 只能靠听筒和蓝牙通话通道来认通话
         Method isEn = c.getMethod("isSpatializerEnabled");
         Method setEn = c.getMethod("setSpatializerEnabled", boolean.class);
         Object media = new android.media.AudioAttributes.Builder()
@@ -95,7 +99,7 @@ public final class SpeakerSpat {
             }
         };
         int last = SpkGuard.OTHER, errors = 0;
-        boolean playing = false, manualSeen = false;
+        boolean playing = false, manualSeen = false, callSeen = false;
         String lastTypes = null;
         // 省电：能收到系统通知（媒体输出设备变了、空间音频开关变了）就平时睡着，有事件再醒；
         // 每次醒来后 BURST 毫秒内照旧每 150 毫秒看一次（判断逻辑不变），之后每 IDLE 毫秒兜底看一次。
@@ -127,6 +131,7 @@ public final class SpeakerSpat {
             boolean fast = !idleOk || t0 < burstUntil;
             int now = SpkGuard.OTHER;
             String types = "";
+            boolean call = false;
             try {
                 List<?> list = (List<?>) devices.invoke(svc, media);
                 if (list != null && !list.isEmpty()) {
@@ -138,9 +143,9 @@ public final class SpeakerSpat {
                         int type = (Integer) d.getClass().getMethod("getType").invoke(d);
                         sb.append(type).append(' ');
                         if (isHeadphone(type)) headphone = true;
-                        if (type == TYPE_EARPIECE) now = SpkGuard.OTHER;   // 打电话时的听筒：不动
+                        if (type == TYPE_EARPIECE || type == TYPE_SCO) { now = SpkGuard.OTHER; call = true; }
                     }
-                    if (headphone) now = SpkGuard.HEADPHONE;
+                    if (headphone && !call) now = SpkGuard.HEADPHONE;
                     types = sb.toString().trim();
                 }
                 errors = 0;
@@ -150,6 +155,18 @@ public final class SpeakerSpat {
                     System.out.println(System.currentTimeMillis() / 1000 + " query failed: " + e);
                 }
             }
+            if (mode != null) {
+                try {
+                    // 1 响铃、2 通话、3 网络语音，更大的是来电代接和转接；0 平时，负数是查不到
+                    if ((Integer) mode.invoke(svc) > 0) call = true;
+                } catch (Throwable t) {
+                    Throwable e = t.getCause() != null ? t.getCause() : t;
+                    System.out.println("call mode failed: " + e);
+                    mode = null;
+                }
+            }
+            if (call != callSeen) System.out.println(System.currentTimeMillis() / 1000 + (call ? " call: start" : " call: end"));
+            callSeen = call;
             if (!types.equals(lastTypes)) {
                 System.out.println(System.currentTimeMillis() / 1000 + " media devices: [" + types + "]");
                 if (lastTypes != null && idleOk) {
@@ -162,18 +179,18 @@ public final class SpeakerSpat {
                 }
                 lastTypes = types;
             }
-            if (now == SpkGuard.HEADPHONE && last != now && MANUAL.exists()) MANUAL.delete();
-            boolean manual = now == SpkGuard.SPEAKER && MANUAL.exists();
+            if (!call && now == SpkGuard.HEADPHONE && last != now && MANUAL.exists()) MANUAL.delete();
+            boolean manual = (now == SpkGuard.SPEAKER || call) && MANUAL.exists();
             if (manual && !manualSeen) System.out.println(System.currentTimeMillis() / 1000 + " speaker: manual on, leave it");
             manualSeen = manual;
-            playing = (now == SpkGuard.SPEAKER || now == SpkGuard.HEADPHONE && guard.watchingHead()) && musicActive();
+            playing = !call && (now == SpkGuard.SPEAKER || now == SpkGuard.HEADPHONE && guard.watchingHead()) && musicActive();
             last = now;
-            switch (guard.step(t0, now, playing, manual, sw)) {
+            switch (guard.step(t0, now, playing, manual, call, sw)) {
                 case SpkGuard.TURN_OFF:
                     mark.getParentFile().mkdirs();
                     mark.createNewFile();   // 先记下再关：中途被杀也知道要放回去
                     setEn.invoke(svc, false);
-                    System.out.println(System.currentTimeMillis() / 1000 + " " + (now == SpkGuard.SPEAKER ? "speaker: spatial off" : "headphones: spatial off, tell them again"));
+                    System.out.println(System.currentTimeMillis() / 1000 + " " + (call ? "call: spatial off" : now == SpkGuard.SPEAKER ? "speaker: spatial off" : "headphones: spatial off, tell them again"));
                     break;
                 case SpkGuard.TURN_ON:
                     setEn.invoke(svc, true);
@@ -373,7 +390,7 @@ public final class SpeakerSpat {
     private static boolean isHeadphone(int t) {
         switch (t) {
             case 3: case 4:          // WIRED_HEADSET, WIRED_HEADPHONES
-            case 7: case 8:          // BLUETOOTH_SCO, BLUETOOTH_A2DP
+            case 8:                  // BLUETOOTH_A2DP（7 是通话通道，做不了空间音频，不算）
             case 11: case 12: case 22: // USB_DEVICE, USB_ACCESSORY, USB_HEADSET
             case 23:                 // HEARING_AID
             case 26: case 27: case 30: // BLE_HEADSET, BLE_SPEAKER, BLE_BROADCAST
