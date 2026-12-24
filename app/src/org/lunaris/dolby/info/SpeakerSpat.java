@@ -71,7 +71,7 @@ public final class SpeakerSpat {
     }
 
     /**
-     * 常驻：外放放歌时关掉空间音频总开关，停下来或换到耳机后放回去。什么时候关、什么时候放回去见 SpkGuard。
+     * 常驻：用扬声器时关掉空间音频总开关，换到耳机后放回去。什么时候关、什么时候放回去见 SpkGuard。
      * 用标记文件记住“是模块关的”，只恢复模块关掉的；重启后标记还在，按当前设备补一次。
      */
     private static void watch(Class<?> c, Object svc, String markPath) throws Exception {
@@ -173,7 +173,7 @@ public final class SpeakerSpat {
                     mark.getParentFile().mkdirs();
                     mark.createNewFile();   // 先记下再关：中途被杀也知道要放回去
                     setEn.invoke(svc, false);
-                    System.out.println(System.currentTimeMillis() / 1000 + " " + (now == SpkGuard.SPEAKER ? "speaker playing: spatial off" : "headphones: spatial off, tell them again"));
+                    System.out.println(System.currentTimeMillis() / 1000 + " " + (now == SpkGuard.SPEAKER ? "speaker: spatial off" : "headphones: spatial off, tell them again"));
                     break;
                 case SpkGuard.TURN_ON:
                     setEn.invoke(svc, true);

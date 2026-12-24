@@ -559,7 +559,7 @@ spat_run() { # 日志内容；返回写过的标记
   : > "$ROOT/setprops"
   bash "$D/spat.sh"
 }
-marks() { sed -n 's/^debug.mio.dolby.spat //p' "$ROOT/setprops" | tr '\n' ' '; }
+marks() { sed -n 's/^debug.mio.dolby.spat \([0-9]\)/\1/p' "$ROOT/setprops" | tr '\n' ' '; }
 sp() { new; start_boot; early; pfd; inject; gate; }
 L1='setDevice, mCurrentDevice 0x80, dev_id 1'
 L2='setDevice, mCurrentDevice 0x2, dev_id 0'
@@ -615,11 +615,11 @@ sp; dumps NONE 0 0x2; ok '标记：中途启动，没开' '[ "$(first)" = 0 ]'
 sp; dumps MULTICHANNEL 2 0x2; ok '标记：中途启动，扬声器正在处理' '[ "$(first)" = 3 ]'
 sp; : > "$ROOT/dump.media.audio_flinger"; printf ' Spatializer:\n  mLevel: MULTICHANNEL\n  Num Active Tracks: 1\n' > "$ROOT/dump.media.audio_policy"; ok '标记：找不到空间音频线程就算没开' '[ "$(first)" = 0 ]'
 sp; first > /dev/null
-ok '标记：读不到日志时会停，不会一直转' '[ "$(grep -c OplusSpat "$ROOT/logcat.args")" = 30 ] && grep -q STOP "$D/.runtime/spat.log" && [ "$(getprop debug.mio.dolby.spat)" = 0 ]'
+ok '标记：读不到日志时会停，不会一直转' '[ "$(grep -c OplusSpat "$ROOT/logcat.args")" = 30 ] && grep -q STOP "$D/.runtime/spat.log" && [ -z "$(getprop debug.mio.dolby.spat)" ]'
 sp; : > "$ROOT/setprops"; bash "$D/spat.sh"
-ok '标记：音频服务不在就算没开' '[ "$(getprop debug.mio.dolby.spat)" = 0 ] && [ ! -e "$ROOT/logcat.args" ]'
+ok '标记：音频服务一直不在，最后算不知道' '[ "$(marks)" = "0 " ] && [ -z "$(getprop debug.mio.dolby.spat)" ] && [ ! -e "$ROOT/logcat.args" ]'
 sp; echo debug.mio.dolby.spat=2 >> "$ROOT/props"; sed -i 's/^FIX_SPAT=.*/FIX_SPAT=0/' "$D/config.conf"; bash "$D/spat.sh"
-ok '标记：设为不管就清掉并退出' '[ "$(getprop debug.mio.dolby.spat)" = 0 ] && [ ! -e "$ROOT/logcat.args" ]'
+ok '标记：设为不管就清掉并退出' '[ -z "$(getprop debug.mio.dolby.spat)" ] && [ ! -e "$ROOT/logcat.args" ]'
 sp; touch "$D/disable"; bash "$D/spat.sh"
 ok '标记：模块已停用就不运行' '[ ! -e "$ROOT/logcat.args" ]'
 new; start_boot; bash "$D/spat.sh"
@@ -733,6 +733,7 @@ else
   echo '跳过  补丁：AC4 多声道代码逐条执行（未找到 NDK llvm-objdump 或 python；可设置 NDK_BIN 后另跑 python patch/run_hook_ac4.py）'
 fi
 if [ -n "$_PY" ] && "$_PY" -c 'import unicorn' 2>/dev/null; then
+  ok '补丁：E-AC3 解码器没有空间音频时只出 2 声道' '"$_PY" "$HERE/tests/test_ddpdec.py" > "$W/ddp.log" 2>&1 && grep -q "失败 0$" "$W/ddp.log"'
   ok '补丁：杜比音效核心用模拟器照手机的顺序跑一遍' '"$_PY" "$HERE/tests/test_swdap.py" 15 > "$W/swdap.log" 2>&1 && grep -q "失败 0$" "$W/swdap.log"'
 else
   echo '跳过  补丁：杜比音效核心用模拟器跑一遍（pip install unicorn 后可跑 python3 tests/test_swdap.py）'
@@ -743,7 +744,7 @@ while IFS=$'	' read -r s _ _; do # 除了补过的库和精简过的解码清单
 done < <(unzip -p "$ZIP" files.tsv)
 ok '补丁：除移植改的音效配置和空间音频库外，其他文件和原模块完全一样' '[ "$(echo $diff | tr " " "
 " | sort | tr "
-" " ")" = "LunarisDolby.apk audio_effects_config.xml audio_effects_config.xml dolbycodecservice libOplusSpatializerAidl.so libcodec2_soft_ac4dec_dolby.so libdlbdsservice.so libdlbdsservice_dolby.so libdmshal_dolby.so libspatializerparamstorage.so libswdap.so libswdapaidl.so libswgdp.so libswgdpaidl.so media_codecs_c2_audio.xml privapp-permissions-dolby.xml vendor.dolby.dms.service " ] && [ "$same" = 41 ]'
+" " ")" = "LunarisDolby.apk audio_effects_config.xml audio_effects_config.xml dolbycodecservice libOplusSpatializerAidl.so libcodec2_soft_ac4dec_dolby.so libcodec2_soft_ddpdec_dolby.so libdlbdsservice.so libdlbdsservice_dolby.so libdmshal_dolby.so libspatializerparamstorage.so libswdap.so libswdapaidl.so libswgdp.so libswgdpaidl.so media_codecs_c2_audio.xml privapp-permissions-dolby.xml vendor.dolby.dms.service " ] && [ "$same" = 40 ]'
 ok '补丁：文件大小没变，登记表对得上' '[ "$(unzip -p "$ZIP" files.tsv | awk -F"	" -v a=$AIDL -v b=$HAL -v c=$AC4 -v d=$SWDAP "\$1==a||\$1==b||\$1==c||\$1==d{print \$3}" | sort | tr "
 " " ")" = "2836545 337721 348113 3664001 " ]'
 if command -v gcc >/dev/null; then

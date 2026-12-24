@@ -70,7 +70,7 @@ if ! grep -q '/libOplusSpatializerAidl\.so	' "$M/files.tsv"; then echo '双声�
 elif [ "$(conf STEREO_SPAT)" = 0 ]; then echo '双声道空间音频：设置为不进'
 elif [ "$(getprop ro.audio.stereo_spatialization_enabled)" = true ]; then
     if [ "$(svc_state mio-dolby-spkwatch)" = running ]; then
-        echo '双声道空间音频：已打开，只在耳机上（外放放歌时模块自动关掉空间音频总开关，停下来或换到耳机时放回去）'
+        echo '双声道空间音频：已打开，只在耳机上（外放时模块自动关掉空间音频总开关，换到耳机时放回去）'
     else
         echo "双声道空间音频：已打开，但外放保护没在运行——外放可能卡顿；$(tail -n 1 "$R/spkwatch.log" 2>/dev/null)"
     fi

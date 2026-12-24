@@ -85,10 +85,21 @@ AC4_CLIENT_FIX = [  # 位置、原指令、新指令
 # 这个值后面只按“零 / 非零”用（决定要不要关 IEQ），含义不变；多出来的只是 IMS/对象内容在第 2 帧把同样的设置再设一遍
 # （普通声道内容原来就是这样），tests/ac4core 在真机上逐样本比对过，解码结果一字节不差。
 AC4_KIND_LOG = (0x2d0e30, '35008052', '75080011')   # mov w21, #1 -> add w21, w3, #2
+# E-AC3 解码器（patch/hook_ddp.S）：播放器要了多声道、但没有耳机空间音频来接时，当作没要，按当前设备输出 2 声道。
+DDPDEC = 'system/system_ext/lib64/dolbyaidl/libcodec2_soft_ddpdec_dolby.so'
+DDPDEC_SHA = 'a956f10412873a533192c97623a166cdb906a242030cd57ce38d37caaec550a1'
+DDP_HOOK = os.path.join(HERE, 'patch', 'out', 'hook_ddp.bin')
+DDP_HOOK_SHA = 'd6ea9891940eb2eaa245ac76eda68eef77c2ffafa954789b146db008021be298'
+DDP_HOOK_AT = 0x2c0160     # 代码段末尾空白处（与 hook_ddp.ld 一致）
+DDP_MAX = [  # 两处调用 setMaxOutChannelCount（虚表 0xa8）的位置和连同前面几条的原指令；只把最后的 blr x8 改成 bl
+    (0x2ac4b0, '60d640f9' '080040f9' '085540f9' '00013fd6'),              # initDecoder
+    (0x2acb78, '96ca01b9' 'e103162a' '080040f9' '085540f9' '00013fd6'),   # process：播放中改了这个数
+]
 PATCHED = {  # 打完补丁后应有的校验值，见 patch/patch_libs.py
     patch_libs.AIDL: '4ea073f978f64c61e6cc0fad5ae16111c1eb905812cd291599a5c4a177dca5e9',    # 换设备时转告杜比音效核心
     patch_libs.SWDAP: '49349b18077a82e6d2e6efa41d31aac7b8da0fe4f80202922a7e9933991e6598',   # 杜比音效核心自带的内存错误（播放 7.1.4 时音频服务崩溃）
     patch_libs.DMSHAL: '53b86a55f9a43dd7fdf0cdf4441db5746d7e7102a2bba1e1b97f74fe8b320e04',  # 解码器问设备时，答案从 HIDL 管理服务取；空间音频在处理双声道时不加环绕
+    DDPDEC: '1f8b6b678fb13c3156d94945d997266360a71adc29b9eb8beea63e5d38177960',  # 没有耳机空间音频时忽略播放器的多声道要求，输出 2 声道并按设备做环绕（见 patch/hook_ddp.S）
     AC4DEC: '2b22e8c322b8c7994571e97ab1b842e4e8555d47ab79bc6b77742ebd6ddee072',  # AC4 调自己的初始化函数；支持 5.1 及 7.1.4（12 声道对象渲染）；AC4_IMS 开关；仅对 IMS 生效的实时 Q28 Biquad 调音（debug.mio.dolby.ac4tune=1..3）；每个解码器第一帧和换种类时打出核心报告的节目类型（见 AC4_KIND_LOG）
 }
 # NoMount 给新建的目录不会更新上级目录的链接数，检测软件能据此看出 /system_ext/lib64 和 /vendor/etc 被改过。
@@ -352,9 +363,25 @@ def fix_ac4dec(lib):
     patch_libs.put_code(b, AC4_HOOK_AT, hook)
     return bytes(b)
 
+def fix_ddpdec(lib):
+    assert sha(lib) == DDPDEC_SHA, DDPDEC
+    hook = open(DDP_HOOK, 'rb').read()
+    assert sha(hook) == DDP_HOOK_SHA, '补丁代码和审过的版本不同'
+    b = bytearray(lib)
+    rx = [p for p in patch_libs.phdrs(lib) if p['type'] == 1 and p['flags'] & 1][0]
+    for at, old in DDP_MAX:
+        old = bytes.fromhex(old); o = at - rx['va'] + rx['off']
+        assert b[o:o + len(old)] == old, hex(at)
+        last = at + len(old) - 4
+        b[o + len(old) - 4:o + len(old)] = (0x94000000 | (DDP_HOOK_AT - last) // 4).to_bytes(4, 'little')
+    patch_libs.put_code(b, DDP_HOOK_AT, hook)
+    return bytes(b)
+
 def patched(name, lib):
     if name == AC4DEC:
         new = fix_ac4dec(lib)
+    elif name == DDPDEC:
+        new = fix_ddpdec(lib)
     elif name == patch_libs.AIDL:
         assert sha(lib) == patch_libs.AIDL_SHA, name
         hook = open(HOOK, 'rb').read()

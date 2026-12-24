@@ -31,7 +31,12 @@ public final class SpkGuardTest {
                 default:
             }
         }
-        void go(int d, boolean play, long ms) throws Exception { dev = d; playing = play; run(ms); }
+        /** 最近一次起播时空间音频是不是开着：播放器和解码器只在这一刻看。 */
+        boolean startedSpatial;
+        void go(int d, boolean play, long ms) throws Exception {
+            if (play && (!playing || d != dev)) startedSpatial = on;
+            dev = d; playing = play; run(ms);
+        }
     }
     static final int H = SpkGuard.HEADPHONE, S = SpkGuard.SPEAKER, O = SpkGuard.OTHER;
 
@@ -47,12 +52,15 @@ public final class SpkGuardTest {
         p = new Phone(false); p.go(H, true, 3000); p.go(S, true, 1500); p.go(H, true, 3000);
         ok("断开时播放器慢了 1.5 秒才停：不动开关", p.offs == 0);
 
-        p = new Phone(false); p.go(S, false, 10 * 60000); ok("放着扬声器不出声：开关一直开着", p.offs == 0 && p.on);
-        p.go(S, true, 300); ok("外放开始放歌：立刻关", p.offs == 1 && !p.on);
+        p = new Phone(false); p.go(S, false, 9000); ok("刚到扬声器 9 秒、没出声：不动", p.offs == 0 && p.on);
+        p.run(2000); ok("稳定 10 秒：没放歌也先关好", p.offs == 1 && !p.on && p.g.owed());
+        p.go(S, true, 5000); ok("外放第一首：起播时已经是关的，杜比按扬声器处理", !p.startedSpatial && p.offs == 1);
         p.on = true; p.run(1800); ok("外放期间系统自己又打开：再关", p.offs == 2 && !p.on);
-        p.go(S, false, 5000); ok("暂停 5 秒：先不放回去", !p.on && p.g.owed());
-        p.go(S, true, 2000); p.go(S, false, 11000); ok("停了 8 秒以上：放回去并核对", p.on && !p.g.owed());
-        p.go(H, true, 5000); ok("这时连耳机：在耳机上再确认一次，开着", p.on && p.ons == 2 && !p.g.owed());
+        p.go(S, false, 10 * 60000); ok("暂停十分钟：一直关着", !p.on && p.ons == 0);
+        p.go(S, true, 5000); ok("过很久再放：起播时仍是关的", !p.startedSpatial && p.offs == 2);
+        p.go(H, true, 5000); ok("换到耳机：放回去并核对", p.on && p.ons == 1 && !p.g.owed());
+        p = new Phone(false); p.go(H, true, 3000); p.tracking = true; p.go(S, false, 60000); p.data = false; p.go(H, false, 12000);
+        ok("外放很久后连耳机：打开，并重新通知耳机送转头数据", p.on && p.data && !p.g.owed() && p.offs == 2 && p.ons == 2);
 
         p = new Phone(false); p.go(H, true, 3000); p.go(S, true, 60000); ok("拔掉耳机继续外放：2 秒后关", p.offs == 1 && p.log.get(0).equals("off@105100"));
         p.misses = 1; p.go(H, true, 5000); ok("外放放着歌换到耳机，第一次没放回去：会再开一次", p.on && p.ons == 2 && !p.g.owed());
@@ -64,7 +72,8 @@ public final class SpkGuardTest {
         p = new Phone(false); p.manual = true; p.go(S, true, 60000); ok("用户在杜比 App 里外放时手动打开：不关", p.offs == 0 && p.on);
 
         p = new Phone(true); p.on = false; p.go(H, false, 3000); ok("上次开机留下的标记：戴着耳机时放回去", p.on && !p.g.owed());
-        p = new Phone(true); p.on = false; p.go(S, false, 12000); ok("上次开机留下的标记：外放没声音也放回去", p.on && !p.g.owed());
+        p = new Phone(true); p.on = false; p.go(S, false, 60000); ok("上次开机留下的标记：外放时先留着", !p.on && p.g.owed());
+        p.go(H, false, 3000); ok("  连上耳机就放回去", p.on && !p.g.owed());
         p = new Phone(true); p.on = false; p.misses = 99; p.go(H, false, 60000); ok("一直放不回去：试 4 次就停", p.ons == 4 && !p.g.owed());
 
         p = new Phone(false); p.go(H, true, 3000); p.go(O, true, 60000); p.go(H, true, 3000); ok("打电话切到听筒：不动", p.offs == 0 && p.ons == 0);
@@ -95,6 +104,7 @@ public final class SpkGuardTest {
 
         SpkGuard g = new SpkGuard(false); g.step(0, S, true, false, new Phone(false).sw);
         ok("省电：刚到扬声器在放歌，睡到该关的时候", g.sleep(500, true, 10000) == 1500);
+        g = new SpkGuard(false); g.step(0, S, false, false, new Phone(false).sw); ok("省电：扬声器没放歌，睡到 10 秒", g.sleep(500, false, 60000) == 9500);
         g = new SpkGuard(false); g.step(0, H, false, false, new Phone(false).sw); ok("省电：没事时睡到该看的时候", g.sleep(0, false, 10000) == 7000);
         g.step(7000, H, false, false, new Phone(false).sw); ok("省电：不用头部跟踪就一直睡", g.sleep(7000, false, 10000) == 10000 && !g.watchingHead());
         System.out.println("合计：通过 " + pass + "，失败 " + fail);

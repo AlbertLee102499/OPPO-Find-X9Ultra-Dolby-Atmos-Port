@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# STEREO_SPAT=1 时常驻：外放放歌时关掉空间音频总开关，停下来或离开扬声器时放回去（见 SpeakerSpat.watch）。
+# STEREO_SPAT=1 时常驻：外放时关掉空间音频总开关，换到耳机时放回去（见 SpeakerSpat.watch）。
 M=${0%/*}
 . "$M/common.sh"
 R="$M/.runtime"

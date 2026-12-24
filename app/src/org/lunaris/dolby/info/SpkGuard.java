@@ -3,8 +3,10 @@ package org.lunaris.dolby.info;
 /**
  * 外放保护的判断（纯逻辑，不碰系统，便于在电脑上测试；由 SpeakerSpat.watch 调用）。
  *
- * 目的：扬声器上真的在放媒体声音时，空间音频总开关关着；其余时候都开着。
- * 不能一见到扬声器就关：耳机断开重连、切换蓝牙编码时声音会短暂落到扬声器，ColorOS 把这时的“关”
+ * 目的：用扬声器时空间音频总开关关着，戴耳机时开着。
+ * 要在开始放歌之前就关好：播放器和解码器在起播那一刻看空间音频开没开，开着就按空间音频要多声道，
+ * 起播后再关，这一首就没有杜比的扬声器环绕了，要换一首才好（1.6.0-pma120.8、.9 的问题）。
+ * 也不能一见到扬声器就关：耳机断开重连、切换蓝牙编码时声音会短暂落到扬声器，ColorOS 把这时的“关”
  * 也记到耳机头上，耳机管理程序在耳机连回来的瞬间看到是关的，就命令耳机停发转头数据，之后不再恢复。
  *
  * 另外，耳机每次重连后，手机蓝牙服务仍记着“已经通知过耳机打开”（日志：set = true, preMode = true），不再通知，
@@ -17,8 +19,8 @@ public final class SpkGuard {
 
     /** 落到扬声器后先等这么久：断开那一刻播放器还没来得及暂停。 */
     static final long STABLE = 2000;
-    /** 外放停了这么久就把开关放回去，等耳机连上时已经是开的。 */
-    static final long QUIET = 8000;
+    /** 没在放歌时，扬声器稳定这么久才算真的改用外放（真机上耳机重连、换编码的空当最长 6 秒）。 */
+    static final long IDLE_OFF = 10000;
     /** 外放期间隔多久再查一次（系统会自己重新打开）。 */
     static final long RECHECK = 1500;
     /** 放回去之后隔多久核对；没真的打开就再开一次，最多 TRIES 次。 */
@@ -43,7 +45,7 @@ public final class SpkGuard {
     }
 
     private int dev = OTHER;
-    private long devSince, lastPlay, nextCheck, nextTry;
+    private long devSince, nextCheck, nextTry;
     private int tries;
     private boolean owed;
     /** 模块在外放时关过，还没在耳机上核对过（系统对扬声器和耳机分开记）。 */
@@ -61,12 +63,12 @@ public final class SpkGuard {
     /** 返回要做的事。TURN_OFF / TURN_ON 之后 owed() 仍为 true；SETTLED 表示已核对（或放弃），标记可删。 */
     public int step(long now, int device, boolean playing, boolean manual, Switch sw) throws Exception {
         if (device != dev) {
-            dev = device; devSince = now; lastPlay = now; nextCheck = now; nextTry = now; tries = 0;
+            dev = device; devSince = now; nextCheck = now; nextTry = now; tries = 0;
         }
         if (device != OTHER && device != lastReal) {
             lastReal = device;
             if (device == HEADPHONE) {
-                if (dirty) owed = true;      // 外放时放回去的那次不一定算在耳机头上，再确认一遍
+                if (dirty) owed = true;      // 外放时关过：在耳机上放回去并核对
                 kicks = 0; headDone = false; silentSince = 0;
                 headNext = now + HEAD_FIRST; headGap = HEAD_SILENT;
             }
@@ -83,16 +85,11 @@ public final class SpkGuard {
             owed = false;
             return SETTLED;
         }
-        if (playing) {
-            lastPlay = now; tries = 0; nextTry = now;
-            if (now - devSince < STABLE || now < nextCheck) return NONE;
-            nextCheck = now + RECHECK;
-            if (!sw.enabled()) return NONE;
-            owed = dirty = true;
-            return TURN_OFF;
-        }
-        nextCheck = now;              // 下次一开始放就立刻查
-        return owed && now - lastPlay >= QUIET ? restore(now, sw) : NONE;
+        if (now - devSince < (playing ? STABLE : IDLE_OFF) || now < nextCheck) return NONE;
+        nextCheck = now + RECHECK;    // 关掉以后系统可能自己重新打开，醒着时再看
+        if (!sw.enabled()) return NONE;
+        owed = dirty = true;
+        return TURN_OFF;
     }
 
     /** 耳机连着、开关不欠：看要不要重新通知耳机送转头数据。 */
@@ -169,7 +166,7 @@ public final class SpkGuard {
         if (dev == SPEAKER && playing) t = Math.min(t, Math.max(nextCheck, devSince + STABLE) - now);
         else if (owed && dev == HEADPHONE) t = Math.min(t, nextTry - now);
         else if (dev == HEADPHONE && !headDone) t = Math.min(t, headNext > now ? headNext - now : max);
-        else if (owed && dev == SPEAKER) t = Math.min(t, Math.max(nextTry, lastPlay + QUIET) - now);
+        else if (dev == SPEAKER && now - devSince < IDLE_OFF) t = Math.min(t, devSince + IDLE_OFF - now);
         return Math.max(50, t);
     }
 }

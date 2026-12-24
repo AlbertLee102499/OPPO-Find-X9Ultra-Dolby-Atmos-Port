@@ -1,6 +1,7 @@
 #!/system/bin/sh
 # 盯着手机自带的空间音频，把现状写进一个标记，给解码器和系统播放器看：
 #   0 没开   1 耳机空间音频开着，但没在处理   2 耳机正在处理   3 扬声器正在处理
+#   空：不知道（没在盯）。E-AC3 解码器只在确定是 0 或 3 时才改成输出 2 声道，空的时候照旧。
 # 只看音频服务里空间音频自己的日志，不看别的应用，平时在等消息，几乎不耗电。
 M=${0%/*}
 . "$M/common.sh"
@@ -17,11 +18,12 @@ put() {
     lines=$((lines+1))
     [ "$lines" -gt 300 ] || echo "$(date +%T) $1"
 }
+unknown() { [ -z "$(getprop $PROP)" ] || setprop $PROP ''; }
 cur=0
-[ "$(conf FIX_SPAT)" != 0 ] || { put 0; echo 'OFF 设置为不处理'; exit 0; }
-[ ! -e "$M/disable" ] && [ ! -e "$M/remove" ] || { put 0; echo 'SKIP 模块已停用'; exit 0; }
+[ "$(conf FIX_SPAT)" != 0 ] || { unknown; echo 'OFF 设置为不处理'; exit 0; }
+[ ! -e "$M/disable" ] && [ ! -e "$M/remove" ] || { unknown; echo 'SKIP 模块已停用'; exit 0; }
 P=$(preinit_dir)
-is_active && [ ! -e "$P/blocked" ] || { put 0; echo 'SKIP 本次开机没有启用模块'; exit 0; }
+is_active && [ ! -e "$P/blocked" ] || { unknown; echo 'SKIP 本次开机没有启用模块'; exit 0; }
 
 state() { # 由 open（效果在不在）、dev（设备）、busy（在不在处理）得出
     if [ "$open" != 1 ]; then want=0
@@ -80,5 +82,5 @@ while [ "$n" -lt 30 ]; do
     put 0
     sleep 10
 done
-put 0
+unknown
 echo 'STOP 日志一直读不到'
