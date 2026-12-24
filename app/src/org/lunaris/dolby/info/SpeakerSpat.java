@@ -86,7 +86,14 @@ public final class SpeakerSpat {
         Object media = new android.media.AudioAttributes.Builder()
                 .setUsage(android.media.AudioAttributes.USAGE_MEDIA).build();
         SpkGuard guard = new SpkGuard(mark.exists());
-        SpkGuard.Switch sw = () -> (Boolean) isEn.invoke(svc);
+        SpkGuard.Switch sw = new SpkGuard.Switch() {
+            @Override public boolean enabled() throws Exception { return (Boolean) isEn.invoke(svc); }
+            @Override public int head() {
+                int h = SpkGuard.parseHead(dump("media.audio_policy"));
+                System.out.println(System.currentTimeMillis() / 1000 + " head data: " + new String[]{"not wanted", "idle", "none", "ok"}[h]);
+                return h;
+            }
+        };
         int last = SpkGuard.OTHER, errors = 0;
         boolean playing = false, manualSeen = false;
         String lastTypes = null;
@@ -159,14 +166,14 @@ public final class SpeakerSpat {
             boolean manual = now == SpkGuard.SPEAKER && MANUAL.exists();
             if (manual && !manualSeen) System.out.println(System.currentTimeMillis() / 1000 + " speaker: manual on, leave it");
             manualSeen = manual;
-            playing = now == SpkGuard.SPEAKER && musicActive();
+            playing = (now == SpkGuard.SPEAKER || now == SpkGuard.HEADPHONE && guard.watchingHead()) && musicActive();
             last = now;
             switch (guard.step(t0, now, playing, manual, sw)) {
                 case SpkGuard.TURN_OFF:
                     mark.getParentFile().mkdirs();
                     mark.createNewFile();   // 先记下再关：中途被杀也知道要放回去
                     setEn.invoke(svc, false);
-                    System.out.println(System.currentTimeMillis() / 1000 + " speaker playing: spatial off");
+                    System.out.println(System.currentTimeMillis() / 1000 + " " + (now == SpkGuard.SPEAKER ? "speaker playing: spatial off" : "headphones: spatial off, tell them again"));
                     break;
                 case SpkGuard.TURN_ON:
                     setEn.invoke(svc, true);
@@ -235,6 +242,26 @@ public final class SpeakerSpat {
                 LOCK.notifyAll();
             }
             return true;
+        }
+    }
+
+    /** 读一段系统服务状态；读不到返回空串。 */
+    private static String dump(String service) {
+        Process p = null;
+        try {
+            p = new ProcessBuilder("/system/bin/dumpsys", "-t", "3", service).redirectErrorStream(true).start();
+            p.getOutputStream().close();
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            java.io.InputStream in = p.getInputStream();
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            p.waitFor();
+            return out.toString("UTF-8");
+        } catch (Throwable t) {
+            System.out.println("dump failed: " + t);
+            return "";
+        } finally {
+            if (p != null) p.destroy();
         }
     }
 

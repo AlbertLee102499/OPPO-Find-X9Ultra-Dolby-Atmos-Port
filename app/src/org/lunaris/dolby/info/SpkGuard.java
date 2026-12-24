@@ -6,6 +6,10 @@ package org.lunaris.dolby.info;
  * 目的：扬声器上真的在放媒体声音时，空间音频总开关关着；其余时候都开着。
  * 不能一见到扬声器就关：耳机断开重连、切换蓝牙编码时声音会短暂落到扬声器，ColorOS 把这时的“关”
  * 也记到耳机头上，耳机管理程序在耳机连回来的瞬间看到是关的，就命令耳机停发转头数据，之后不再恢复。
+ *
+ * 另外，耳机每次重连后，手机蓝牙服务仍记着“已经通知过耳机打开”（日志：set = true, preMode = true），不再通知，
+ * 耳机就不送转头数据；要把开关关一下再打开才行。所以耳机连上稳定后替用户做一次（“重新通知”），
+ * 之后真的在放歌而耳机仍没数据时，再做最多一次。
  */
 public final class SpkGuard {
     public static final int OTHER = -1, HEADPHONE = 0, SPEAKER = 1;
@@ -21,15 +25,35 @@ public final class SpkGuard {
     static final long VERIFY = 1500;
     static final int TRIES = 4;
 
-    public interface Switch { boolean enabled() throws Exception; }
+    /** 耳机连上多久后看要不要重新通知（耳机管理程序在连上约 5 秒时还会处理一次，等它做完）。 */
+    static final long HEAD_FIRST = 7000;
+    /** 放着歌连续这么久没有转头数据才算没有（刚开始放时要等第一次数据）。 */
+    static final long HEAD_SILENT = 3000;
+    /** 关和开之间隔多久。 */
+    static final long KICK_GAP = 1200;
+    static final int KICKS = 2;
+    static final long HEAD_MAX = 60000;
+
+    /** 头部跟踪的状态：没开或没有头部传感器；没在用；在用但没有数据；有数据。 */
+    public static final int HEAD_UNWANTED = 0, HEAD_IDLE = 1, HEAD_NODATA = 2, HEAD_DATA = 3;
+
+    public interface Switch {
+        boolean enabled() throws Exception;
+        int head() throws Exception;
+    }
 
     private int dev = OTHER;
     private long devSince, lastPlay, nextCheck, nextTry;
     private int tries;
     private boolean owed;
+    /** 模块在外放时关过，还没在耳机上核对过（系统对扬声器和耳机分开记）。 */
+    private boolean dirty;
+    private int lastReal = OTHER, kicks;
+    private boolean headDone;
+    private long headNext, headGap, silentSince;
 
     /** owed：上次留下的“是模块关的”标记。 */
-    public SpkGuard(boolean owed) { this.owed = owed; }
+    public SpkGuard(boolean owed) { this.owed = owed; dirty = owed; }
 
     /** 是否还欠着“放回去”（对应标记文件）。 */
     public boolean owed() { return owed; }
@@ -39,7 +63,20 @@ public final class SpkGuard {
         if (device != dev) {
             dev = device; devSince = now; lastPlay = now; nextCheck = now; nextTry = now; tries = 0;
         }
-        if (device == HEADPHONE) return owed ? restore(now, sw) : NONE;
+        if (device != OTHER && device != lastReal) {
+            lastReal = device;
+            if (device == HEADPHONE) {
+                if (dirty) owed = true;      // 外放时放回去的那次不一定算在耳机头上，再确认一遍
+                kicks = 0; headDone = false; silentSince = 0;
+                headNext = now + HEAD_FIRST; headGap = HEAD_SILENT;
+            }
+        }
+        if (device == HEADPHONE) {
+            if (!owed) return head(now, playing, sw);
+            int r = restore(now, sw);
+            if (r == SETTLED) dirty = false;
+            return r;
+        }
         if (device != SPEAKER) return NONE;
         if (manual) {                 // 用户在杜比 App 里外放时手动打开了：不管，也不再欠着
             if (!owed) return NONE;
@@ -51,11 +88,68 @@ public final class SpkGuard {
             if (now - devSince < STABLE || now < nextCheck) return NONE;
             nextCheck = now + RECHECK;
             if (!sw.enabled()) return NONE;
-            owed = true;
+            owed = dirty = true;
             return TURN_OFF;
         }
         nextCheck = now;              // 下次一开始放就立刻查
         return owed && now - lastPlay >= QUIET ? restore(now, sw) : NONE;
+    }
+
+    /** 耳机连着、开关不欠：看要不要重新通知耳机送转头数据。 */
+    private int head(long now, boolean playing, Switch sw) throws Exception {
+        if (headDone || now < headNext) return NONE;
+        boolean first = kicks == 0 && headGap == HEAD_SILENT && silentSince == 0;
+        if (!first && !playing) {            // 没在放歌时看不出有没有数据
+            silentSince = 0;
+            headNext = now;
+            return NONE;
+        }
+        if (!sw.enabled()) {                 // 用户自己关着：不碰，也不用再看
+            headDone = true;
+            return NONE;
+        }
+        int h = sw.head();
+        if (h == HEAD_DATA || h == HEAD_UNWANTED) {
+            headDone = true;
+            return NONE;
+        }
+        if (h == HEAD_IDLE && first) return kick(now);
+        if (h == HEAD_NODATA) {
+            if (silentSince == 0) silentSince = now;
+            if (now - silentSince >= HEAD_SILENT) return kick(now);
+            headNext = now + HEAD_SILENT;
+            return NONE;
+        }
+        // 在放歌但没走空间音频（例如直通）：越看越稀
+        silentSince = 0;
+        headGap = Math.min(headGap * 2, HEAD_MAX);
+        headNext = now + headGap;
+        return NONE;
+    }
+
+    private int kick(long now) {
+        if (++kicks >= KICKS) headDone = true;
+        silentSince = 0;
+        headGap = HEAD_SILENT * 2;
+        headNext = now + HEAD_FIRST;
+        owed = true; tries = 0; nextTry = now + KICK_GAP;
+        return TURN_OFF;
+    }
+
+    /** 戴着耳机、还想知道有没有数据：这时才需要查“在不在放歌”。 */
+    public boolean watchingHead() { return lastReal == HEADPHONE && !headDone; }
+
+    /** 从 dumpsys media.audio_policy 的文字里看头部跟踪的状态。 */
+    public static int parseHead(String dump) {
+        int a = dump.indexOf("Spatializer:");
+        if (a < 0) return HEAD_UNWANTED;
+        String s = dump.substring(a);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("HeadSensorHandle: (0x[0-9a-fA-F]+)").matcher(s);
+        if (!m.find() || m.group(1).equalsIgnoreCase("0xffffffff") || !s.contains("Desired: WORLD_RELATIVE")) return HEAD_UNWANTED;
+        java.util.regex.Matcher p = java.util.regex.Pattern.compile(
+                "\\[Handle: " + m.group(1) + ",[^\\n]*max ([0-9.]+) min ([0-9.]+)").matcher(s);
+        if (!p.find()) return HEAD_IDLE;
+        return Double.parseDouble(p.group(1)) == 0 && Double.parseDouble(p.group(2)) > 1e9 ? HEAD_NODATA : HEAD_DATA;
     }
 
     private int restore(long now, Switch sw) throws Exception {
@@ -74,6 +168,7 @@ public final class SpkGuard {
         long t = max;
         if (dev == SPEAKER && playing) t = Math.min(t, Math.max(nextCheck, devSince + STABLE) - now);
         else if (owed && dev == HEADPHONE) t = Math.min(t, nextTry - now);
+        else if (dev == HEADPHONE && !headDone) t = Math.min(t, headNext > now ? headNext - now : max);
         else if (owed && dev == SPEAKER) t = Math.min(t, Math.max(nextTry, lastPlay + QUIET) - now);
         return Math.max(50, t);
     }

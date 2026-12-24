@@ -10,13 +10,23 @@ public final class SpkGuardTest {
 
     /** 照 2026-12-23 日志模拟的系统：restoreMisses 为“放回去”头几次不起作用（真机上第一次就没起作用）。 */
     static final class Phone {
-        boolean on = true; int misses; int offs, ons;
+        boolean on = true; int misses; int offs, ons, dumps;
+        /** 耳机在不在送转头数据；resend：关再开一次就会重新送。 */
+        boolean tracking = false, data = true, resend = true, spatialized = true;
         long t = 100000; int dev = SpkGuard.HEADPHONE; boolean playing, manual;
         final SpkGuard g; final List<String> log = new ArrayList<>();
         Phone(boolean mark) { g = new SpkGuard(mark); }
+        final SpkGuard.Switch sw = new SpkGuard.Switch() {
+            public boolean enabled() { return on; }
+            public int head() {
+                dumps++;
+                if (!tracking) return SpkGuard.HEAD_UNWANTED;
+                return !playing || !spatialized ? SpkGuard.HEAD_IDLE : data ? SpkGuard.HEAD_DATA : SpkGuard.HEAD_NODATA;
+            }
+        };
         void run(long ms) throws Exception {
-            for (long end = t + ms; t < end; t += 150) switch (g.step(t, dev, playing && dev == SpkGuard.SPEAKER, manual, () -> on)) {
-                case SpkGuard.TURN_OFF: on = false; offs++; log.add("off@" + t); break;
+            for (long end = t + ms; t < end; t += 150) switch (g.step(t, dev, playing, manual, sw)) {
+                case SpkGuard.TURN_OFF: if (dev == SpkGuard.HEADPHONE && resend) data = true; on = false; offs++; log.add("off@" + t); break;
                 case SpkGuard.TURN_ON: ons++; if (misses > 0) misses--; else on = true; log.add("on@" + t); break;
                 default:
             }
@@ -42,7 +52,7 @@ public final class SpkGuardTest {
         p.on = true; p.run(1800); ok("外放期间系统自己又打开：再关", p.offs == 2 && !p.on);
         p.go(S, false, 5000); ok("暂停 5 秒：先不放回去", !p.on && p.g.owed());
         p.go(S, true, 2000); p.go(S, false, 11000); ok("停了 8 秒以上：放回去并核对", p.on && !p.g.owed());
-        p.go(H, true, 3000); ok("这时连耳机：开关已经是开的", p.on && p.ons == 1);
+        p.go(H, true, 5000); ok("这时连耳机：在耳机上再确认一次，开着", p.on && p.ons == 2 && !p.g.owed());
 
         p = new Phone(false); p.go(H, true, 3000); p.go(S, true, 60000); ok("拔掉耳机继续外放：2 秒后关", p.offs == 1 && p.log.get(0).equals("off@105100"));
         p.misses = 1; p.go(H, true, 5000); ok("外放放着歌换到耳机，第一次没放回去：会再开一次", p.on && p.ons == 2 && !p.g.owed());
@@ -59,9 +69,34 @@ public final class SpkGuardTest {
 
         p = new Phone(false); p.go(H, true, 3000); p.go(O, true, 60000); p.go(H, true, 3000); ok("打电话切到听筒：不动", p.offs == 0 && p.ons == 0);
 
-        SpkGuard g = new SpkGuard(false); g.step(0, S, true, false, () -> true);
+        // 耳机重连后要关一下再打开才送转头数据（用户发现；日志 preMode = true）
+        p = new Phone(false); p.tracking = true; p.data = false; p.go(H, false, 6000);
+        ok("连上耳机头 7 秒不动", p.offs == 0);
+        p.run(6000); ok("没放歌：7 秒时自动关再开一次，耳机重新送数据", p.offs == 1 && p.ons == 1 && p.on && p.data && !p.g.owed());
+        p.go(H, true, 3600000); ok("  之后放一小时歌：不再动", p.offs == 1);
+        p.data = false; p.go(S, false, 4000); p.go(H, true, 30000); ok("断开重连后马上放歌：再通知一次", p.offs == 2 && p.on && p.data);
+        int n0 = p.offs; p.go(S, false, 4000); p.go(H, true, 60000); ok("重连后数据本来就正常：不打断播放", p.offs == n0);
+        p = new Phone(false); p.tracking = true; p.data = false; p.resend = false; p.go(H, true, 3600000);
+        ok("怎么通知都没数据（例如耳机放着不戴）：最多两次", p.offs == 2 && p.on && !p.g.owed());
+        p = new Phone(false); p.go(H, true, 3600000); ok("没开头部跟踪或耳机不支持：不动，只看一次", p.offs == 0 && p.dumps == 1);
+        p = new Phone(false); p.tracking = true; p.data = false; p.on = false; p.go(H, true, 3600000); ok("用户关着空间音频：不动", p.offs == 0 && p.ons == 0);
+        p = new Phone(false); p.tracking = true; p.spatialized = false; p.go(H, false, 12000); p.go(H, true, 3600000);
+        ok("一直放直通的歌：不动开关，查询越来越稀", p.offs == 1 && p.dumps < 75);
+        p = new Phone(false); p.tracking = true; p.go(H, true, 20000); p.go(O, true, 30000); p.go(H, true, 30000); ok("打完电话回来：不算重连", p.offs == 0);
+
+        String d = "x\n Spatializer:\n  mHeadTrackingModes: [ DISABLED RELATIVE_WORLD], Desired: WORLD_RELATIVE, Actual DISABLED\n  HeadSensorHandle: 0x01000009\n";
+        String q = "    [Handle: 0x0000006f, Format kQuaternion Period (set 10000 max 10.7133 min 9.6825) ms]\n    [Handle: 0x01000009, Format kRotationVectorsAndDiscontinuityCount Period (set 10000 max ";
+        ok("读状态：真机上没数据的样子", SpkGuard.parseHead(d + q + "0.0000 min 9223372013568.0000) ms]\n") == SpkGuard.HEAD_NODATA);
+        ok("读状态：有数据", SpkGuard.parseHead(d + q + "41.2 min 19.9) ms]\n") == SpkGuard.HEAD_DATA);
+        ok("读状态：没在放", SpkGuard.parseHead(d) == SpkGuard.HEAD_IDLE);
+        ok("读状态：没有头部传感器 / 没开头部跟踪 / 读不到", SpkGuard.parseHead(d.replace("0x01000009", "0xffffffff")) == 0
+                && SpkGuard.parseHead(d.replace("WORLD_RELATIVE", "STATIC")) == 0 && SpkGuard.parseHead("") == 0);
+        if (a.length > 0) System.out.println("录下的文件：" + SpkGuard.parseHead(new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(a[0])))));
+
+        SpkGuard g = new SpkGuard(false); g.step(0, S, true, false, new Phone(false).sw);
         ok("省电：刚到扬声器在放歌，睡到该关的时候", g.sleep(500, true, 10000) == 1500);
-        g = new SpkGuard(false); g.step(0, H, false, false, () -> true); ok("省电：没事时一直睡", g.sleep(0, false, 10000) == 10000);
+        g = new SpkGuard(false); g.step(0, H, false, false, new Phone(false).sw); ok("省电：没事时睡到该看的时候", g.sleep(0, false, 10000) == 7000);
+        g.step(7000, H, false, false, new Phone(false).sw); ok("省电：不用头部跟踪就一直睡", g.sleep(7000, false, 10000) == 10000 && !g.watchingHead());
         System.out.println("合计：通过 " + pass + "，失败 " + fail);
         System.exit(fail > 0 ? 1 : 0);
     }
