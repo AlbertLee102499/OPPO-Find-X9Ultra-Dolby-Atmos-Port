@@ -1,38 +1,37 @@
 /*
  * 底部液态玻璃 Dock。
  *
- * 拖动选中块、选中块里图标变主色、按下放大、拖动按速度拉伸、透镜色散这一套交互，
- * 移植自 Kyant0/Backdrop（原 AndroidLiquidGlass）示例里的 LiquidBottomTabs / DampedDragAnimation /
- * InteractiveHighlight，许可为 Apache License 2.0：
+ * 玻璃本身（清透 / 标准材质、边缘折射和高光）、选中块按住时的透镜、按背景明暗换黑白，
+ * 用的是 Glasmio 自带的 navigationGlassBackground / nativeControlLens / GlassMaterialContext，
+ * 接法参考它的 GlassBottomBar（Apache License 2.0，Copyright 2026 NEORUAA and Glasmio contributors，
+ * https://github.com/NEORUAA/Glasmio）。
+ * 拖动、按压的动画移植自 Kyant0/Backdrop（原 AndroidLiquidGlass）示例，许可为 Apache License 2.0：
  *   Copyright 2025 Kyant0
  *   https://github.com/Kyant0/AndroidLiquidGlass
- * 改动：换用 Glasmio 自带的 Backdrop 分支；加了随滚动收起成小圆钮、再点当前页回顶部、
- * 触感反馈；去掉了对 kotlin.time / awaitFrame 的依赖。
+ * 改动：整条栏都能按住拖动；加了随滚动收起成小圆钮、再点当前页回顶部、触感反馈；
+ * 去掉了对 kotlin.time / awaitFrame 的依赖。
+ * 观感参考 AM++（Zennmn/AM-plus-plus），没有使用它自己的代码。
  */
 package org.lunaris.dolby.glass
 
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
-import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.MutatorMutex
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -48,48 +47,52 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.AwaitPointerEventScope
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerId
-import androidx.compose.ui.input.pointer.PointerInputChange
-import androidx.compose.ui.input.pointer.PointerInputScope
-import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastCoerceIn
-import androidx.compose.ui.util.fastFirstOrNull
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
-import com.kyant.capsule.ContinuousCapsule
+import com.kyant.shapes.Capsule
+import io.github.neoruaa.glasmio.core.GlassAppearance
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
+import io.github.neoruaa.glasmio.core.LocalGlassAppearance
+import io.github.neoruaa.glasmio.glass.NativeControlLensStyle
+import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
+import io.github.neoruaa.glasmio.glass.nativeControlLens
+import io.github.neoruaa.glasmio.glass.navigationGlassBackground
+import io.github.neoruaa.glasmio.glass.rememberNavigationInnerShadows
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
-import io.github.neoruaa.glasmio.glass.render.drawBackdrop
-import io.github.neoruaa.glasmio.glass.render.effects.blur
-import io.github.neoruaa.glasmio.glass.render.effects.lens
-import io.github.neoruaa.glasmio.glass.render.effects.vibrancy
-import io.github.neoruaa.glasmio.glass.render.highlight.Highlight
-import io.github.neoruaa.glasmio.glass.render.shadow.InnerShadow
-import io.github.neoruaa.glasmio.glass.render.shadow.Shadow
+import io.github.neoruaa.glasmio.glass.render.drawPlainBackdrop
+import io.github.neoruaa.glasmio.glass.render.rememberGlassMaterialContext
 import io.github.neoruaa.glasmio.icons.SfIcon
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.filter
@@ -102,10 +105,19 @@ import kotlin.math.sign
 class DockTab<T>(val key: T, val label: String, val symbol: String)
 
 /** 标签栏的高度，收起后的圆也是这个直径 */
-val DockHeight = 64.dp
-private val IndicatorHeight = 56.dp
+val DockHeight = 56.dp
+private val DockInset = 4.dp
+/** 选中块按住时，长宽各长出这么多（iOS 标签栏的数值） */
+private val LensGrow = 16.dp
+private val DockShape = Capsule()
 
 private val LocalDockTabScale = staticCompositionLocalOf { { 1f } }
+
+/** 宽度在测量时才读，收起动画每帧只重新排布，不重组 */
+private fun Modifier.widthPx(width: () -> Float): Modifier = layout { measurable, constraints ->
+    val p = measurable.measure(Constraints.fixed(width().fastRoundToInt().coerceAtLeast(1), constraints.maxHeight))
+    layout(p.width, p.height) { p.place(0, 0) }
+}
 
 /**
  * @param compact 0 = 展开，1 = 收成左下角一个小圆钮（只显示当前页图标），中间值是收起动画的进度
@@ -121,25 +133,13 @@ fun <T> LiquidDock(
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
 ) {
-    val dark = GlasmioTheme.colors.isDark
-    val accent = GlasmioTheme.colors.accent
-    val content = GlasmioTheme.colors.content
-    // 玻璃底色跟着“玻璃透明度”走：越通透越淡
-    val diffusion = io.github.neoruaa.glasmio.core.LocalGlassAppearance.current.resolvedGlassDiffusion
-    val container = if (dark) Color(0xFF121212).copy(alpha = 0.25f + 0.35f * diffusion)
-        else Color(0xFFFAFAFA).copy(alpha = 0.25f + 0.35f * diffusion)
-
-    BoxWithConstraints(modifier.height(DockHeight), contentAlignment = Alignment.CenterStart) {
-        val full = maxWidth
-        // 收起时：标签栏从整条缩成一个圆，靠左
-        val c = compact()
-        val barWidth = if (c <= 0f) full else lerp(full.value, DockHeight.value, EaseOut.transform(c)).dp
-        DockBar(
-            tabs = tabs, selected = selected, onSelect = onSelect, onReselect = onReselect,
-            compact = compact, onExpand = onExpand, backdrop = backdrop,
-            accent = accent, content = content, container = container, dark = dark,
-            width = barWidth,
-        )
+    // 底栏用自己的材质设置，不跟“玻璃透明度”
+    val appearance = GlassAppearance(
+        glassDiffusion = DockPrefs.diffusion / 100f,
+        adaptiveColorScheme = DockPrefs.adaptive,
+    )
+    CompositionLocalProvider(LocalGlassAppearance provides appearance) {
+        DockBar(tabs, selected, onSelect, onReselect, compact, onExpand, backdrop, appearance, modifier)
     }
 }
 
@@ -152,213 +152,285 @@ private fun <T> DockBar(
     compact: () -> Float,
     onExpand: () -> Unit,
     backdrop: Backdrop,
-    accent: Color,
-    content: Color,
-    container: Color,
-    dark: Boolean,
-    width: Dp,
+    appearance: GlassAppearance,
+    modifier: Modifier,
 ) {
     val count = tabs.size.coerceAtLeast(1)
     val selectedIndex = tabs.indexOfFirst { it.key == selected }.coerceAtLeast(0)
+    val accent = GlasmioTheme.colors.accent
+    // 取底栏后面那一小块的亮度，决定玻璃和文字用浅色还是深色那套（带防抖和渐变）
+    val material = rememberGlassMaterialContext()
+    val content = material.colors.content
+    val panelBackdrop = rememberLayerBackdrop()
     val tabsBackdrop = rememberLayerBackdrop()
     val haptic = rememberHaptics()
     val onSelectNow by rememberUpdatedState(onSelect)
     val onReselectNow by rememberUpdatedState(onReselect)
+    val onExpandNow by rememberUpdatedState(onExpand)
+    val compactNow by rememberUpdatedState(compact)
     val tabsNow by rememberUpdatedState(tabs)
-    val selectedNow by rememberUpdatedState(selected)
+    val selectedIndexNow by rememberUpdatedState(selectedIndex)
 
-    BoxWithConstraints(Modifier.width(width).height(DockHeight), contentAlignment = Alignment.CenterStart) {
+    BoxWithConstraints(modifier.height(DockHeight), contentAlignment = Alignment.CenterStart) {
         val density = LocalDensity.current
-        val tabWidth = with(density) { (constraints.maxWidth.toFloat() - 8.dp.toPx()) / count }
         val scope = rememberCoroutineScope()
+        val fullPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val heightPx = with(density) { DockHeight.toPx() }
+        val insetPx = with(density) { DockInset.toPx() }
+        val growPx = with(density) { LensGrow.toPx() }
 
-        // 拖到边上时整条栏跟着手指被拉出去一点（带阻尼）
-        val offsetAnimation = remember { Animatable(0f) }
-        val maxW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
-        val panelOffset by remember(density, maxW) {
-            derivedStateOf {
-                val f = (offsetAnimation.value / maxW).fastCoerceIn(-1f, 1f)
-                with(density) { 4.dp.toPx() * f.sign * EaseOut.transform(abs(f)) }
-            }
+        // 收起时：标签栏从整条缩成一个圆，靠左
+        fun barWidth(): Float {
+            val c = compactNow().fastCoerceIn(0f, 1f)
+            return if (c <= 0f) fullPx else lerp(fullPx, heightPx, EaseOut.transform(c))
+        }
+        fun tabWidth(): Float = (barWidth() - insetPx * 2f) / count
+
+        // 拖动时整条栏跟着手指被拉出去一点（带阻尼）
+        val pull = remember { Animatable(0f) }
+        fun panelOffset(): Float {
+            val f = (pull.value / fullPx).fastCoerceIn(-1f, 1f)
+            return insetPx * f.sign * EaseOut.transform(abs(f))
         }
 
-        val dragTotal = remember { floatArrayOf(0f) }
         val drag = remember(scope, count) {
-            DampedDragAnimation(
-                animationScope = scope,
-                initialValue = selectedIndex.toFloat(),
-                valueRange = 0f..(count - 1).toFloat().coerceAtLeast(0.001f),
-                visibilityThreshold = 0.001f,
-                initialScale = 1f,
-                pressedScale = 78f / 56f,
-                onDragStarted = { dragTotal[0] = 0f },
-                onDragStopped = {
-                    val target = targetValue.fastRoundToInt().fastCoerceIn(0, count - 1)
-                    animateToValue(target.toFloat())
-                    scope.launch { offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f)) }
-                    val key = tabsNow.getOrNull(target)?.key ?: return@DampedDragAnimation
-                    if (key == selectedNow && abs(dragTotal[0]) < with(density) { 8.dp.toPx() }) onReselectNow(key)
-                    else if (key != selectedNow) onSelectNow(key)
-                },
-                onDrag = { _, amount ->
-                    dragTotal[0] += amount.x
-                    val before = targetValue.fastRoundToInt()
-                    updateValue((targetValue + amount.x / tabWidth).fastCoerceIn(0f, (count - 1).toFloat()))
-                    if (targetValue.fastRoundToInt() != before) haptic.tick()
-                    scope.launch { offsetAnimation.snapTo(offsetAnimation.value + amount.x) }
-                },
-            )
+            DampedDragAnimation(scope, selectedIndex.toFloat(), 0f..(count - 1).toFloat().coerceAtLeast(0.001f), 0.001f)
         }
-        // 外面切了页（点标签、代码切页）：选中块滑过去
+        // 外面切了页（代码切页）：选中块滑过去；手指还按着时听手指的
         LaunchedEffect(selectedIndex, drag) {
-            if (abs(drag.targetValue - selectedIndex) > 0.01f) drag.animateToValue(selectedIndex.toFloat())
+            if (!drag.isHeld && abs(drag.targetValue - selectedIndex) > 0.01f) drag.animateToValue(selectedIndex.toFloat())
         }
 
-        val highlight = remember(scope) {
-            InteractiveHighlight(scope) { size, _ ->
-                Offset((drag.value + 0.5f) * tabWidth + panelOffset, size.height / 2f)
+        fun panelScale(): Float = 1f + growPx / fullPx * drag.pressProgress
+        // 选中块中心：跟着整条栏的按压放大一起走
+        fun thumbCenter(): Float {
+            val half = barWidth() / 2f
+            return half + (insetPx + (drag.value + 0.5f) * tabWidth() - half) * panelScale() + panelOffset()
+        }
+        fun thumbScaleX(): Float = panelScale() / (1f - (drag.velocity / 10f * 0.75f).fastCoerceIn(-0.2f, 0.2f))
+        fun thumbScaleY(): Float = panelScale() * (1f - (drag.velocity / 10f * 0.25f).fastCoerceIn(-0.2f, 0.2f))
+
+        val highlight = remember(scope) { InteractiveHighlight(scope) { size -> Offset(thumbCenter(), size.height / 2f) } }
+
+        val expandedAlpha = { (1f - compactNow()).fastCoerceIn(0f, 1f) }
+        val collapsed by remember { derivedStateOf { compactNow() > 0.5f } }
+        val thumbVisible by remember { derivedStateOf { compactNow() < 0.999f } }
+        // 静止时选中块只是一层淡色底；动起来才开透镜，页面滚动时少跑几遍着色器
+        val lensOn by remember(drag) { derivedStateOf { drag.isMoving && compactNow() < 0.05f } }
+
+        // 整条栏的手势：点标签、按住任意位置拖动选中块、收起后点一下展开
+        val gesture = Modifier.pointerInput(drag, fullPx) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                down.consume()
+                val slop = viewConfiguration.touchSlop
+                if (compactNow() > 0.5f) {
+                    // 已收起：整个圆钮都是“展开”
+                    while (true) {
+                        val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                        if (c.isConsumed || (c.position - down.position).getDistance() > slop * 2f) return@awaitEachGesture
+                        if (!c.pressed) { c.consume(); haptic.tick(); onExpandNow(); return@awaitEachGesture }
+                    }
+                }
+                val last = tabsNow.lastIndex
+                fun at(x: Float) = ((x - insetPx) / tabWidth() - 0.5f)
+                val pressed = at(down.position.x).fastRoundToInt().fastCoerceIn(0, last)
+                // 选中块先滑到手指按的那一格，之后按手指的位移走
+                val anchor = pressed - at(down.position.x)
+                drag.press()
+                highlight.press()
+                drag.updateValue(pressed.toFloat())
+                var moved = false
+                var finished = false
+                try {
+                    while (true) {
+                        val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (c.isConsumed) break   // 系统收走了这次触摸（取消事件送来时就是已消费的）
+                        val dx = c.position.x - down.position.x
+                        if (!moved && abs(dx) > slop) moved = true
+                        if (moved) {
+                            val before = drag.targetValue.fastRoundToInt()
+                            drag.updateValue(at(c.position.x) + anchor)
+                            if (drag.targetValue.fastRoundToInt() != before) haptic.tick()
+                            scope.launch { pull.snapTo(dx) }
+                        }
+                        c.consume()
+                        if (!c.pressed) {
+                            finished = true
+                            val target = drag.targetValue.fastRoundToInt().fastCoerceIn(0, last)
+                            drag.updateValue(target.toFloat())
+                            val key = tabsNow[target].key
+                            if (target != selectedIndexNow) { if (!moved) haptic.tick(); onSelectNow(key) }
+                            else if (!moved) onReselectNow(key)
+                            break
+                        }
+                    }
+                } finally {
+                    // 手势被打断（来电话、分屏）：回到当前页
+                    if (!finished) drag.updateValue(selectedIndexNow.toFloat())
+                    drag.release()
+                    highlight.release()
+                    scope.launch { pull.animateTo(0f, spring(1f, 300f, 0.5f)) }
+                }
             }
         }
 
-        val expanded = { 1f - compact() }
-        val compactTap = Modifier.clickable(
-            interactionSource = remember { MutableInteractionSource() }, indication = null,
-            onClick = { haptic.tick(); onExpand() },
-        )
+        Box(Modifier.fillMaxHeight().widthPx(::barWidth).then(gesture), contentAlignment = Alignment.CenterStart) {
+            // 1. 玻璃板
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { translationX = panelOffset() }
+                    .navigationGlassBackground(
+                        backdrop = backdrop,
+                        shape = { DockShape },
+                        containerColor = material.colors.container,
+                        navigationMaterial = true,
+                        innerShadows = rememberNavigationInnerShadows(true, renderScale = 0.5f),
+                        isDark = material.isDark,
+                        layerBlock = { val s = panelScale(); scaleX = s; scaleY = s },
+                        appearance = appearance,
+                        exportedBackdrop = panelBackdrop.takeIf { lensOn },
+                        material = if (DockPrefs.clear) NavigationGlassMaterial.Clear else null,
+                        materialContext = material,
+                    )
+                    .then(highlight.modifier),
+            )
 
-        // 底：整条玻璃栏 + 普通颜色的图标文字
-        Row(
-            Modifier
-                .graphicsLayer { translationX = panelOffset }
-                .drawBackdrop(
-                    backdrop = backdrop,
-                    shape = { ContinuousCapsule },
-                    effects = {
-                        vibrancy()
-                        blur(8.dp.toPx())
-                        lens(24.dp.toPx(), 24.dp.toPx())
+            // 2. 静止的选中块
+            if (thumbVisible && !lensOn) Box(
+                Modifier
+                    .graphicsLayer { translationX = thumbCenter() - tabWidth() / 2f; alpha = expandedAlpha() }
+                    .height(DockHeight - DockInset * 2)
+                    .widthPx(::tabWidth)
+                    .drawWithContent {
+                        drawRoundRect(dockIdleTint(material.isDark), cornerRadius = CornerRadius(size.height / 2f))
                     },
-                    layerBlock = {
-                        val s = lerp(1f, 1f + 16.dp.toPx() / size.width, drag.pressProgress)
-                        scaleX = s; scaleY = s
-                    },
-                    onDrawSurface = { drawRect(container) },
-                )
-                .then(highlight.modifier)
-                .height(DockHeight)
-                .fillMaxWidth()
-                .padding(4.dp)
-                .then(if (compact() > 0.5f) compactTap else Modifier),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.fillMaxWidth().fillMaxHeight()) {
-                Row(Modifier.fillMaxWidth().fillMaxHeight().graphicsLayer { alpha = expanded() }) {
-                    tabs.forEachIndexed { i, t ->
-                        DockTabItem(t, content) {
-                            if (compact() > 0.5f) { haptic.tick(); onExpand() }
-                            else if (t.key == selectedNow) onReselectNow(t.key)
-                            else { haptic.tick(); onSelectNow(t.key) }
+            )
+
+            // 3. 图标和文字。选中块动起来时，它盖住的那部分交给透镜画，这里挖掉，免得重影
+            val hole = remember { Path() }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawWithContent {
+                        if (!lensOn) drawContent() else {
+                            val grow = growPx * drag.pressProgress
+                            val w = (tabWidth() + grow) * thumbScaleX()
+                            val h = (size.height - insetPx * 2f + grow) * thumbScaleY()
+                            val c = Offset(thumbCenter(), size.height / 2f)
+                            hole.rewind()
+                            hole.addRoundRect(RoundRect(Rect(c.x - w / 2f, c.y - h / 2f, c.x + w / 2f, c.y + h / 2f), CornerRadius(h / 2f)))
+                            clipPath(hole, ClipOp.Difference) { this@drawWithContent.drawContent() }
                         }
+                    },
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            translationX = panelOffset()
+                            val s = panelScale(); scaleX = s; scaleY = s
+                            alpha = expandedAlpha()
+                        }
+                        .padding(DockInset),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val lit = if (lensOn) -1 else selectedIndex
+                    tabs.forEachIndexed { i, t ->
+                        DockTabItem(
+                            t, if (i == lit) accent else content,
+                            if (collapsed) Modifier.clearAndSetSemantics {} else Modifier.semantics(mergeDescendants = true) {
+                                role = Role.Tab
+                                this.selected = i == selectedIndex
+                                onClick { if (i == selectedIndex) onReselectNow(t.key) else onSelectNow(t.key); true }
+                            },
+                        )
                     }
                 }
                 // 收起后：只剩当前页图标（主色）
+                val current = tabs.getOrNull(selectedIndex)
                 Box(
-                    Modifier.fillMaxHeight().width(DockHeight - 8.dp).graphicsLayer { alpha = compact() },
+                    Modifier
+                        .size(DockHeight)
+                        .graphicsLayer { alpha = compactNow().fastCoerceIn(0f, 1f) }
+                        .then(
+                            if (!collapsed) Modifier.clearAndSetSemantics {}
+                            else Modifier.semantics(mergeDescendants = true) { role = Role.Tab; onClick(current?.label) { onExpandNow(); true } },
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    SfIcon(tabs.getOrNull(selectedIndex)?.symbol ?: "", null, tint = accent, size = 24.dp)
+                    SfIcon(current?.symbol ?: "", current?.label, tint = accent, size = 24.dp)
                 }
             }
-        }
 
-        // 主色那份图标：自己不显示，只录进 tabsBackdrop，选中块透过它看到主色图标
-        CompositionLocalProvider(LocalDockTabScale provides { lerp(1f, 1.2f, drag.pressProgress) }) {
-            Row(
-                Modifier
-                    .clearAndSetSemantics {}
-                    .alpha(0f)
-                    .layerBackdrop(tabsBackdrop)
-                    .graphicsLayer { translationX = panelOffset }
-                    .drawBackdrop(
-                        backdrop = backdrop,
-                        shape = { ContinuousCapsule },
-                        effects = {
-                            val p = drag.pressProgress
-                            vibrancy()
-                            blur(8.dp.toPx())
-                            lens(24.dp.toPx() * p, 24.dp.toPx() * p)
-                        },
-                        highlight = { Highlight.Default.copy(alpha = drag.pressProgress) },
-                        onDrawSurface = { drawRect(container) },
-                    )
-                    .height(IndicatorHeight)
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp)
-                    .graphicsLayer(colorFilter = ColorFilter.tint(accent)),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                tabs.forEach { t -> DockTabItem(t, content, onClick = null) }
-            }
-        }
-
-        // 选中块：可以按住左右拖，松手吸附到最近的标签；按下时放大、透镜折射带色散
-        if (compact() < 0.999f) Box(
-            Modifier
-                .padding(horizontal = 4.dp)
-                .graphicsLayer {
-                    translationX = drag.value * tabWidth + panelOffset
-                    alpha = expanded()
+            if (lensOn) {
+                // 4. 主色那份图标：自己不显示，只录进 tabsBackdrop 给透镜用
+                CompositionLocalProvider(LocalDockTabScale provides { lerp(1f, 1.16f, drag.pressProgress) }) {
+                    Row(
+                        Modifier
+                            .clearAndSetSemantics {}
+                            .fillMaxSize()
+                            .alpha(0f)
+                            .layerBackdrop(tabsBackdrop)
+                            .graphicsLayer {
+                                translationX = panelOffset()
+                                val s = panelScale(); scaleX = s; scaleY = s
+                            }
+                            .padding(DockInset)
+                            .graphicsLayer(colorFilter = ColorFilter.tint(accent)),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        tabs.forEach { t -> DockTabItem(t, content) }
+                    }
                 }
-                .then(highlight.gestureModifier)
-                .then(drag.modifier)
-                .drawBackdrop(
-                    backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
-                    shape = { ContinuousCapsule },
-                    effects = {
-                        val p = drag.pressProgress
-                        lens(10.dp.toPx() * p, 14.dp.toPx() * p, chromaticAberration = true)
-                    },
-                    highlight = { Highlight.Default.copy(alpha = drag.pressProgress) },
-                    shadow = { Shadow(alpha = drag.pressProgress) },
-                    innerShadow = { InnerShadow(radius = 8.dp * drag.pressProgress, alpha = drag.pressProgress) },
-                    layerBlock = {
-                        scaleX = drag.scaleX
-                        scaleY = drag.scaleY
-                        val v = drag.velocity / 10f
-                        scaleX /= 1f - (v * 0.75f).fastCoerceIn(-0.2f, 0.2f)
-                        scaleY *= 1f - (v * 0.25f).fastCoerceIn(-0.2f, 0.2f)
-                    },
-                    onDrawSurface = {
-                        val p = drag.pressProgress
-                        drawRect(if (dark) Color.White.copy(0.1f) else Color.Black.copy(0.1f), alpha = 1f - p)
-                        drawRect(Color.Black.copy(alpha = 0.03f * p))
-                    },
+                // 5. 透镜：折射玻璃板和页面，里面的图标是主色、带色散
+                Box(
+                    Modifier
+                        .graphicsLayer { translationX = thumbCenter() - tabWidth() / 2f }
+                        .layout { measurable, constraints ->
+                            val w = tabWidth().fastRoundToInt().coerceAtLeast(1)
+                            val h = (constraints.maxHeight - insetPx * 2f).fastRoundToInt().coerceAtLeast(1)
+                            val g = (growPx * drag.pressProgress).fastRoundToInt()
+                            val p = measurable.measure(Constraints.fixed(w + g, h + g))
+                            layout(w, h) { p.place(-g / 2, -g / 2) }
+                        }
+                        .drawPlainBackdrop(
+                            backdrop = rememberCombinedBackdrop(backdrop, panelBackdrop),
+                            shape = { DockShape },
+                            effects = {
+                                nativeControlLens(
+                                    style = NativeControlLensStyle.TabBarIndicator,
+                                    liftProgress = drag.pressProgress,
+                                    isDark = material.isDark,
+                                    liftedContent = tabsBackdrop,
+                                )
+                            },
+                            layerBlock = { scaleX = thumbScaleX(); scaleY = thumbScaleY() },
+                        ),
                 )
-                .height(IndicatorHeight)
-                .fillMaxWidth(1f / count),
-        )
+            }
+        }
     }
 }
 
+/** 静止选中块的淡色底，和透镜收回到底时的颜色一致，切换时不闪 */
+private fun dockIdleTint(dark: Boolean): Color = Color.Black.copy(alpha = if (dark) 0.36f else 0.10f)
+
 @Composable
-private fun <T> androidx.compose.foundation.layout.RowScope.DockTabItem(t: DockTab<T>, color: Color, onClick: (() -> Unit)?) {
+private fun <T> androidx.compose.foundation.layout.RowScope.DockTabItem(t: DockTab<T>, color: Color, modifier: Modifier = Modifier) {
     val scale = LocalDockTabScale.current
     Column(
-        Modifier
-            .clip(ContinuousCapsule)
-            .then(
-                if (onClick != null) Modifier.clickable(
-                    interactionSource = null, indication = null, role = Role.Tab, onClick = onClick,
-                ) else Modifier,
-            )
+        modifier
             .fillMaxHeight()
             .weight(1f)
             .graphicsLayer { val s = scale(); scaleX = s; scaleY = s },
-        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        SfIcon(t.symbol, null, tint = color, size = 24.dp)
-        Text(t.label, style = IosTypography.caption2, color = color, maxLines = 1, overflow = TextOverflow.Clip)
+        SfIcon(t.symbol, null, tint = color, size = 23.dp)
+        Text(t.label, style = IosTypography.caption2.copy(fontSize = 11.sp, lineHeight = 13.sp), color = color, maxLines = 1, overflow = TextOverflow.Clip)
     }
 }
 
@@ -367,54 +439,38 @@ private fun <T> androidx.compose.foundation.layout.RowScope.DockTabItem(t: DockT
 
 class DampedDragAnimation(
     private val animationScope: CoroutineScope,
-    val initialValue: Float,
+    initialValue: Float,
     val valueRange: ClosedFloatingPointRange<Float>,
-    val visibilityThreshold: Float,
-    val initialScale: Float,
-    val pressedScale: Float,
-    val onDragStarted: DampedDragAnimation.(position: Offset) -> Unit,
-    val onDragStopped: DampedDragAnimation.() -> Unit,
-    val onDrag: DampedDragAnimation.(size: IntSize, dragAmount: Offset) -> Unit,
+    visibilityThreshold: Float,
 ) {
     private val valueSpec = spring(1f, 1000f, visibilityThreshold)
     private val velocitySpec = spring(0.5f, 300f, visibilityThreshold * 10f)
     private val pressSpec = spring(1f, 1000f, 0.001f)
-    private val scaleXSpec = spring(0.6f, 250f, 0.001f)
-    private val scaleYSpec = spring(0.7f, 250f, 0.001f)
+    private val liftSpec = spring(0.7f, 250f, 0.001f)
 
     private val valueAnimation = Animatable(initialValue, visibilityThreshold)
     private val velocityAnimation = Animatable(0f, 5f)
     private val pressAnimation = Animatable(0f, 0.001f)
-    private val scaleXAnimation = Animatable(initialScale, 0.001f)
-    private val scaleYAnimation = Animatable(initialScale, 0.001f)
     private val mutex = MutatorMutex()
     private val velocityTracker = VelocityTracker()
 
     val value: Float get() = valueAnimation.value
     val targetValue: Float get() = valueAnimation.targetValue
     val pressProgress: Float get() = pressAnimation.value
-    val scaleX: Float get() = scaleXAnimation.value
-    val scaleY: Float get() = scaleYAnimation.value
     val velocity: Float get() = velocityAnimation.value
-
-    val modifier: Modifier = Modifier.pointerInput(Unit) {
-        inspectDragGestures(
-            onDragStart = { down -> onDragStarted(down.position); press() },
-            onDragEnd = { onDragStopped(); release() },
-            onDragCancel = { onDragStopped(); release() },
-        ) { _, amount -> onDrag(size, amount) }
-    }
+    var isHeld = false
+        private set
+    /** 按着、在滑动、在变形，都算在动 */
+    val isMoving: Boolean get() = pressAnimation.isRunning || valueAnimation.isRunning || velocityAnimation.isRunning || pressAnimation.value > 0.001f
 
     fun press() {
+        isHeld = true
         velocityTracker.resetTracking()
-        animationScope.launch {
-            launch { pressAnimation.animateTo(1f, pressSpec) }
-            launch { scaleXAnimation.animateTo(pressedScale, scaleXSpec) }
-            launch { scaleYAnimation.animateTo(pressedScale, scaleYSpec) }
-        }
+        animationScope.launch { pressAnimation.animateTo(1f, liftSpec) }
     }
 
     fun release() {
+        isHeld = false
         animationScope.launch {
             withFrameNanos { }
             if (value != targetValue) {
@@ -423,15 +479,19 @@ class DampedDragAnimation(
                     .filter { abs(it - valueAnimation.targetValue) < threshold }
                     .first()
             }
-            launch { pressAnimation.animateTo(0f, pressSpec) }
-            launch { scaleXAnimation.animateTo(initialScale, scaleXSpec) }
-            launch { scaleYAnimation.animateTo(initialScale, scaleYSpec) }
+            if (isHeld) return@launch
+            pressAnimation.animateTo(0f, pressSpec)
         }
     }
 
     fun updateValue(value: Float) {
         val t = value.coerceIn(valueRange)
-        animationScope.launch { valueAnimation.animateTo(t, valueSpec) { updateVelocity() } }
+        animationScope.launch {
+            valueAnimation.animateTo(t, valueSpec) { updateVelocity() }
+            // 停下来了：速度归零，选中块从拉伸弹回原样（半路又换了目标的话，走不到这里）
+            velocityTracker.resetTracking()
+            velocityAnimation.animateTo(0f, velocitySpec)
+        }
     }
 
     fun animateToValue(value: Float) {
@@ -453,99 +513,29 @@ class DampedDragAnimation(
     }
 }
 
-/** 按住时玻璃上跟着手指的一团柔光（原版用 RuntimeShader，这里用径向渐变，效果相同、不挑系统版本） */
+/** 按住时玻璃上跟着选中块的一团柔光（原版用 RuntimeShader，这里用径向渐变，效果相同、不挑系统版本） */
 class InteractiveHighlight(
-    val animationScope: CoroutineScope,
-    val position: (size: androidx.compose.ui.geometry.Size, offset: Offset) -> Offset = { _, o -> o },
+    private val animationScope: CoroutineScope,
+    private val center: (size: androidx.compose.ui.geometry.Size) -> Offset,
 ) {
     private val pressSpec = spring(0.5f, 300f, 0.001f)
-    private val positionSpec = spring(0.5f, 300f, Offset.VisibilityThreshold)
     private val pressAnimation = Animatable(0f, 0.001f)
-    private val positionAnimation = Animatable(Offset.Zero, Offset.VectorConverter, Offset.VisibilityThreshold)
-    private var startPosition = Offset.Zero
 
     val modifier: Modifier = Modifier.drawWithContent {
         val p = pressAnimation.value
         if (p > 0f) {
-            drawRect(Color.White.copy(0.08f * p), blendMode = BlendMode.Plus)
-            val pos = position(size, positionAnimation.value)
+            drawRect(Color.White.copy((0.08f * p).fastCoerceIn(0f, 1f)), blendMode = BlendMode.Plus)
+            val pos = center(size)
             val c = Offset(pos.x.fastCoerceIn(0f, size.width), pos.y.fastCoerceIn(0f, size.height))
-            val r = size.minDimension * 1.5f
+            val glow = Color.White.copy((0.15f * p).fastCoerceIn(0f, 1f))
             drawRect(
-                Brush.radialGradient(
-                    0f to Color.White.copy(0.15f * p), 0.5f to Color.White.copy(0.15f * p), 1f to Color.Transparent,
-                    center = c, radius = r,
-                ),
+                Brush.radialGradient(0f to glow, 0.5f to glow, 1f to Color.Transparent, center = c, radius = size.minDimension * 1.5f),
                 blendMode = BlendMode.Plus,
             )
         }
         drawContent()
     }
 
-    val gestureModifier: Modifier = Modifier.pointerInput(animationScope) {
-        inspectDragGestures(
-            onDragStart = { down ->
-                startPosition = down.position
-                animationScope.launch {
-                    launch { pressAnimation.animateTo(1f, pressSpec) }
-                    launch { positionAnimation.snapTo(startPosition) }
-                }
-            },
-            onDragEnd = { settle() },
-            onDragCancel = { settle() },
-        ) { change, _ -> animationScope.launch { positionAnimation.snapTo(change.position) } }
-    }
-
-    private fun settle() {
-        animationScope.launch {
-            launch { pressAnimation.animateTo(0f, pressSpec) }
-            launch { positionAnimation.animateTo(startPosition, positionSpec) }
-        }
-    }
-}
-
-/** 不消费事件地观察拖动：别的手势（点按）照常收到 */
-suspend fun PointerInputScope.inspectDragGestures(
-    onDragStart: (down: PointerInputChange) -> Unit = {},
-    onDragEnd: (change: PointerInputChange) -> Unit = {},
-    onDragCancel: () -> Unit = {},
-    onDrag: (change: PointerInputChange, dragAmount: Offset) -> Unit,
-) {
-    awaitEachGesture {
-        val initialDown = awaitFirstDown(false, PointerEventPass.Initial)
-        val down = awaitFirstDown(false)
-        onDragStart(down)
-        onDrag(initialDown, Offset.Zero)
-        val up = dragUntilUp(initialDown.id) { onDrag(it, it.positionChange()) }
-        if (up == null) onDragCancel() else onDragEnd(up)
-    }
-}
-
-private suspend inline fun AwaitPointerEventScope.dragUntilUp(
-    pointerId: PointerId,
-    onDrag: (PointerInputChange) -> Unit,
-): PointerInputChange? {
-    if (currentEvent.changes.fastFirstOrNull { it.id == pointerId }?.pressed != true) return null
-    var pointer = pointerId
-    while (true) {
-        val change = awaitDragOrUp(pointer) ?: return null
-        if (change.isConsumed) return null
-        if (change.changedToUpIgnoreConsumed()) return change
-        onDrag(change)
-        pointer = change.id
-    }
-}
-
-private suspend inline fun AwaitPointerEventScope.awaitDragOrUp(pointerId: PointerId): PointerInputChange? {
-    var pointer = pointerId
-    while (true) {
-        val event = awaitPointerEvent()
-        val e = event.changes.fastFirstOrNull { it.id == pointer } ?: return null
-        if (e.changedToUpIgnoreConsumed()) {
-            val other = event.changes.fastFirstOrNull { it.pressed } ?: return e
-            pointer = other.id
-        } else if (e.previousPosition != e.position) {
-            return e
-        }
-    }
+    fun press() { animationScope.launch { pressAnimation.animateTo(1f, pressSpec) } }
+    fun release() { animationScope.launch { pressAnimation.animateTo(0f, pressSpec) } }
 }

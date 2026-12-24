@@ -205,14 +205,12 @@ private fun RadioLine(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 /**
- * 底栏的尺寸：左右边距、离底部的距离两套界面共用；间距和图标给原版界面右边“切回液态玻璃”的圆按钮用。
+ * 底栏的尺寸：左右边距两套界面共用（玻璃底栏离底多高在 DockPrefs）；间距和图标给原版界面右边“切回液态玻璃”的圆按钮用。
  */
 object BottomBarMetrics {
     val side = 16.dp
     /** 和 iOS 26 标签栏与旁边圆钮的间距一致 */
     val gap = 8.dp
-    /** 原版导航条上下各带 16dp 的外边距（FloatingToolbarDefaults.ScreenOffset），玻璃底栏也离底 16dp，两边等高 */
-    val bottom = 16.dp
     /** 切换界面的图标（三层叠起的方块，表示换一层界面），“外观”页里那一行也用它 */
     const val ICON = "square.3.layers.3d"
     val iconSize = 22.dp

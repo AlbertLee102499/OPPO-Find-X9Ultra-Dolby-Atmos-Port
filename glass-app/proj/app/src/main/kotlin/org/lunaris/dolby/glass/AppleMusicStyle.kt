@@ -47,7 +47,7 @@ object MusicStyle {
 
 /** 页面底部留白：系统导航条 + 底栏。 */
 @Composable
-fun pageBottomPadding(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
+fun pageBottomPadding(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + DockPrefs.bottom + DockHeight + 24.dp
 
 /**
  * 背景流动用的时钟（秒）。两层背景（玻璃取样那层、页面那层）读同一个值，画面完全一致。

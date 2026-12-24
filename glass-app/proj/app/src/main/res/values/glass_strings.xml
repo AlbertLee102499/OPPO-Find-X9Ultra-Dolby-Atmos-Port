@@ -10,7 +10,7 @@
     <string name="glass_frosted">Frosted</string>
     <string name="glass_standard">Standard</string>
     <string name="glass_clear">Clear</string>
-    <string name="glass_transparency_hint">Higher lets more of the background through; lower looks more frosted. Every glass surface, including the tab bar, follows this setting.</string>
+    <string name="glass_transparency_hint">Higher lets more of the background through; lower looks more frosted. Every glass surface follows this setting, except the tab bar, which has its own below.</string>
     <string name="eq_long_press_hint">Press on the curve and drag up or down to set the nearest band (±15 dB) • %1$s</string>
     <string name="eq_readonly_title">This preset was saved in %1$s mode</string>
     <string name="eq_readonly_summary">The equalizer is in %1$s mode now, so this preset can only be viewed. Switch modes to edit it, or pick another preset.</string>
@@ -84,4 +84,16 @@
     <string name="appearance_back">Back</string>
     <string name="more_tuning_summary">Treble, mid, volume leveler and more</string>
     <string name="ui_switch_original">Switch to the original UI</string>
+    <string name="dock_section">Tab bar</string>
+    <string name="dock_material">Material</string>
+    <string name="dock_clear">Clear</string>
+    <string name="dock_regular">Standard</string>
+    <string name="dock_diffusion">Diffusion</string>
+    <string name="dock_diffusion_hint">Lower is clearer, higher is more frosted.</string>
+    <string name="dock_lift">Height</string>
+    <string name="dock_lift_hint">Distance from the bottom of the screen.</string>
+    <string name="dock_adaptive">Auto invert</string>
+    <string name="dock_adaptive_hint">Text and icons switch between black and white to suit what is behind the bar.</string>
+    <string name="dock_reset">Restore defaults</string>
+    <string name="dock_preview">Preview · what is behind the bar bends at its edges</string>
 </resources>

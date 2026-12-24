@@ -68,7 +68,7 @@ enum class Tab { Home, Equalizer, Music, Advanced, Tracking }
 @Composable
 fun DolbyGlassApp(dolbyVm: DolbyViewModel, eqVm: EqualizerViewModel, dark: Boolean) {
     val context = LocalContext.current
-    val prefs = remember { GlassPrefs(context.applicationContext) }
+    val prefs = remember { DockPrefs.load(context.applicationContext); GlassPrefs(context.applicationContext) }
     var transparency by remember { mutableIntStateOf(prefs.transparency) }
     val glow = remember { GlowState(context.applicationContext) }
     // Apple Music 风格：主色换成 Apple Music 红（标签栏选中、滑杆、勾选、选中的场景块都跟着变）
@@ -269,7 +269,7 @@ private fun MainShell(
                         }
                     }
                 }
-                // 液态玻璃 Dock：选中块可以按住左右拖、松手吸附；往下翻收成小圆钮
+                // 液态玻璃 Dock：按住左右拖、松手吸附；往下翻收成小圆钮。材质、离底距离在“外观”页调
                 LiquidDock(
                     tabs = items,
                     selected = tab,
@@ -283,7 +283,7 @@ private fun MainShell(
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(horizontal = BottomBarMetrics.side)
-                        .padding(bottom = BottomBarMetrics.bottom),
+                        .padding(bottom = DockPrefs.bottom),
                 )
             }
         },

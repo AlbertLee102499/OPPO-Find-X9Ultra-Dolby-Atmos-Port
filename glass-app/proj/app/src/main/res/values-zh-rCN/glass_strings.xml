@@ -10,7 +10,7 @@
     <string name="glass_frosted">磨砂</string>
     <string name="glass_standard">标准</string>
     <string name="glass_clear">通透</string>
-    <string name="glass_transparency_hint">越高越通透，能透出更多背景；越低越接近磨砂。所有玻璃（包括底部导航栏）一起变。</string>
+    <string name="glass_transparency_hint">越高越通透，能透出更多背景；越低越接近磨砂。除了底栏（下面单独设置），所有玻璃一起变。</string>
     <string name="eq_long_press_hint">按住曲线上下拖动，调整离手指最近的频点（±15 dB）• %1$s</string>
     <string name="eq_readonly_title">这个预设是在 %1$s 模式下保存的</string>
     <string name="eq_readonly_summary">均衡器现在是 %1$s 模式，这个预设只能查看。切换模式后就能编辑，或换一个预设。</string>
@@ -84,4 +84,16 @@
     <string name="appearance_back">返回</string>
     <string name="more_tuning_summary">高音、中音、响度平衡等</string>
     <string name="ui_switch_original">切换到原版界面</string>
+    <string name="dock_section">底栏</string>
+    <string name="dock_material">玻璃材质</string>
+    <string name="dock_clear">清透</string>
+    <string name="dock_regular">标准</string>
+    <string name="dock_diffusion">扩散强度</string>
+    <string name="dock_diffusion_hint">数值越低越通透，越高越磨砂。</string>
+    <string name="dock_lift">底栏高度</string>
+    <string name="dock_lift_hint">底栏距屏幕底部的距离。</string>
+    <string name="dock_adaptive">自动反色</string>
+    <string name="dock_adaptive_hint">文字和图标随背景明暗换色</string>
+    <string name="dock_reset">恢复默认</string>
+    <string name="dock_preview">预览 · 后面的文字会在玻璃边缘弯折</string>
 </resources>
