@@ -39,7 +39,7 @@ import org.lunaris.dolby.headtrack.HeadTrackController
 import org.lunaris.dolby.info.AudioInfo
 import org.lunaris.dolby.ui.viewmodel.DolbyViewModel
 
-/** 响度平衡强度（dolby_volume_leveler_strength_values）。 */
+/** 响度平衡五档的档位号（dolby_volume_leveler_strength_values）；每档的实际参数在原 App 包里的 LevelerTuning。 */
 private val LevelerAmounts = listOf(0, 1, 3, 6, 10)
 
 /**
@@ -56,6 +56,7 @@ fun AdvancedPage(vm: DolbyViewModel, onHeadTrackTabChanged: () -> Unit, listStat
     val context = LocalContext.current
     val bottom = pageBottomPadding()
     val levelerNames = stringArrayResource(R.array.dolby_volume_leveler_strength_entries)
+    val levelerDescs = stringArrayResource(R.array.leveler_strength_desc)
 
     // 通知权限可能在系统弹窗里改，回到页面时重新看一下
     var audioInfo by remember { mutableIntStateOf(audioInfoState(context)) }
@@ -143,6 +144,7 @@ fun AdvancedPage(vm: DolbyViewModel, onHeadTrackTabChanged: () -> Unit, listStat
                     Reveal(settings.volumeLevelerEnabled) {
                         GlasmioListRow(
                             title = stringResource(R.string.dolby_volume_leveler_strength),
+                            subtitle = levelerDescs.getOrNull(LevelerAmounts.indexOf(settings.volumeLevelerAmount)),
                             leading = { IconTile("dial.medium.fill", TileColors.leveler) },
                             enabled = on,
                         )

@@ -1177,6 +1177,58 @@
     return-void
 .end method
 
+.method public final setDapPortParameter(Lorg/lunaris/dolby/DolbyConstants$DsParam;III)V
+    .registers 9
+
+    const/16 v0, 0x18
+
+    new-array v0, v0, [B
+
+    sget-object v1, Lorg/lunaris/dolby/audio/DolbyAudioEffect;->Companion:Lorg/lunaris/dolby/audio/DolbyAudioEffect$Companion;
+
+    const/high16 v2, 0x2000000
+
+    const/16 v3, 0x0
+
+    invoke-static {v1, v2, v0, v3}, Lorg/lunaris/dolby/audio/DolbyAudioEffect$Companion;->access$int32ToByteArray(Lorg/lunaris/dolby/audio/DolbyAudioEffect$Companion;I[BI)V
+
+    const/4 v2, 0x2
+
+    const/16 v3, 0x4
+
+    invoke-static {v1, v2, v0, v3}, Lorg/lunaris/dolby/audio/DolbyAudioEffect$Companion;->access$int32ToByteArray(Lorg/lunaris/dolby/audio/DolbyAudioEffect$Companion;I[BI)V
+
+    const/16 v3, 0x8
+
+    invoke-static {v1, p3, v0, v3}, Lorg/lunaris/dolby/audio/DolbyAudioEffect$Companion;->access$int32ToByteArray(Lorg/lunaris/dolby/audio/DolbyAudioEffect$Companion;I[BI)V
+
+    const/16 v3, 0xc
+
+    invoke-static {v1, p4, v0, v3}, Lorg/lunaris/dolby/audio/DolbyAudioEffect$Companion;->access$int32ToByteArray(Lorg/lunaris/dolby/audio/DolbyAudioEffect$Companion;I[BI)V
+
+    invoke-virtual {p1}, Lorg/lunaris/dolby/DolbyConstants$DsParam;->getId()I
+
+    move-result v2
+
+    const/16 v3, 0x10
+
+    invoke-static {v1, v2, v0, v3}, Lorg/lunaris/dolby/audio/DolbyAudioEffect$Companion;->access$int32ToByteArray(Lorg/lunaris/dolby/audio/DolbyAudioEffect$Companion;I[BI)V
+
+    const/16 v3, 0x14
+
+    invoke-static {v1, p2, v0, v3}, Lorg/lunaris/dolby/audio/DolbyAudioEffect$Companion;->access$int32ToByteArray(Lorg/lunaris/dolby/audio/DolbyAudioEffect$Companion;I[BI)V
+
+    const/4 v2, 0x5
+
+    invoke-direct {p0, v2, v0}, Lorg/lunaris/dolby/audio/DolbyAudioEffect;->setParameter(I[B)I
+
+    move-result v2
+
+    invoke-direct {p0, v2}, Lorg/lunaris/dolby/audio/DolbyAudioEffect;->checkStatus(I)V
+
+    return-void
+.end method
+
 .method public final setDsOn(Z)V
     .registers 3
 

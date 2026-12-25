@@ -44,6 +44,11 @@ public final class SpeakerSpat {
                 System.out.println("enabled=" + c.getMethod("isSpatializerEnabled").invoke(svc));
                 System.exit(0);
             } else if ("watch".equals(cmd)) {
+                // 系统框架重启后，手里的音频服务就作废了：马上退出，由 spkwatch.sh 重新启动、连上新的
+                b.linkToDeath(() -> {
+                    System.out.println(System.currentTimeMillis() / 1000 + " audio service died: restart");
+                    Runtime.getRuntime().halt(3);
+                }, 0);
                 watch(c, svc, args.length > 1 ? args[1] : "/data/adb/dolby_pjz110_fix/spatial-off-by-module");
                 return;
             } else if (!"status".equals(cmd)) {
@@ -150,6 +155,10 @@ public final class SpeakerSpat {
                 }
                 errors = 0;
             } catch (Throwable t) {
+                if (t.getCause() instanceof android.os.DeadObjectException) {
+                    System.out.println(System.currentTimeMillis() / 1000 + " audio service gone: restart");
+                    Runtime.getRuntime().halt(3);
+                }
                 if (errors++ < 5) {
                     Throwable e = t.getCause() != null ? t.getCause() : t;
                     System.out.println(System.currentTimeMillis() / 1000 + " query failed: " + e);

@@ -1277,66 +1277,11 @@
 .end method
 
 .method private final applyVolumeLevelerTuning(II)V
-    .registers 7
+    .registers 4
 
-    const/16 v0, -0x100
-
-    if-nez p2, :cond_7
-
-    const/16 v1, -0x140
-
-    goto :goto_8
-
-    :cond_7
-    move v1, v0
-
-    .line 758
-    :goto_8
-    iget-object v2, p0, Lorg/lunaris/dolby/data/DolbyRepository;->dolbyEffect:Lorg/lunaris/dolby/audio/DolbyAudioEffect;
-
-    .line 759
-    sget-object v3, Lorg/lunaris/dolby/DolbyConstants$DsParam;->VOLUME_LEVELER_IN_TARGET:Lorg/lunaris/dolby/DolbyConstants$DsParam;
-
-    .line 758
-    invoke-virtual {v2, v3, v0, p1}, Lorg/lunaris/dolby/audio/DolbyAudioEffect;->setDapParameter(Lorg/lunaris/dolby/DolbyConstants$DsParam;II)V
-
-    .line 775
     iget-object v0, p0, Lorg/lunaris/dolby/data/DolbyRepository;->dolbyEffect:Lorg/lunaris/dolby/audio/DolbyAudioEffect;
 
-    if-nez p2, :cond_20
-
-    .line 765
-    sget-object v2, Lorg/lunaris/dolby/DolbyConstants$DsParam;->VOLUME_LEVELER_OUT_TARGET:Lorg/lunaris/dolby/DolbyConstants$DsParam;
-
-    .line 764
-    invoke-virtual {v0, v2, v1, p1}, Lorg/lunaris/dolby/audio/DolbyAudioEffect;->setDapParameter(Lorg/lunaris/dolby/DolbyConstants$DsParam;II)V
-
-    .line 769
-    iget-object p0, p0, Lorg/lunaris/dolby/data/DolbyRepository;->dolbyEffect:Lorg/lunaris/dolby/audio/DolbyAudioEffect;
-
-    .line 770
-    sget-object v0, Lorg/lunaris/dolby/DolbyConstants$DsParam;->VOLUME_LEVELER_AMOUNT:Lorg/lunaris/dolby/DolbyConstants$DsParam;
-
-    .line 769
-    invoke-virtual {p0, v0, p2, p1}, Lorg/lunaris/dolby/audio/DolbyAudioEffect;->setDapParameter(Lorg/lunaris/dolby/DolbyConstants$DsParam;II)V
-
-    return-void
-
-    .line 776
-    :cond_20
-    sget-object v2, Lorg/lunaris/dolby/DolbyConstants$DsParam;->VOLUME_LEVELER_AMOUNT:Lorg/lunaris/dolby/DolbyConstants$DsParam;
-
-    .line 775
-    invoke-virtual {v0, v2, p2, p1}, Lorg/lunaris/dolby/audio/DolbyAudioEffect;->setDapParameter(Lorg/lunaris/dolby/DolbyConstants$DsParam;II)V
-
-    .line 780
-    iget-object p0, p0, Lorg/lunaris/dolby/data/DolbyRepository;->dolbyEffect:Lorg/lunaris/dolby/audio/DolbyAudioEffect;
-
-    .line 781
-    sget-object p2, Lorg/lunaris/dolby/DolbyConstants$DsParam;->VOLUME_LEVELER_OUT_TARGET:Lorg/lunaris/dolby/DolbyConstants$DsParam;
-
-    .line 780
-    invoke-virtual {p0, p2, v1, p1}, Lorg/lunaris/dolby/audio/DolbyAudioEffect;->setDapParameter(Lorg/lunaris/dolby/DolbyConstants$DsParam;II)V
+    invoke-static {v0, p1, p2}, Lorg/lunaris/dolby/fix/LevelerTuning;->apply(Lorg/lunaris/dolby/audio/DolbyAudioEffect;II)V
 
     return-void
 .end method
@@ -5568,9 +5513,7 @@
 
     .line 511
     :cond_1e
-    invoke-virtual {p0, p1}, Lorg/lunaris/dolby/data/DolbyRepository;->getVolumeLevelerAmount(I)I
-
-    move-result p0
+    sget p0, Lorg/lunaris/dolby/fix/LevelerTuning;->DEFAULT:I
 
     return p0
 .end method

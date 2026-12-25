@@ -2,7 +2,7 @@
 
 把 [Andrea-lyz/dolby-pjz110-fix](https://github.com/Andrea-lyz/dolby-pjz110-fix)（一加 13 / PJZ110 的杜比全景声 + 解码器模块）移植到 **OPPO Find X9 Ultra（PMA120）· ColorOS 17 · KernelSU + NoMount**，并附带一套液态玻璃风格的杜比 App 界面。
 
-当前版本：`1.6.0-pma120.12`（同步上游 `1.6.0`，并入 ColorOS 音乐增强 `4.2.1`）。上游原有功能和技术说明见 [README.upstream.md](README.upstream.md)，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：`1.6.0-pma120.13`（同步上游 `1.6.0`，并入 ColorOS 音乐增强 `4.2.1`）。上游原有功能和技术说明见 [README.upstream.md](README.upstream.md)，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 原模块作者：科比；PJZ110 修复与增强：Andrea-lyz；Find X9 Ultra 移植与液态玻璃界面：本仓库。
 
@@ -16,6 +16,7 @@
 - **在线更新**：KernelSU 管理器里可直接检查更新（`update.json` 指向本仓库 Release，不会收到上游一加 13 版本）。
 - **并入 ColorOS 音乐增强**：上游 1.6.0 把 88.2 kHz 直通移到了独立模块 [ColorOS-Audio-Policy-Patcher-Enhancer](https://github.com/Andrea-lyz/ColorOS-Audio-Policy-Patcher-Enhancer)（Apache-2.0），本仓库把它的 4.2.1 原样并入 `module/enhance/`：88.2 kHz 起直通（可按播放器指定、带音量补偿）、系统音乐音效名单、高精度重采样。和杜比部分互不依赖，`config.conf` 的 `MUSIC_ENHANCE=0` 可关；安装时自动搬来独立模块的设置并让它卸载。Find X9 Ultra 17.0.2.300 的两个音频策略库与一加 13 逐字节相同，原模块的直通测试用本机原厂库全部通过。需要 NoMount 元模块。
 - **杜比音效核心的内存错误**：放 7.1.4 时音频服务会随机崩溃，根子在原厂 `libswdap.so`（换声道数后缓冲太小、虚拟低音多处理一个声道等）。按指令逐处修补，说明在 `patch/patch_libs.py` 的“补丁 3”；`tests/test_swdap.py` 用模拟器在电脑上直接跑这个库，照手机的操作顺序验证。
+- **响度平衡五档重做**：原来后四档放正常音乐时输出完全一样，而且一打开就固定加 2～4 dB。现在每档都有区别，扬声器和耳机分开调校，不再突然变响。参数和说明在 `LevelerTuning.java`；`tests/test_leveler.py` 在电脑上运行真实的杜比核心和杜比服务，逐档量响度。
 - **App 数据目录标签修复**：系统更新后数据目录 SELinux 标签错乱导致的闪退，开机自动修复。
 
 ## 液态玻璃界面（glass-app/）
@@ -37,13 +38,15 @@
 python3 build.py            # 产物在 dist/
 bash tests/simulate.sh      # 安装流程模拟测试
 python3 tests/test_swdap.py # 杜比音效核心的内存检查（需要 pip install unicorn）
+python3 tests/test_leveler.py # 响度平衡五档的实测（另需 numpy、scipy）
 ```
 
 液态玻璃 App（需要 JDK 21、Android SDK 37、Gradle 9）：
 
 ```sh
 cd glass-app/proj && gradle assembleRelease
-cd .. && python3 tools/package.py proj/app/build/outputs/apk/release/app-release.apk \
+cd .. && python3 tools/sync_fix.py .. base/smali   # 改过 app/src 里的类才需要
+python3 tools/package.py proj/app/build/outputs/apk/release/app-release.apk \
     <sfcompose 精简图标目录> base/smali out/LunarisDolby.apk sign/lunaris_glass.p12
 ```
 

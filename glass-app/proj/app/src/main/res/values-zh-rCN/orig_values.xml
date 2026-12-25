@@ -138,12 +138,12 @@
 <string name="dolby_volume_leveler">响度平衡</string>
 <string name="dolby_volume_leveler_section">响度平衡</string>
 <string name="dolby_volume_leveler_strength">平衡强度</string>
-<string name="dolby_volume_leveler_strength_enhanced">很强</string>
+<string name="dolby_volume_leveler_strength_enhanced">适中</string>
 <string name="dolby_volume_leveler_strength_gentle">柔和</string>
 <string name="dolby_volume_leveler_strength_maximum">最大</string>
-<string name="dolby_volume_leveler_strength_original">强</string>
-<string name="dolby_volume_leveler_strength_strong">极强</string>
-<string name="dolby_volume_leveler_summary">调节媒体响度；“柔和”最接近正常音量</string>
+<string name="dolby_volume_leveler_strength_original">较轻</string>
+<string name="dolby_volume_leveler_strength_strong">较强</string>
+<string name="dolby_volume_leveler_summary">拉近大声和小声，音量更一致</string>
 <string name="dolby_warm">温暖</string>
 <string name="drag_frequency_points">拖动控制点调节增益（±15 dB）• %1$s</string>
 <string name="enable_notification_access">开启通知使用权</string>

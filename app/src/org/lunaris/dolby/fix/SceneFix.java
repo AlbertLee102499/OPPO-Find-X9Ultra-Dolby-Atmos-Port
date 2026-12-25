@@ -24,7 +24,7 @@ public final class SceneFix {
     static final String TAG = "DolbySceneFix";
     /** App 里能选的场景：0 动态、1 视频、2 音乐、3 游戏、4 工作、5 休闲、6 心情 */
     static final int SCENES = 7;
-    static final String FLAG_FILE = "dolby_fix", FLAG = "scenes_restored_1";
+    static final String FLAG_FILE = "dolby_fix", FLAG = "scenes_restored_1", LEVELER = "leveler_levels_2";
     /** 写在场景设置里的本模块内部项，以此开头；设备记录不拷这些。 */
     static final String INTERNAL = "dolby_fix_", RESET = INTERNAL + "reset";
     static final Object LOCK = new Object();
@@ -48,6 +48,7 @@ public final class SceneFix {
         StringBuilder log = new StringBuilder();
         synchronized (LOCK) {
             if (!flag.getBoolean(FLAG, false)) restoreAll(fx, prefs, flag, widening, leveler, log);
+            else if (leveler && !flag.getBoolean(LEVELER, false)) retuneLeveler(fx, prefs, flag, log);
         }
         SharedPreferences s = prefs.apply(profile);
         if (s.getBoolean(RESET, false)) resetScene(fx, s, profile, log);
@@ -83,7 +84,25 @@ public final class SceneFix {
                 log.append(' ').append(p).append(" fail(").append(e.getMessage()).append(')');
             }
         }
-        if (done > 0) flag.edit().putBoolean(FLAG, true).commit();
+        if (done > 0) flag.edit().putBoolean(FLAG, true).putBoolean(LEVELER, true).commit();
+    }
+
+    /** 一次性：响度平衡的档位参数改过以后，把各场景里还存着的旧参数换掉（换场景时 App 不会重新写这一项）。出错就下次再试。 */
+    static void retuneLeveler(DolbyAudioEffect fx, IntFunction<SharedPreferences> prefs, SharedPreferences flag, StringBuilder log) {
+        StringBuilder w = new StringBuilder();
+        for (int p = 0; p < SCENES; p++) {
+            SharedPreferences s = prefs.apply(p);
+            if (!s.contains("dolby_volume") && !s.contains("dolby_volume_amount")) continue;
+            try {
+                LevelerTuning.apply(fx, p, s.getInt("dolby_volume_amount", LevelerTuning.DEFAULT));
+            } catch (Exception e) {
+                log.append("retune leveler: scene ").append(p).append(" fail(").append(e.getMessage()).append(')');
+                return;
+            }
+            w.append(' ').append(p);
+        }
+        flag.edit().putBoolean(LEVELER, true).commit();
+        if (w.length() > 0) log.append("retune leveler: scenes").append(w);
     }
 
     /** 换设备后：场景恢复出厂调音，设置里存了均衡曲线就写回（同原 App 的 restoreProfilePreset），成功后去掉标记。 */
@@ -144,28 +163,11 @@ public final class SceneFix {
             w.append(" bass");
         }
         if (leveler && (s.contains("dolby_volume") || s.contains("dolby_volume_amount"))) {
-            int amount = 1;
-            if (s.contains("dolby_volume_amount")) amount = s.getInt("dolby_volume_amount", 1);
-            else try { amount = fx.getDapParameterInt(DsParam.VOLUME_LEVELER_AMOUNT, p); } catch (Exception ignored) { }
-            amount = Math.max(0, Math.min(10, amount));
-            levelerTuning(fx, p, amount);
+            LevelerTuning.apply(fx, p, s.getInt("dolby_volume_amount", LevelerTuning.DEFAULT));
             w.append(" leveler");
             if (s.contains("dolby_volume")) fx.setDapParameter(DsParam.VOLUME_LEVELER_ENABLE, s.getBoolean("dolby_volume", false), p);
         }
         return w.toString();
-    }
-
-    /** 同原 App 的 applyVolumeLevelerTuning。 */
-    static void levelerTuning(DolbyAudioEffect fx, int p, int amount) {
-        int out = amount == 0 ? -320 : -256;
-        fx.setDapParameter(DsParam.VOLUME_LEVELER_IN_TARGET, -256, p);
-        if (amount == 0) {
-            fx.setDapParameter(DsParam.VOLUME_LEVELER_OUT_TARGET, out, p);
-            fx.setDapParameter(DsParam.VOLUME_LEVELER_AMOUNT, amount, p);
-        } else {
-            fx.setDapParameter(DsParam.VOLUME_LEVELER_AMOUNT, amount, p);
-            fx.setDapParameter(DsParam.VOLUME_LEVELER_OUT_TARGET, out, p);
-        }
     }
 
     static int toInt(String s) {

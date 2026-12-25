@@ -96,4 +96,12 @@
     <string name="dock_adaptive_hint">文字和图标随背景明暗换色</string>
     <string name="dock_reset">恢复默认</string>
     <string name="dock_preview">预览 · 后面的文字会在玻璃边缘弯折</string>
+    <!-- 响度平衡每档的实测效果（tests/test_leveler.py；扬声器和耳机的平均） -->
+    <string-array name="leveler_strength_desc">
+        <item>比关闭时：响的歌 -7 dB，小声内容 +1 dB</item>
+        <item>比关闭时：响的歌 -5 dB，小声内容 +3 dB</item>
+        <item>比关闭时：响的歌 -3 dB，小声内容 +6 dB</item>
+        <item>比关闭时：响的歌 -2 dB，小声内容 +8 dB</item>
+        <item>比关闭时：响的歌不变，小声内容 +11 dB</item>
+    </string-array>
 </resources>

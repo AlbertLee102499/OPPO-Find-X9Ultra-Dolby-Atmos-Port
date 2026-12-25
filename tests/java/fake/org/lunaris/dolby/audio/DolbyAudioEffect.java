@@ -10,7 +10,9 @@ import org.lunaris.dolby.DolbyConstants.DsParam;
 public final class DolbyAudioEffect {
     public final Map<Integer, Map<DsParam, Object>> factory = new HashMap<>(), now = new HashMap<>();
     public final List<String> calls = new ArrayList<>();
-    public boolean failGet, failReset;
+    public boolean failGet, failReset, failPort;
+    /** 只写某一种输出的值：场景 → “参数@端口” → 值 */
+    public final Map<Integer, Map<String, Integer>> port = new HashMap<>();
 
     public void factory(int p, DsParam k, Object v) {
         factory.computeIfAbsent(p, x -> new HashMap<>()).put(k, v);
@@ -27,6 +29,12 @@ public final class DolbyAudioEffect {
     public final void setDapParameter(DsParam k, int v, int p) { put(p, k, v, String.valueOf(v)); }
     public final void setDapParameter(DsParam k, boolean v, int p) { put(p, k, v, String.valueOf(v)); }
     public final void setDapParameter(DsParam k, int[] v, int p) { put(p, k, v.clone(), Arrays.toString(v)); }
+
+    public final void setDapPortParameter(DsParam k, int v, int p, int port) {
+        if (failPort) throw new IllegalStateException("not ready");
+        this.port.computeIfAbsent(p, x -> new HashMap<>()).put(k + "@" + port, v);
+        calls.add("set " + p + " " + k + "@" + port + "=" + v);
+    }
 
     public final int[] getDapParameter(DsParam k, int p) {
         if (failGet) throw new IllegalStateException("not ready");

@@ -96,4 +96,12 @@
     <string name="dock_adaptive_hint">Text and icons switch between black and white to suit what is behind the bar.</string>
     <string name="dock_reset">Restore defaults</string>
     <string name="dock_preview">Preview · what is behind the bar bends at its edges</string>
+    <!-- Measured effect of each volume leveler level (tests/test_leveler.py) -->
+    <string-array name="leveler_strength_desc">
+        <item>vs. off: loud songs -7 dB, quiet parts +1 dB</item>
+        <item>vs. off: loud songs -5 dB, quiet parts +3 dB</item>
+        <item>vs. off: loud songs -3 dB, quiet parts +6 dB</item>
+        <item>vs. off: loud songs -2 dB, quiet parts +8 dB</item>
+        <item>vs. off: loud songs unchanged, quiet parts +11 dB</item>
+    </string-array>
 </resources>

@@ -125,23 +125,58 @@ public class SceneFixTest {
         SceneFix.applyUserSet(fx, s, 1, false, true);
         eq("不支持立体声宽度就不写", fx.get(1, STEREO_WIDENING_AMOUNT), 32);
 
-        // 5. 音量均衡：和原 App 写法一样，但只在用户动过时写
+        // 5. 音量均衡：五档见 LevelerTuning，只在用户动过时写
         fx = phone(); fx.calls.clear();
         SceneFix.applyUserSet(fx, new FakePrefs().put("dolby_volume", true), 1, true, true);
-        eq("只开了音量均衡：强度取当前值", fx.calls, List.of("get 1 VOLUME_LEVELER_AMOUNT", "set 1 VOLUME_LEVELER_IN_TARGET=-256",
-                "set 1 VOLUME_LEVELER_AMOUNT=1", "set 1 VOLUME_LEVELER_OUT_TARGET=-256", "set 1 VOLUME_LEVELER_ENABLE=true"));
+        eq("只开了音量均衡：强度用适中，先写参数再打开", fx.calls, List.of("set 1 VOLUME_LEVELER_IN_TARGET=-152", "set 1 VOLUME_LEVELER_AMOUNT=3",
+                "set 1 VOLUME_LEVELER_OUT_TARGET@0=-249", "set 1 VOLUME_LEVELER_OUT_TARGET@3=-217", "set 1 VOLUME_LEVELER_OUT_TARGET@6=-217", "set 1 VOLUME_LEVELER_ENABLE=true"));
         fx.calls.clear();
         SceneFix.applyUserSet(fx, new FakePrefs().put("dolby_volume_amount", 0), 2, true, true);
-        eq("强度 0", fx.calls, List.of("set 2 VOLUME_LEVELER_IN_TARGET=-256", "set 2 VOLUME_LEVELER_OUT_TARGET=-320", "set 2 VOLUME_LEVELER_AMOUNT=0"));
+        eq("柔和", fx.calls, List.of("set 2 VOLUME_LEVELER_IN_TARGET=-168", "set 2 VOLUME_LEVELER_AMOUNT=0",
+                "set 2 VOLUME_LEVELER_OUT_TARGET@0=-331", "set 2 VOLUME_LEVELER_OUT_TARGET@3=-285", "set 2 VOLUME_LEVELER_OUT_TARGET@6=-285"));
         fx.calls.clear();
         SceneFix.applyUserSet(fx, new FakePrefs().put("dolby_volume_amount", 30), 2, true, true);
-        eq("强度超过 10 按 10", fx.get(2, VOLUME_LEVELER_AMOUNT), 10);
+        eq("档位号超出范围按最大", fx.get(2, VOLUME_LEVELER_AMOUNT), 6);
         fx.calls.clear();
         SceneFix.applyUserSet(fx, new FakePrefs().put("dolby_volume", true), 2, true, false);
         eq("不支持音量均衡就不写", fx.calls.size(), 0);
         fx.calls.clear();
         SceneFix.applyUserSet(fx, new FakePrefs(), 3, true, true);
         eq("什么都没设，什么都不写", fx.calls.size(), 0);
+
+        // 6. 每一档的参数：五档各不相同，越往后整体越响、强度越大；不加音量的档位输出目标一定比输入目标低（否则核心不压大声）
+        for (int o = 0; o < 3; o++) for (int p = 0; p < 8; p++) for (int i = 0; i < 5; i++) {
+            int[] t = LevelerTuning.LEVELS[i], n = i < 4 ? LevelerTuning.LEVELS[i + 1] : null;
+            int net = LevelerTuning.out(t, o, p) - t[LevelerTuning.IN] + LevelerTuning.VOLMAX[o][p];
+            String at = "输出 " + o + " 场景 " + p + " 档 " + i;
+            eq(at + "：固定增益正好抵消", net, LevelerTuning.net(t, o, p));
+            if (net <= 0) eq(at + "：会压大声", LevelerTuning.out(t, o, p) < t[LevelerTuning.IN], true);
+            if (n != null) eq(at + "：下一档更响更强", LevelerTuning.net(n, o, p) - net >= 20 && n[LevelerTuning.AMOUNT] > t[LevelerTuning.AMOUNT], true);
+        }
+        eq("中间的号按不高于它的一档", LevelerTuning.level(5), LevelerTuning.LEVELS[2]);
+        eq("负数按第一档", LevelerTuning.level(-1), LevelerTuning.LEVELS[0]);
+        eq("没选过强度用适中", LevelerTuning.level(LevelerTuning.DEFAULT), LevelerTuning.LEVELS[2]);
+
+        // 7. 升级后第一次运行：各场景里存着的旧参数换成新的，只做一次；没动过响度平衡的场景不碰
+        Map<Integer, FakePrefs> up = new HashMap<>();
+        for (int p = 0; p < 8; p++) up.put(p, new FakePrefs());
+        up.get(2).put("dolby_volume", true).put("dolby_volume_amount", 10); up.get(5).put("dolby_volume", false);
+        FakePrefs done = new FakePrefs(); done.put(SceneFix.FLAG, true);
+        fx = phone(); fx.calls.clear();
+        fx.failPort = true;
+        log = SceneFix.run(fx, up::get, done, 1, true, true);
+        eq("杜比服务没准备好：不记已完成", done.contains(SceneFix.LEVELER), false);
+        fx.failPort = false; fx.calls.clear();
+        log = SceneFix.run(fx, up::get, done, 1, true, true);
+        eq("换掉两个场景的旧参数", log, "retune leveler: scenes 2 5");
+        eq("音乐场景按用户选的最大", fx.get(2, VOLUME_LEVELER_AMOUNT), 6);
+        eq("只碰动过的场景", fx.calls.stream().allMatch(c -> c.startsWith("set 2 ") || c.startsWith("set 5 ")), true);
+        eq("不顺手开关响度平衡", count(fx.calls, "set 5 VOLUME_LEVELER_ENABLE") + count(fx.calls, "set 2 VOLUME_LEVELER_ENABLE"), 0L);
+        fx.calls.clear();
+        eq("只做一次", SceneFix.run(fx, up::get, done, 1, true, true) + fx.calls, "[]");
+        fx = phone(); FakePrefs fresh = new FakePrefs();
+        SceneFix.run(fx, up::get, fresh, 1, true, true);
+        eq("新装：恢复场景时已经用新参数，不再重复", fresh.contains(SceneFix.LEVELER), true);
 
         System.out.println("通过 " + ok + "，失败 " + bad);
         System.exit(bad);

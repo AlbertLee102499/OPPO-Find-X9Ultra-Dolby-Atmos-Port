@@ -5,6 +5,7 @@
   高级设置页  加一张卡片
   后台服务    启动时顺带启动音频信息；开着音频信息时也留在前台
   场景设置    applyProfileSettings 改由 SceneFix 做：只写用户设过的项，不再把场景出厂调音里的效果写成“关”
+  响度平衡    五个档位的参数换成 LevelerTuning，扬声器和耳机分开写
   按设备记忆  DeviceStateManager 的存 / 读改由 DeviceMemoryFix 做：只存用户设过的项，换回设备时先恢复出厂调音
   按应用切换  AppProfileMonitorService 拿到前台应用后交给 AppProfileSource：看正在播放的应用，切到后台不再退回默认
   默认音效    主页“按应用设置音效场景”卡片加一行（DefaultProfileRow），停止播放后回到它
@@ -57,6 +58,23 @@ HTNAV = 'Lorg/lunaris/dolby/headtrack/HeadTrackNav'
 REPO = 'Lorg/lunaris/dolby/data/DolbyRepository'
 DSM = 'Lorg/lunaris/dolby/data/DeviceStateManager'
 
+FX = 'Lorg/lunaris/dolby/audio/DolbyAudioEffect'
+
+
+def _port_setter():
+    """DolbyAudioEffect.setDapPortParameter(参数, 值, 场景, 端口)：24 字节，小端：命令、后面跟几个数、场景、端口、参数编号、值"""
+    put = lambda reg, at: ('    const/16 v3, %s\n\n    invoke-static {v1, %s, v0, v3}, %s$Companion;->access$int32ToByteArray(%s$Companion;I[BI)V\n\n' % (hex(at), reg, FX, FX))
+    return ('.method public final setDapPortParameter(Lorg/lunaris/dolby/DolbyConstants$DsParam;III)V\n    .registers 9\n\n'
+            '    const/16 v0, 0x18\n\n    new-array v0, v0, [B\n\n'
+            '    sget-object v1, %s;->Companion:%s$Companion;\n\n' % (FX, FX)
+            + '    const/high16 v2, 0x2000000\n\n' + put('v2', 0) + '    const/4 v2, 0x2\n\n' + put('v2', 4) + put('p3', 8) + put('p4', 0xc)
+            + '    invoke-virtual {p1}, Lorg/lunaris/dolby/DolbyConstants$DsParam;->getId()I\n\n    move-result v2\n\n' + put('v2', 0x10) + put('p2', 0x14)
+            + '    const/4 v2, 0x5\n\n    invoke-direct {p0, v2, v0}, %s;->setParameter(I[B)I\n\n    move-result v2\n\n' % FX
+            + '    invoke-direct {p0, v2}, %s;->checkStatus(I)V\n\n    return-void\n.end method\n\n' % FX)
+
+
+PORT_SETTER = _port_setter()   # 里面没有反斜杠，可以直接当替换文字用
+
 # 文件, 方法, 找到的那一段, 换成
 SMALI = [
     ('org/lunaris/dolby/ui/screens/ModernAdvancedSettingsScreenKt.smali',
@@ -82,6 +100,21 @@ SMALI = [
      r'    iget-boolean v3, p0, ' + REPO + r';->volumeLevelerSupported:Z\n\n'
      r'    invoke-static {v0, v1, p1, v2, v3}, Lorg/lunaris/dolby/fix/SceneFix;->apply(Lorg/lunaris/dolby/audio/DolbyAudioEffect;Landroid/content/Context;IZZ)V\n\n'
      r'    return-void\n'),
+    # 响度平衡五档换成 LevelerTuning（原来的问题见 app/src/org/lunaris/dolby/fix/LevelerTuning.java 的说明）
+    ('org/lunaris/dolby/data/DolbyRepository.smali', ' applyVolumeLevelerTuning(II)V',
+     r'\.registers 7\n[\s\S]*',
+     r'.registers 4\n\n'
+     r'    iget-object v0, p0, ' + REPO + r';->dolbyEffect:Lorg/lunaris/dolby/audio/DolbyAudioEffect;\n\n'
+     r'    invoke-static {v0, p1, p2}, Lorg/lunaris/dolby/fix/LevelerTuning;->apply(Lorg/lunaris/dolby/audio/DolbyAudioEffect;II)V\n\n'
+     r'    return-void\n'),
+    # 没选过强度时用“适中”。原来读回杜比服务里的强度值当档位号，现在两者不是一回事了
+    ('org/lunaris/dolby/data/DolbyRepository.smali', ' getSavedVolumeLevelerAmount(I)I',
+     r'    invoke-virtual \{p0, p1\}, ' + REPO + r';->getVolumeLevelerAmount\(I\)I\n\s+move-result p0\n',
+     r'    sget p0, Lorg/lunaris/dolby/fix/LevelerTuning;->DEFAULT:I\n'),
+    # 只写某一种输出的设置（命令 0x02000000：场景、端口、编号、值）。原 App 只有一次写给所有输出的那种
+    ('org/lunaris/dolby/audio/DolbyAudioEffect.smali', ' setDsOn(Z)V',
+     r'^(\.method public final setDsOn\(Z\)V)',
+     PORT_SETTER + r'\1'),
     # “按设备记忆音效”的存 / 读整个换成 DeviceMemoryFix（说明见 app/src/org/lunaris/dolby/fix/DeviceMemoryFix.java）
     ('org/lunaris/dolby/data/DeviceStateManager.smali', ' saveSnapshot(Ljava/lang/String;',
      r'\.registers 15\n[\s\S]*',

@@ -1,0 +1,47 @@
+"""把模块源码 app/src 里的 Java 类编译成 smali，换进底包 smali；再打上 build_app.py 里响度平衡的几处补丁（已经打过就跳过）。
+改了 app/src/org/lunaris/dolby 下的类之后、运行 package.py 之前要先跑它，否则 APK 里还是旧的。
+
+用法：python3 sync_fix.py <模块源码目录> <底包 smali 目录> [--check 只检查，不改]"""
+import glob, os, re, subprocess, sys, tempfile
+from pathlib import Path
+
+src, base = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(); check = '--check' in sys.argv
+SDK = Path('/opt/android-sdk'); ANDROID = SDK / 'platforms/android-37.1/android.jar'
+KOTLIN = os.environ.get('KOTLIN_STDLIB') or sorted(glob.glob('/root/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/*/*/kotlin-stdlib-*[0-9].jar'))[-1]
+TOOLS = ':'.join(sorted(glob.glob('/opt/tools/lib/*.jar')))
+ENV = {k: v for k, v in os.environ.items() if k not in ('JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS')}
+
+
+def run(*a):
+    r = subprocess.run([str(x) for x in a], capture_output=True, text=True, env=ENV)
+    if r.returncode: sys.exit('失败：%s\n%s\n%s' % (a[:3], r.stdout, r.stderr))
+
+
+w = Path(tempfile.mkdtemp(prefix='syncfix-')); java = lambda d: sorted((src / 'app' / d).rglob('*.java'))
+for d in ('stubs', 'out', 'dex'): (w / d).mkdir()
+J = ['javac', '-encoding', 'UTF-8', '-source', '11', '-target', '11', '-proc:none', '-nowarn', '-Xlint:-options']
+run(*J, '-cp', '%s:%s' % (ANDROID, KOTLIN), '-d', w / 'stubs', *java('stubs'))
+run(*J, '-cp', '%s:%s:%s' % (ANDROID, KOTLIN, w / 'stubs'), '-d', w / 'out', *java('src'))
+run('java', '-cp', SDK / 'build-tools/36.0.0/lib/d8.jar', 'com.android.tools.r8.D8', '--release', '--min-api', '35', '--lib', ANDROID,
+    '--classpath', w / 'stubs', '--classpath', KOTLIN, '--output', w / 'dex', *sorted((w / 'out').rglob('*.class')))
+run('java', '-cp', TOOLS, 'com.android.tools.smali.baksmali.Main', 'd', w / 'dex/classes.dex', '-o', w / 'smali', '-a', '28')
+
+plain = lambda f: re.sub(r'^\s*\.line \d+\n', '', f.read_text(encoding='utf-8'), flags=re.M) if f.exists() else None
+stale = []
+for f in sorted((w / 'smali/org/lunaris/dolby/fix').glob('*.smali')):
+    dst = base / 'org/lunaris/dolby/fix' / f.name
+    if plain(f) != plain(dst):
+        stale.append(f.name)
+        if not check: dst.write_text(f.read_text(encoding='utf-8'), encoding='utf-8', newline='\n')
+
+sys.path.insert(0, str(src)); sys.dont_write_bytecode = True
+import build_app as b
+for x in b.SMALI:
+    if 'LevelerTuning' not in x[3] and 'setDapPortParameter' not in x[3]: continue
+    if x[3].count('\n') and 'setDapPortParameter' in x[3]: done = 'setDapPortParameter(' in (base / x[0]).read_text(encoding='utf-8')
+    else: t = (base / x[0]).read_text(encoding='utf-8'); i = t.index(x[1] if x[1].startswith(' ') else ' ' + x[1]); done = 'fix/LevelerTuning;' in t[i:t.index('.end method', i)]
+    if done: continue
+    stale.append(x[0].rsplit('/', 1)[1] + x[1])
+    if not check: b.SMALI, keep = [x], b.SMALI; b.patch_smali(base); b.SMALI = keep
+print(('和源码不一致：' if check else '已更新：') + '、'.join(stale) if stale else '底包和源码一致')
+sys.exit(bool(check and stale))

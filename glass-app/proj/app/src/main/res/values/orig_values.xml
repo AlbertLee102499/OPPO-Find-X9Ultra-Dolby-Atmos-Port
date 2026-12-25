@@ -155,12 +155,12 @@
 <string name="dolby_volume_leveler">Volume leveler</string>
 <string name="dolby_volume_leveler_section">Volume leveler</string>
 <string name="dolby_volume_leveler_strength">Leveling intensity</string>
-<string name="dolby_volume_leveler_strength_enhanced">Very strong</string>
+<string name="dolby_volume_leveler_strength_enhanced">Medium</string>
 <string name="dolby_volume_leveler_strength_gentle">Gentle</string>
 <string name="dolby_volume_leveler_strength_maximum">Maximum</string>
-<string name="dolby_volume_leveler_strength_original">Strong</string>
-<string name="dolby_volume_leveler_strength_strong">Extreme</string>
-<string name="dolby_volume_leveler_summary">Balances media loudness; Gentle is closest to normal volume</string>
+<string name="dolby_volume_leveler_strength_original">Light</string>
+<string name="dolby_volume_leveler_strength_strong">Strong</string>
+<string name="dolby_volume_leveler_summary">Brings loud and quiet closer together</string>
 <string name="dolby_warm">Warm</string>
 <string name="drag_frequency_points">Drag the control points to adjust gain (±15 dB) • %1$s</string>
 <string name="enable_notification_access">Enable Notification Access</string>
