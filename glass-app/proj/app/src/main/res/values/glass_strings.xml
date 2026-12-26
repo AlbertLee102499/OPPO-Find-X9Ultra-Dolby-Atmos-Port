@@ -132,12 +132,12 @@
     <string name="vbass_strong">Strong</string>
     <string name="vbass_max">Max</string>
     <string name="field_title">Soundstage</string>
-    <string name="field_speaker_summary">Pushes the sound out past the sides of the phone</string>
+    <string name="field_speaker_summary">Spreads left and right; vocals step back. Wider with virtual surround on</string>
     <string name="field_headphone_summary">Spreads left and right; vocals step back a little, bass stays</string>
     <string name="field_standard">Stock</string>
     <string name="field_wide">Wide</string>
     <string name="field_wider">Wider</string>
     <string name="field_widest">Widest</string>
     <string name="field_failed">The Dolby service did not answer. Saved; it applies with the next scene change</string>
-    <string name="field_speaker_hint">Virtual surround on the speakers; turn on to set the soundstage</string>
+    <string name="field_speaker_hint">Virtual surround on the speakers</string>
 </resources>

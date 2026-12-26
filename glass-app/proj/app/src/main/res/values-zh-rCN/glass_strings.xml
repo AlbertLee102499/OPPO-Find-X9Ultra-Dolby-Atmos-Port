@@ -132,12 +132,12 @@
     <string name="vbass_strong">加强</string>
     <string name="vbass_max">最强</string>
     <string name="field_title">声场扩展</string>
-    <string name="field_speaker_summary">把声音往手机两侧外推</string>
+    <string name="field_speaker_summary">拉开左右声道，人声会退后；开着虚拟沉浸音频时更宽</string>
     <string name="field_headphone_summary">拉开左右声道，人声会稍微退后；低音不变</string>
     <string name="field_standard">标准</string>
     <string name="field_wide">较宽</string>
     <string name="field_wider">宽</string>
     <string name="field_widest">最宽</string>
     <string name="field_failed">杜比服务没有响应，设置已保存，下次套用场景时生效</string>
-    <string name="field_speaker_hint">在扬声器上营造虚拟环绕声，打开后可调声场宽度</string>
+    <string name="field_speaker_hint">在扬声器上营造虚拟环绕声</string>
 </resources>

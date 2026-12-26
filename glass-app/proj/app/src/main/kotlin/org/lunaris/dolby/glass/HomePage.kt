@@ -243,7 +243,7 @@ fun HomePage(
                             "hifispeaker.2.fill", TileColors.surround, ps.speakerVirtualizerEnabled,
                             { vm.setSpeakerVirtualizer(it) }, enabled = on,
                         )
-                        Reveal(ps.speakerVirtualizerEnabled) { SpeakerWidthRows(field, on) }
+                        SpeakerWidthRows(field, on)
                     } else {
                         SwitchRow(
                             stringResource(R.string.dolby_hp_virtualizer), stringResource(R.string.dolby_hp_virtualizer_summary),

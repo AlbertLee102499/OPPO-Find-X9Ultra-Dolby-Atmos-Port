@@ -14,6 +14,7 @@ import org.lunaris.dolby.data.DolbyRepository;
  * 原 App 没有单独的开关：写“低音增强”（111 号）时服务会顺带把它写成同样的值。用户单独设过以后，这里每次都再写一遍，两个开关互不影响。
  *
  * 声场宽度和虚拟低音强度：杜比服务没有对应的参数，借 113 号按输出分别带给核心，由 patch/swdap_wide.S 处理（编码见那里的说明）。
+ * 服务要用 patch_libs.patch_service 补过的，否则 113 号会被它改写到别处，到不了核心。
  * 没设过的场景什么都不写，和原来完全一样。
  */
 public final class SoundField {

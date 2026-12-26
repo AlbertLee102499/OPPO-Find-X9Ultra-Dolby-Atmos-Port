@@ -78,7 +78,7 @@ fun ColumnScope.VirtualBassRows(state: SoundFieldState, enabled: Boolean) {
     Reveal(state.bass) { Steps(state, SoundField.BASS_LEVEL, BassStrengths, enabled) }
 }
 
-/** 外放：跟着“扬声器虚拟沉浸音频”走，它开着才有意义 */
+/** 外放：单独的一项；“扬声器虚拟沉浸音频”开着时效果更大 */
 @Composable
 fun SpeakerWidthRows(state: SoundFieldState, enabled: Boolean) {
     GlasmioListRow(

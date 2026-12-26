@@ -97,7 +97,7 @@ DDP_MAX = [  # 两处调用 setMaxOutChannelCount（虚表 0xa8）的位置和�
 ]
 PATCHED = {  # 打完补丁后应有的校验值，见 patch/patch_libs.py
     patch_libs.AIDL: '4ea073f978f64c61e6cc0fad5ae16111c1eb905812cd291599a5c4a177dca5e9',    # 换设备时转告杜比音效核心
-    patch_libs.SWDAP: '7cf0d87cf1b1b145bb06e931e1281679e2da21b87211e9116adceed74bfe6610',   # 杜比音效核心自带的内存错误（播放 7.1.4 时音频服务崩溃）
+    patch_libs.SWDAP: '8d711c6f1027bc34f746d07df1872cf746ed04e91d76998b69c3a1ce2b140d7d',   # 杜比音效核心自带的内存错误（播放 7.1.4 时音频服务崩溃）
     patch_libs.DMSHAL: '53b86a55f9a43dd7fdf0cdf4441db5746d7e7102a2bba1e1b97f74fe8b320e04',  # 解码器问设备时，答案从 HIDL 管理服务取；空间音频在处理双声道时不加环绕
     DDPDEC: '1f8b6b678fb13c3156d94945d997266360a71adc29b9eb8beea63e5d38177960',  # 没有耳机空间音频时忽略播放器的多声道要求，输出 2 声道并按设备做环绕（见 patch/hook_ddp.S）
     AC4DEC: '2b22e8c322b8c7994571e97ab1b842e4e8555d47ab79bc6b77742ebd6ddee072',  # AC4 调自己的初始化函数；支持 5.1 及 7.1.4（12 声道对象渲染）；AC4_IMS 开关；仅对 IMS 生效的实时 Q28 Biquad 调音（debug.mio.dolby.ac4tune=1..3）；每个解码器第一帧和换种类时打出核心报告的节目类型（见 AC4_KIND_LOG）
@@ -117,8 +117,8 @@ DAX_OLD, DAX_NEW = b'/vendor/etc/dolby', b'/odm/etc////dolby'  # 长度相同；
 TEXT_FIX = {  # 包内原路径：(改哪种, 应有几处, 改完的校验值)
     'system/system_ext/bin/hw/dolbycodecservice': ('runpath', 1, 'f0751347b8a7c6dcf7d17ea7bfc2b4e1759b9c1c02ac47dd9ee0dda32d264343'),
     'system/system_ext/bin/hw/vendor.dolby.dms.service': ('runpath', 1, '1f8d6f4f90c820327a87a906c4d2b86448a05a5daa9a14be404c502f901df931'),
-    'system/system_ext/lib64/dolbyaidl/libdlbdsservice_dolby.so': ('dax', 3, 'd3df0fa32836b6ef17b3cf9c819a32cb42ac7a2510cb3b0edfa046b681a3a707'),
-    'system/vendor/lib64/libdlbdsservice.so': ('dax', 1, '20c76ccedaf27a1e5a3b44d9f031c32158999742aef09ffd4ee09abe238b0e69'),
+    'system/system_ext/lib64/dolbyaidl/libdlbdsservice_dolby.so': ('dax', 3, '993544ed40b0bc408a78c586cef6d8b3bdb1f0919dbaa7021367cfd4df32668d'),
+    'system/vendor/lib64/libdlbdsservice.so': ('dax', 1, 'ba8834d7cfe0e1daf1a6a67d704bea841de83b544979d9639b9b9ca7334f73fb'),
 }
 DROP = ('system/vendor/lib64/dolbyaidl/', 'system/vendor/etc/audio/', VENDOR_DAX)
 CODECS = 'system/vendor/etc/media_codecs_c2_audio.xml'
@@ -474,6 +474,7 @@ def main():
             # 玻璃版 App 有“空间音频”开关，要用系统的 setSpatializerEnabled（特权权限），清单和白名单必须一致
             b = PRIVAPP_XML_BODY
         if s in PATCHED: b = patched(s, b); done.add(s)
+        if s in patch_libs.SERVICE_FIX: b = patch_libs.patch_service(s, b)
         if s in TEXT_FIX: b = fix_text(s, b); done.add(s)
         mode, label = labels[s]
         if s.startswith(LIBDIR_OLD):

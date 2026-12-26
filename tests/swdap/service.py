@@ -70,3 +70,34 @@ class Service:
         self.got.clear(); e = self.e
         e.call(self.l.base + self.l.by['_ZN7android19DolbyManagerService12EventHandler17parseAndSendParamEPvj'], self.handler, e.put(data), len(data))
         return list(self.got)
+
+
+class Adapter:
+    """Service 拦下来之后的那一步，也用真实代码：ParameterAdapter 按编号决定存到哪个参数、哪种输出。
+    1.7.0-pma120.2 就是漏了这一步：113 号参数在这里被改写成了别的参数。hvm 是调音文件里“耳机虚拟化模式”的值（我们的文件没有，按 0）。"""
+    STORE = {32: 'vssd', 77: 'vbm', 1: 'hvrc', 12: 'beon'}   # 服务里的参数 → 核心的标签（TranslatorCollection）
+
+    def __init__(self, lib, hvm=0):
+        e = self.e = Emu([('libdlbdsservice.so', lib)], 'packed'); l = self.l = e.libs[0]; self.got = []
+        for n in ('_Znwm',): e.stubs[n] = lambda s: s.malloc(s.arg(0))
+        e.stubs['_ZdlPv'] = lambda s: 0
+        def memcpy(s): s.wr(s.arg(0), s.rd(s.arg(1), s.arg(2))) if s.arg(2) else None; return s.arg(0)
+        e.stubs['memcpy'] = e.stubs['memmove'] = memcpy
+        v = e.put(struct.pack('<ii', hvm, 0)); self.mode = e.put(struct.pack('<QQQ', v, v + 4, v + 4))
+        D = '_ZN5dolby9DsContext'
+        def hook(name, fn):
+            a = l.base + l.by[name]
+            def h(uc, *_): uc.reg_write(X[0], fn()); uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(X[30]))
+            e.uc.hook_add(UC_HOOK_CODE, h, begin=a, end=a)
+        def first(k): p = e.u64(e.arg(k)); return struct.unpack('<i', e.rd(p, 4))[0]
+        i = lambda k: e.arg(k) & 0xffffffff
+        hook(D + '16getNumOfProfilesEv', lambda: 8); hook(D + '18setSelectedProfileEi', lambda: 0); hook(D + '19getProfileParameterEiNS_9ParameterE', lambda: self.mode)
+        hook(D + '19setProfileParameterEiNS_8EndpointENS_9ParameterE' + VEC % 3, lambda: self.got.append((i(1), i(2), self.STORE.get(i(3), i(3)), first(4))) or 0)
+        hook(D + '19setProfileParameterEiNS_9ParameterE' + VEC % 2, lambda: self.got.append((i(1), '全部', self.STORE.get(i(2), i(2)), first(3))) or 0)
+        self.a = e.put(bytes(0x40)); e.call(l.base + l.by['_ZN5dolby16ParameterAdapterC1EPNS_9DsContextE'], self.a, e.put(bytes(0x100)))
+
+    def send(self, profile, who, pid, value):
+        """返回 [(场景, 输出, 核心标签, 值)]"""
+        self.got.clear(); e = self.e; v = e.put(struct.pack('<i', value)); vec = e.put(struct.pack('<QQQ', v, v + 4, v + 4))
+        e.call(self.l.base + self.l.by['_ZN5dolby16ParameterAdapter27setProfileEndpointParameterEiNS_8EndpointEi' + VEC % 2], self.a, profile, who, pid, vec)
+        return list(self.got)

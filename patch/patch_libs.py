@@ -282,13 +282,14 @@ SWDAP_FIX = [  # 位置、原指令、新指令
 # 占用两段只打调试日志的函数：dumpMIMetadata（vendor.dolby.mi.metadata.log 打开时才打）和“把参数写成文字”
 # （persist.vendor.dolby.loglevel 调高时才用；setParam 里那处补丁 3 已经占掉，getParam 里那处这里跳过）。
 # 不用新档位时：参数和声音都和原来逐位相同（tests/test_wide.py）。
-WIDE_CODE_SHA = 'bf04e5f0dfc16ac345b0d890e2ddea18df46c7d114586263a12282ed368f861f'
+WIDE_CODE_SHA = 'a24a8333d295a1ec4779c979d7ea77ed10be7c75fd5327e2369249d94994d3bf'
 WIDE_AT, PARAM_AT, PARAM_END = 0x142970, 0x144e9c, 0x144fd0
 WIDE_FIX = [
     (0x135b08, '005f8052', '00628052'),   # mov w0, #0x2f8 -> #0x310：Dap2Process 加长 24 字节
     (0x141540, '7f2a01b9', '7f9600f9'),   # str wzr, [x19, #0x128] -> str xzr：顺带把 0x12c 清零
     (0x1430d4, '882d8c52', '72070014'),   # setParam：mov w8, #0x616c -> b hook_param
     (0x1453b4, 'c80240f9', '14000014'),   # getParam：打日志那段 -> b 0x145404
+    (0x1bf310, 'a87e950a', 'e803152a'),   # 虚拟低音总增益的上限（0 dB）去掉：杜比服务只会发 0 以下的值，不受影响
 ]
 
 def patch_wide(b, code):
@@ -302,6 +303,20 @@ def patch_wide(b, code):
     for at, c in ((WIDE_AT, wide), (PARAM_AT, param)):
         o = va2off(b, at); assert b[o:o + 4] == bytes.fromhex('3f2303d5'), hex(at)   # paciasp，函数开头
         b[o:o + len(c)] = c
+
+# 杜比服务里 113 号参数有个分支：“耳机虚拟化模式”（hvm）不是 1 时，不写给指定的输出，而是改写成 hvrc 的第一个数。
+# 我们的调音文件没设 hvm，所以 1.7.0-pma120.2 的声场宽度和低音强度全写到 hvrc 去了，核心收不到。把读、写两处分支去掉，总是按输出写 vssd。
+SERVICE_FIX = {
+    'system/system_ext/lib64/dolbyaidl/libdlbdsservice_dolby.so': ((0x72e30, '81010054'), (0x72ee0, '81020054')),
+    'system/vendor/lib64/libdlbdsservice.so': ((0x61648, '81010054'), (0x616f8, '61030054')),
+}
+
+def patch_service(name, src):
+    b = bytearray(src)
+    for branch, old in SERVICE_FIX[name]:   # 文件偏移，指向 ldr x8,[x0]; ldr w8,[x8]; cmp w8,#1; b.ne
+        assert b[branch:branch + 16] == bytes.fromhex('080040f9080140b91f050071' + old), hex(branch)
+        b[branch + 12:branch + 16] = bytes.fromhex('1f2003d5')   # nop
+    return bytes(b)
 
 def patch_swdap(src, code, wide=None):
     assert sha(code) == SWDAP_CODE_SHA, '补丁代码和审过的版本不同'
