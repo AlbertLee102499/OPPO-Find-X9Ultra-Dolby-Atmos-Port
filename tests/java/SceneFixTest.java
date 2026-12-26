@@ -178,6 +178,20 @@ public class SceneFixTest {
         SceneFix.run(fx, up::get, fresh, 1, true, true);
         eq("新装：恢复场景时已经用新参数，不再重复", fresh.contains(SceneFix.LEVELER), true);
 
+        // 8. 声场扩展、虚拟低音：没设过什么都不写；设过的写在低音增强、立体声宽度之后（那两项会盖掉它）
+        fx = phone(); fx.calls.clear();
+        eq("没设过：什么都不写", SoundField.apply(fx, new FakePrefs().put("dolby_bass", true).put("dolby_stereo_widening", 50), 2) + fx.calls, "[]");
+        SceneFix.applyUserSet(fx, new FakePrefs().put("dolby_bass", false).put("dolby_stereo_widening", 50).put(SoundField.BASS, true)
+                .put(SoundField.BASS_LEVEL, 2).put(SoundField.SPEAKER, 3).put(SoundField.HEADPHONE, 1), 2, true, true);
+        eq("顺序和编码", fx.calls, List.of("set 2 STEREO_WIDENING_AMOUNT=50", "set 2 BASS_ENHANCER_ENABLE=false", "set 2 #112@0=1", "set 2 #113@0=114", "set 2 #113@3=121"));
+        fx.calls.clear();
+        SoundField.apply(fx, new FakePrefs().put(SoundField.HEADPHONE, 0).put(SoundField.SPEAKER, 99), 1);
+        eq("耳机关掉也要写；超出范围按最大", fx.calls, List.of("set 1 #113@0=112", "set 1 #113@3=120"));
+        FakePrefs vb = new FakePrefs();
+        eq("虚拟低音没设过：按场景出厂值", SoundField.bassOn(vb, 2) && !SoundField.bassOn(vb, 3), true);
+        eq("虚拟低音没设过、动过低音增强：跟着它", SoundField.bassOn(vb.put("dolby_bass", false), 2), false);
+        eq("虚拟低音单独设过：不跟", SoundField.bassOn(vb.put(SoundField.BASS, true), 2), true);
+
         System.out.println("通过 " + ok + "，失败 " + bad);
         System.exit(bad);
     }

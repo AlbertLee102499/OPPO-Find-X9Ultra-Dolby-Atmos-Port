@@ -2,7 +2,7 @@
 
 把 [Andrea-lyz/dolby-pjz110-fix](https://github.com/Andrea-lyz/dolby-pjz110-fix)（一加 13 / PJZ110 的杜比全景声 + 解码器模块）移植到 **OPPO Find X9 Ultra（PMA120）· ColorOS 17 · KernelSU + NoMount**，并附带一套液态玻璃风格的杜比 App 界面。
 
-当前版本：`1.7.0-pma120.1`（同步上游 `1.7.0`，并入 ColorOS 音乐增强 `4.3.0`）。上游原有功能和技术说明见 [README.upstream.md](README.upstream.md)，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：`1.7.0-pma120.2`（同步上游 `1.7.0`，并入 ColorOS 音乐增强 `4.3.0`）。上游原有功能和技术说明见 [README.upstream.md](README.upstream.md)，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 原模块作者：科比；PJZ110 修复与增强：Andrea-lyz；Find X9 Ultra 移植与液态玻璃界面：本仓库。
 
@@ -19,6 +19,7 @@
 - **解码清单按本机生成**：杜比解码器并进系统自带的 `media_codecs_vendor_audio.xml`，安装时以手机自己的那份为底。
 - **杜比音效核心的内存错误**：放 7.1.4 时音频服务会随机崩溃，根子在原厂 `libswdap.so`（换声道数后缓冲太小、虚拟低音多处理一个声道等）。按指令逐处修补，说明在 `patch/patch_libs.py` 的“补丁 3”；`tests/test_swdap.py` 用模拟器在电脑上直接跑这个库，照手机的操作顺序验证。
 - **响度平衡五档重做**：原来后四档放正常音乐时输出完全一样，而且一打开就固定加 2～4 dB。现在每档都有区别，扬声器和耳机分开调校，不再突然变响。参数和说明在 `LevelerTuning.java`；`tests/test_leveler.py` 在电脑上运行真实的杜比核心和杜比服务，逐档量响度。
+- **虚拟低音和声场扩展**：外放可单独开关虚拟低音并选强度；外放和耳机都能调声场宽度。杜比服务没有对应的参数，借一个没有实际作用的参数带给核心，由 `patch/swdap_wide.S` 处理；不用时和原来逐位相同。`tests/test_wide.py` 在电脑上逐档验证。
 - **App 数据目录标签修复**：系统更新后数据目录 SELinux 标签错乱导致的闪退，开机自动修复。
 
 ## 液态玻璃界面（glass-app/）
@@ -41,6 +42,7 @@ python3 build.py            # 产物在 dist/
 bash tests/simulate.sh      # 安装流程模拟测试
 python3 tests/test_swdap.py # 杜比音效核心的内存检查（需要 pip install unicorn）
 python3 tests/test_leveler.py # 响度平衡五档的实测（另需 numpy、scipy）
+python3 tests/test_wide.py    # 声场扩展、虚拟低音的实测
 ```
 
 液态玻璃 App（需要 JDK 21、Android SDK 37、Gradle 9）：

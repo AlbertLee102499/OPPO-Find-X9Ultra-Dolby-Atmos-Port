@@ -167,6 +167,7 @@ public final class SceneFix {
             w.append(" leveler");
             if (s.contains("dolby_volume")) fx.setDapParameter(DsParam.VOLUME_LEVELER_ENABLE, s.getBoolean("dolby_volume", false), p);
         }
+        w.append(SoundField.apply(fx, s, p));   // 要在低音增强、立体声宽度之后：那两项会盖掉它
         return w.toString();
     }
 

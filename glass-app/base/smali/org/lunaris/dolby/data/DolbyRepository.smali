@@ -6469,6 +6469,8 @@
 
     move-result-object p0
 
+    invoke-static {v0, p0, p1}, Lorg/lunaris/dolby/fix/SoundField;->apply(Lorg/lunaris/dolby/audio/DolbyAudioEffect;Landroid/content/SharedPreferences;I)Ljava/lang/String;
+
     invoke-interface {p0}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
 
     move-result-object p0
@@ -7916,6 +7918,8 @@
     invoke-virtual {p0, p1}, Lorg/lunaris/dolby/data/DolbyRepository;->getProfilePrefs$app(I)Landroid/content/SharedPreferences;
 
     move-result-object p0
+
+    invoke-static {v0, p0, p1}, Lorg/lunaris/dolby/fix/SoundField;->apply(Lorg/lunaris/dolby/audio/DolbyAudioEffect;Landroid/content/SharedPreferences;I)Ljava/lang/String;
 
     invoke-interface {p0}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
 

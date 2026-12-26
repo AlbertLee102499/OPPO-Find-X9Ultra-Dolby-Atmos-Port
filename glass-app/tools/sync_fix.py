@@ -1,4 +1,4 @@
-"""把模块源码 app/src 里的 Java 类编译成 smali，换进底包 smali；再打上 build_app.py 里响度平衡的几处补丁（已经打过就跳过）。
+"""把模块源码 app/src 里的 Java 类编译成 smali，换进底包 smali；再打上 build_app.py 里响度平衡、声场扩展的几处补丁（已经打过就跳过）。
 改了 app/src/org/lunaris/dolby 下的类之后、运行 package.py 之前要先跑它，否则 APK 里还是旧的。
 
 用法：python3 sync_fix.py <模块源码目录> <底包 smali 目录> [--check 只检查，不改]"""
@@ -46,9 +46,11 @@ for d in ('info', 'headtrack'):
 sys.path.insert(0, str(src)); sys.dont_write_bytecode = True
 import build_app as b
 for x in b.SMALI:
-    if 'LevelerTuning' not in x[3] and 'setDapPortParameter' not in x[3]: continue
-    if x[3].count('\n') and 'setDapPortParameter' in x[3]: done = 'setDapPortParameter(' in (base / x[0]).read_text(encoding='utf-8')
-    else: t = (base / x[0]).read_text(encoding='utf-8'); i = t.index(x[1] if x[1].startswith(' ') else ' ' + x[1]); done = 'fix/LevelerTuning;' in t[i:t.index('.end method', i)]
+    # 补丁里的标志字样 → 在整个文件里找（新加的方法），还是只在这个方法里找
+    mark, whole = next(((m, w) for m, w in (('setDapPortParameter(', 1), ('setDapPort(IIII)V', 1), ('fix/LevelerTuning;', 0), ('fix/SoundField;', 0)) if m in x[3]), (None, 0))
+    if not mark: continue
+    t = (base / x[0]).read_text(encoding='utf-8'); i = next(m.start() for m in re.finditer(r'^\.method[^\n]*$', t, re.M) if x[1] in m[0])
+    done = mark in (t if whole else t[i:t.index('.end method', i)])
     if done: continue
     stale.append(x[0].rsplit('/', 1)[1] + x[1])
     if not check: b.SMALI, keep = [x], b.SMALI; b.patch_smali(base); b.SMALI = keep

@@ -278,7 +278,32 @@ SWDAP_FIX = [  # 位置、原指令、新指令
     #   1: 输出指针 x0 = **[x20, #0x20]，输入指针 x1 = **[x21, #0x20]，长度 = 帧数 × 每帧字节；不是同一块就 memcpy；返回 0
 ]
 
-def patch_swdap(src, code):
+# ---------- 补丁 4：声场扩展和虚拟低音强度（swdap_wide.S） ----------
+# 占用两段只打调试日志的函数：dumpMIMetadata（vendor.dolby.mi.metadata.log 打开时才打）和“把参数写成文字”
+# （persist.vendor.dolby.loglevel 调高时才用；setParam 里那处补丁 3 已经占掉，getParam 里那处这里跳过）。
+# 不用新档位时：参数和声音都和原来逐位相同（tests/test_wide.py）。
+WIDE_CODE_SHA = 'bf04e5f0dfc16ac345b0d890e2ddea18df46c7d114586263a12282ed368f861f'
+WIDE_AT, PARAM_AT, PARAM_END = 0x142970, 0x144e9c, 0x144fd0
+WIDE_FIX = [
+    (0x135b08, '005f8052', '00628052'),   # mov w0, #0x2f8 -> #0x310：Dap2Process 加长 24 字节
+    (0x141540, '7f2a01b9', '7f9600f9'),   # str wzr, [x19, #0x128] -> str xzr：顺带把 0x12c 清零
+    (0x1430d4, '882d8c52', '72070014'),   # setParam：mov w8, #0x616c -> b hook_param
+    (0x1453b4, 'c80240f9', '14000014'),   # getParam：打日志那段 -> b 0x145404
+]
+
+def patch_wide(b, code):
+    assert sha(code) == WIDE_CODE_SHA, '补丁代码和审过的版本不同'
+    n, = struct.unpack_from('<I', code); wide, param = code[4:4 + n], code[4 + n:]
+    assert n <= 0x142a90 - WIDE_AT and len(param) <= PARAM_END - PARAM_AT
+    for at, old, new in WIDE_FIX:
+        o, old, new = va2off(b, at), bytes.fromhex(old), bytes.fromhex(new)
+        assert b[o:o + 4] == old and len(new) == 4, hex(at)
+        b[o:o + 4] = new
+    for at, c in ((WIDE_AT, wide), (PARAM_AT, param)):
+        o = va2off(b, at); assert b[o:o + 4] == bytes.fromhex('3f2303d5'), hex(at)   # paciasp，函数开头
+        b[o:o + len(c)] = c
+
+def patch_swdap(src, code, wide=None):
     assert sha(code) == SWDAP_CODE_SHA, '补丁代码和审过的版本不同'
     b = bytearray(src)
     for at, old, new in SWDAP_FIX:
@@ -289,6 +314,7 @@ def patch_swdap(src, code):
     o = va2off(b, SWDAP_CALL_AT)
     assert b[o:o + 4] == bytes.fromhex('a00640f9'), hex(SWDAP_CALL_AT)
     struct.pack_into('<I', b, o, 0x14000000 | (SWDAP_CODE_AT - SWDAP_CALL_AT) >> 2)   # b hook_process
+    patch_wide(b, wide or open(os.path.join(OUT, 'swdap_wide.bin'), 'rb').read())
     assert len(b) == len(src)
     return bytes(b)
 

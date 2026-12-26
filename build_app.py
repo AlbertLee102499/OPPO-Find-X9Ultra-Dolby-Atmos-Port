@@ -61,19 +61,20 @@ DSM = 'Lorg/lunaris/dolby/data/DeviceStateManager'
 FX = 'Lorg/lunaris/dolby/audio/DolbyAudioEffect'
 
 
-def _port_setter():
-    """DolbyAudioEffect.setDapPortParameter(参数, 值, 场景, 端口)：24 字节，小端：命令、后面跟几个数、场景、端口、参数编号、值"""
+def _port_setter(by_id=False):
+    """DolbyAudioEffect.setDapPortParameter(参数, 值, 场景, 端口)，或 setDapPort(参数编号, 值, 场景, 端口)：24 字节，小端：命令、后面跟几个数、场景、端口、参数编号、值"""
     put = lambda reg, at: ('    const/16 v3, %s\n\n    invoke-static {v1, %s, v0, v3}, %s$Companion;->access$int32ToByteArray(%s$Companion;I[BI)V\n\n' % (hex(at), reg, FX, FX))
-    return ('.method public final setDapPortParameter(Lorg/lunaris/dolby/DolbyConstants$DsParam;III)V\n    .registers 9\n\n'
+    name = 'setDapPort(IIII)V' if by_id else 'setDapPortParameter(Lorg/lunaris/dolby/DolbyConstants$DsParam;III)V'
+    return ('.method public final %s\n    .registers 9\n\n' % name +
             '    const/16 v0, 0x18\n\n    new-array v0, v0, [B\n\n'
             '    sget-object v1, %s;->Companion:%s$Companion;\n\n' % (FX, FX)
             + '    const/high16 v2, 0x2000000\n\n' + put('v2', 0) + '    const/4 v2, 0x2\n\n' + put('v2', 4) + put('p3', 8) + put('p4', 0xc)
-            + '    invoke-virtual {p1}, Lorg/lunaris/dolby/DolbyConstants$DsParam;->getId()I\n\n    move-result v2\n\n' + put('v2', 0x10) + put('p2', 0x14)
+            + (put('p1', 0x10) if by_id else '    invoke-virtual {p1}, Lorg/lunaris/dolby/DolbyConstants$DsParam;->getId()I\n\n    move-result v2\n\n' + put('v2', 0x10)) + put('p2', 0x14)
             + '    const/4 v2, 0x5\n\n    invoke-direct {p0, v2, v0}, %s;->setParameter(I[B)I\n\n    move-result v2\n\n' % FX
             + '    invoke-direct {p0, v2}, %s;->checkStatus(I)V\n\n    return-void\n.end method\n\n' % FX)
 
 
-PORT_SETTER = _port_setter()   # 里面没有反斜杠，可以直接当替换文字用
+PORT_SETTER, PORT_SETTER_ID = _port_setter(), _port_setter(True)   # 里面没有反斜杠，可以直接当替换文字用
 
 # 文件, 方法, 找到的那一段, 换成
 SMALI = [
@@ -115,6 +116,12 @@ SMALI = [
     ('org/lunaris/dolby/audio/DolbyAudioEffect.smali', ' setDsOn(Z)V',
      r'^(\.method public final setDsOn\(Z\)V)',
      PORT_SETTER + r'\1'),
+    ('org/lunaris/dolby/audio/DolbyAudioEffect.smali', ' setEnabled(Z)V', r'^(\.method public final setEnabled\(Z\)V)', PORT_SETTER_ID + r'\1'),
+    # 声场扩展、虚拟低音（说明见 app/src/org/lunaris/dolby/fix/SoundField.java）：低音增强、立体声宽度写给所有输出，会盖掉它们，写完再补一次
+    *[('org/lunaris/dolby/data/DolbyRepository.smali', ' %s(' % m,
+       r'(getProfilePrefs\$app\(I\)Landroid/content/SharedPreferences;\n\n    move-result-object p0\n)',
+       r'\1\n    invoke-static {v0, p0, p1}, Lorg/lunaris/dolby/fix/SoundField;->apply(Lorg/lunaris/dolby/audio/DolbyAudioEffect;Landroid/content/SharedPreferences;I)Ljava/lang/String;\n')
+      for m in ('setBassEnhancerEnabled', 'setStereoWideningAmount')],
     # “按设备记忆音效”的存 / 读整个换成 DeviceMemoryFix（说明见 app/src/org/lunaris/dolby/fix/DeviceMemoryFix.java）
     ('org/lunaris/dolby/data/DeviceStateManager.smali', ' saveSnapshot(Ljava/lang/String;',
      r'\.registers 15\n[\s\S]*',

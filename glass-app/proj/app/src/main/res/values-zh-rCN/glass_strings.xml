@@ -126,4 +126,18 @@
     <string name="game_dolby_tag">带杜比插件</string>
     <string name="game_footer">加到这里的游戏才能打开杜比全景声。添加后完全退出游戏再打开，并在游戏的声音设置里打开它，不用重启手机。</string>
     <string name="game_footer_all">还要在游戏的声音设置里打开杜比全景声。</string>
+    <string name="vbass_title">虚拟低音</string>
+    <string name="vbass_summary">喇叭放不出的低频换成谐波，听着更有低音</string>
+    <string name="vbass_standard">原厂</string>
+    <string name="vbass_strong">加强</string>
+    <string name="vbass_max">最强</string>
+    <string name="field_title">声场扩展</string>
+    <string name="field_speaker_summary">把声音往手机两侧外推</string>
+    <string name="field_headphone_summary">拉开左右声道，人声会稍微退后；低音不变</string>
+    <string name="field_standard">标准</string>
+    <string name="field_wide">较宽</string>
+    <string name="field_wider">宽</string>
+    <string name="field_widest">最宽</string>
+    <string name="field_failed">杜比服务没有响应，设置已保存，下次套用场景时生效</string>
+    <string name="field_speaker_hint">在扬声器上营造虚拟环绕声，打开后可调声场宽度</string>
 </resources>

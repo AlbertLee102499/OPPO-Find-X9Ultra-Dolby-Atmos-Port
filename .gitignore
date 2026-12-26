@@ -13,3 +13,6 @@ glass-app/sign/
 *.keystore
 patch/out/*.o
 patch/out/*.elf
+patch/out/*.wide
+patch/out/*.param
+app/build/

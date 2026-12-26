@@ -36,6 +36,8 @@ public final class DolbyAudioEffect {
         calls.add("set " + p + " " + k + "@" + port + "=" + v);
     }
 
+    public final void setDapPort(int id, int v, int p, int port) { calls.add("set " + p + " #" + id + "@" + port + "=" + v); }
+
     public final int[] getDapParameter(DsParam k, int p) {
         if (failGet) throw new IllegalStateException("not ready");
         calls.add("get " + p + " " + k);

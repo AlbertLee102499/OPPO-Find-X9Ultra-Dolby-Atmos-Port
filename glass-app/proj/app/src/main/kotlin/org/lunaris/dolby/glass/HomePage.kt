@@ -202,6 +202,7 @@ fun HomePage(
         } else {
             item {
                 val on = settings.enabled
+                val field = rememberSoundField(vm, profile, ps)
                 GlassGroup {
                     SwitchRow(
                         stringResource(R.string.dolby_bass_enhancer), stringResource(R.string.dolby_bass_enhancer_summary),
@@ -224,6 +225,7 @@ fun HomePage(
                             modifier = Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 12.dp),
                         )
                     }
+                    if (ui.isOnSpeaker) VirtualBassRows(field, on)
                     SwitchRow(
                         stringResource(R.string.dolby_dialogue_enhancer), stringResource(R.string.dolby_dialogue_enhancer_summary),
                         "bubble.left.and.bubble.right.fill", TileColors.dialogue, ps.dialogueEnhancerEnabled,
@@ -237,22 +239,19 @@ fun HomePage(
                     }
                     if (ui.isOnSpeaker) {
                         SwitchRow(
-                            stringResource(R.string.dolby_spk_virtualizer), stringResource(R.string.dolby_spk_virtualizer_summary),
+                            stringResource(R.string.dolby_spk_virtualizer), stringResource(R.string.field_speaker_hint),
                             "hifispeaker.2.fill", TileColors.surround, ps.speakerVirtualizerEnabled,
                             { vm.setSpeakerVirtualizer(it) }, enabled = on,
                         )
+                        Reveal(ps.speakerVirtualizerEnabled) { SpeakerWidthRows(field, on) }
                     } else {
                         SwitchRow(
                             stringResource(R.string.dolby_hp_virtualizer), stringResource(R.string.dolby_hp_virtualizer_summary),
                             "airpods.gen3", TileColors.surround, ps.headphoneVirtualizerEnabled,
                             { vm.setHeadphoneVirtualizer(it) }, enabled = on,
                         )
-                        Reveal(ps.headphoneVirtualizerEnabled) {
-                            LevelSlider(
-                                stringResource(R.string.dolby_hp_virtualizer_dolby_strength), ps.stereoWideningAmount, 4..64,
-                                { vm.setStereoWidening(it) }, on,
-                            )
-                        }
+                        // 原来的“强度”滑块去掉了：用这份调音文件时，核心里改它没有任何变化（见 patch/swdap_wide.S）
+                        HeadphoneWidthRows(field, on)
                     }
                     GlasmioListRow(
                         title = stringResource(R.string.more_tuning),

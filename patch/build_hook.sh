@@ -1,5 +1,5 @@
 #!/bin/bash
-# 编译补丁代码：hook.c、hook_dms.c、hook_ac4.c、hook_gdp.c、nuplayer.S、swdap.S、hook_ddp.S -> out/*.bin
+# 编译补丁代码：hook.c、hook_dms.c、hook_ac4.c、hook_gdp.c、nuplayer.S、swdap.S、swdap_wide.S、hook_ddp.S -> out/*.bin
 set -e
 cd "$(dirname "$0")"
 if [ -n "$NDK_BIN" ]; then
@@ -31,3 +31,10 @@ for h in nuplayer swdap hook_ddp; do
   "$B/llvm-objcopy$EXE" -O binary --only-section=.text out/$h.elf out/$h.bin
   sha256sum out/$h.bin; stat -c '%s 字节' out/$h.bin
 done
+# swdap_wide：两段代码拼成一个文件，开头 4 字节是第一段的长度
+h=swdap_wide
+"$B/clang$EXE" --target=aarch64-linux-android30 -c $h.S -o out/$h.o
+"$B/ld.lld$EXE" -T $h.ld -nostdlib -static --no-dynamic-linker out/$h.o -o out/$h.elf
+for s in wide param; do "$B/llvm-objcopy$EXE" -O binary --only-section=.$s out/$h.elf out/$h.$s; done
+python3 -c "import struct; a, b = (open('out/$h.' + s, 'rb').read() for s in ('wide', 'param')); open('out/$h.bin', 'wb').write(struct.pack('<I', len(a)) + a + b)"
+sha256sum out/$h.bin; stat -c '%s 字节' out/$h.bin

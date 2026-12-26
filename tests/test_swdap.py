@@ -27,7 +27,7 @@ def fault(fn):
 print('1. 静态检查')
 check('原库就是审过的那份', pl.sha(src) == pl.SWDAP_SHA)
 diff = [i for i in range(len(src)) if src[i] != new[i]]
-ranges = [(at, at + len(bytes.fromhex(n))) for at, _, n in pl.SWDAP_FIX] + [(pl.SWDAP_CALL_AT, pl.SWDAP_CALL_AT + 4), (pl.SWDAP_CODE_AT, 0x262000)]
+ranges = [(at, at + len(bytes.fromhex(n))) for at, _, n in pl.SWDAP_FIX] + [(pl.SWDAP_CALL_AT, pl.SWDAP_CALL_AT + 4), (pl.SWDAP_CODE_AT, 0x262000), (pl.WIDE_AT, 0x142a90), (pl.PARAM_AT, pl.PARAM_END)] + [(at, at + 4) for at, _, _ in pl.WIDE_FIX]
 seg = [i for i in diff if i < 0x1000]     # 程序头里代码段的长度
 check('只改了该改的地方', len(src) == len(new) and all(i in seg or any(a <= i < b for a, b in ranges) for i in diff), '%d 字节' % len(diff))
 built = sorted(glob.glob(os.path.join(ROOT, 'dist', '*.zip')), key=os.path.getmtime)

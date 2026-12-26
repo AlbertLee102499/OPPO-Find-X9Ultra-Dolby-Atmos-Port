@@ -370,12 +370,19 @@
 
     invoke-interface {p1, p3, v3}, Landroid/content/SharedPreferences;->getBoolean(Ljava/lang/String;Z)Z
 
-    move-result p1
+    move-result p3
 
-    invoke-virtual {p0, p4, p1, p2}, Lorg/lunaris/dolby/audio/DolbyAudioEffect;->setDapParameter(Lorg/lunaris/dolby/DolbyConstants$DsParam;ZI)V
+    invoke-virtual {p0, p4, p3, p2}, Lorg/lunaris/dolby/audio/DolbyAudioEffect;->setDapParameter(Lorg/lunaris/dolby/DolbyConstants$DsParam;ZI)V
 
     .line 170
     :cond_d9
+    invoke-static {p0, p1, p2}, Lorg/lunaris/dolby/fix/SoundField;->apply(Lorg/lunaris/dolby/audio/DolbyAudioEffect;Landroid/content/SharedPreferences;I)Ljava/lang/String;
+
+    move-result-object p0
+
+    invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    .line 171
     invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object p0
@@ -1058,7 +1065,7 @@
 
     return v0
 
-    .line 174
+    .line 175
     :cond_4
     :try_start_4
     invoke-virtual {p0}, Ljava/lang/String;->trim()Ljava/lang/String;

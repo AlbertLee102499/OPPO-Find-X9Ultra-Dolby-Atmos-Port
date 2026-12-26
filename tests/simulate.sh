@@ -982,7 +982,7 @@ ok '解码清单：去掉杜比那两段就是原厂文件' '[ "$(unzip -p "$ZIP
 ok '解码清单：杜比那两段和原模块一样' '[ "$(unzip -p "$ZIP" $MC | sed -n "/<MediaCodec name=\"c2.dolby/,/<.MediaCodec>/p" | sha256sum)" = "$(unzip -p "$SRC" system/vendor/etc/media_codecs_c2_audio.xml | sed -n "/<MediaCodec name=\"c2.dolby/,/<.MediaCodec>/p" | sha256sum)" ]'
 ok '补丁：AC4 解码器是补好的' '[ "$(in_zip $AC4)" = 2b22e8c322b8c7994571e97ab1b842e4e8555d47ab79bc6b77742ebd6ddee072 ]'
 ok '补丁：解码器那个库是补好的' '[ "$(in_zip $HAL)" = 53b86a55f9a43dd7fdf0cdf4441db5746d7e7102a2bba1e1b97f74fe8b320e04 ]'
-ok '补丁：杜比音效核心是补好的' '[ "$(in_zip $SWDAP)" = 49349b18077a82e6d2e6efa41d31aac7b8da0fe4f80202922a7e9933991e6598 ]'
+ok '补丁：杜比音效核心是补好的' '[ "$(in_zip $SWDAP)" = 7cf0d87cf1b1b145bb06e931e1281679e2da21b87211e9116adceed74bfe6610 ]'
 # AC4 解码器改过的地方（从 0 数的 4 字节，每处都得改到）：代码段大小 2 处（0x140、0x148）、
 # 两条调用（崩溃修复，0x2cf3cc、0x2cf4f0）、多声道/7.1.4 9 处、客户端只留 2 声道地方的 7 处；另外只有代码段末尾的补丁代码（0x2e25c0 起 6712 字节）
 ac4_diff_ok() {
