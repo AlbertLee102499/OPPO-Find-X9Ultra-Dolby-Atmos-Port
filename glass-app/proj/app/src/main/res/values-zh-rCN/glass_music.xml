@@ -70,10 +70,10 @@
     <string name="music_add_app">添加应用</string>
     <string name="music_keep_one">至少要留一个应用</string>
     <string name="music_stereo">双声道空间音频</string>
-    <string name="music_stereo_system">双声道空间音频由系统打开</string>
+    <string name="music_stereo_system">系统本来就会做；关掉后也不再参与全息音频</string>
     <string name="music_stereo_on">已打开，手动切歌后生效</string>
     <string name="music_stereo_off">已关闭，手动切歌后生效</string>
-    <string name="music_stereo_note">“双声道空间音频”会把普通双声道歌曲也加工成环绕声，默认关闭；关闭时也不参与系统的全息音频。5.1、全景声这类多声道歌曲不受它影响，始终能用空间音频。</string>
+    <string name="music_stereo_note">“双声道空间音频”会把普通双声道歌曲也加工成环绕声。系统本来就这样处理的应用（如 QQ音乐）默认打开，其他的默认关闭；关闭时一般也不参与系统的全息音频。5.1、全景声这类多声道歌曲不受它影响，始终能用空间音频。</string>
     <string name="music_template">模板</string>
     <string name="music_template_lead">照着哪个应用的策略来，对上面所有应用生效。</string>
     <string name="music_template_qq">QQ音乐</string>
@@ -81,7 +81,7 @@
     <string name="music_template_heytap">音乐</string>
     <string name="music_template_heytap_note">系统自带的音乐播放器。</string>
     <string name="music_template_netease">网易云音乐</string>
-    <string name="music_template_netease_note">它还在系统的强制混音名单里，可能影响直通。</string>
+    <string name="music_template_netease_note">和 QQ音乐基本相同。</string>
     <string name="music_policy_status">音效策略：%1$s</string>
     <string name="music_lab">实验室功能</string>
     <string name="music_lab_all">44.1 / 48 kHz 也直通</string>
@@ -102,4 +102,7 @@
     <string name="music_common_player">播放器</string>
     <string name="music_remove_app">移除 %1$s</string>
     <string name="music_starting">刚开机，模块还在启动，稍等会自动连上</string>
+    <string name="music_stereo_holo">关闭时仍参与系统的全息音频</string>
+    <string name="music_stock_full">系统已支持</string>
+    <string name="music_stock_part">部分支持</string>
 </resources>

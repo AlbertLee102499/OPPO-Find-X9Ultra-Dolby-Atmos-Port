@@ -1307,7 +1307,7 @@
     .line 453
     iget-object v1, v0, Lorg/lunaris/dolby/info/AudioText;->lines:Ljava/util/List;
 
-    const-string v2, "\u8bf7\u5728 KernelSU \u91cc\u70b9\u8fd9\u4e2a\u6a21\u5757\u7684\u201c\u64cd\u4f5c\u201d\uff0c\u770b\u201c\u97f3\u9891\u4fe1\u606f\u201d\u4e00\u884c\u3002"
+    const-string v2, "\u8bf7\u5728 KernelSU \u91cc\u6253\u5f00\u8fd9\u4e2a\u6a21\u5757\u7684\u9875\u9762\uff0c\u770b\u201c\u97f3\u9891\u4fe1\u606f\u201d\u4e00\u884c\u3002"
 
     invoke-interface {v1, v2}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 

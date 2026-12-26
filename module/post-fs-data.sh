@@ -12,6 +12,7 @@ rm -f "$R/refuse" "$R/refuse.boot" "$R/info-full"
 echo "$(boot_id) $(enhance_setting)" > "$R/enhance.boot"
 # ColorOS 音乐增强：和杜比互不依赖，放在最前面，杜比这次不启用也照常准备
 if enhance_on; then /system/bin/sh "$EN/post-fs-data.sh" >/dev/null 2>&1; echo "ENHANCE post-fs-data"; else enhance_off_status; echo "ENHANCE off"; fi
+touch "$M/skip_mount" || exit 1
 P=$(preinit_dir)
 # 临时 root：KernelSU 是开机后才装上的，init 不认识本模块的早期检查（initrc 没加载），这时的 post-fs-data
 # 也是开机后才跑。早期检查没机会运行，但元模块（NoMount / Hybrid Mount 等）随后仍会加载模块文件——
@@ -26,25 +27,44 @@ if [ -z "$(getprop init.svc.mio-dolby-early)" ] && [ ! -e "$M/disable" ] && [ -z
     exit 0
 fi
 if ! is_active; then
-    touch "$M/skip_mount"
     echo "SKIP $(cat "$P/skip" 2>/dev/null)"
     exit 0
 fi
 problem=$(mount_problem)
 if [ -n "$problem" ]; then
-    touch "$M/skip_mount"
     echo "$problem" > "$R/refuse"
     boot_id > "$R/refuse.boot"
     echo "REFUSE $problem"
     exit 0
 fi
-# 文件标签决定杜比进程能否读取，每次加载前重设一遍
+# 文件标签决定杜比进程能否读取，每次加载前重设一遍；同一种标签的一次设完，这时系统在等
 tab=$(printf '\t')
 bad=0
+set --
 while IFS="$tab" read -r source target size label; do
-    chcon "$label" "$M/$source" || bad=$((bad+1))
+    set -- "$@" "$target" "$M/$source"
 done < "$M/files.tsv"
-rm -f "$M/skip_mount"
+while read -r label list; do
+    [ -z "$label" ] || chcon "$label" $list || bad=$((bad+1))
+done <<EOF
+$(awk -F'\t' -v m="$M/" '{ f[$4] = f[$4] " " m $1 } END { for (l in f) print l f[l] }' "$M/files.tsv")
+EOF
+if nm_scoped; then
+    if [ "$#" -gt 0 ] && nm_add_system "$@"; then
+        echo "NOMOUNT 只给系统进程 UID=$NM_SYS_UID files=$(($#/2))"
+    elif nm_remove $(cut -f2 "$M/files.tsv"); then
+        # 按 UID 的规则没加上：撤干净，退回对所有进程生效的老办法，由 NoMount 稍后加载
+        rm -f "$M/skip_mount"
+        echo 'NOMOUNT 按 UID 注册失败，改为对所有进程生效'
+    else
+        echo "NoMount 静态规则注册失败 UID=$NM_SYS_UID files=$(($#/2))" > "$R/refuse"
+        boot_id > "$R/refuse.boot"
+        echo "REFUSE $(cat "$R/refuse")"
+        exit 1
+    fi
+else
+    rm -f "$M/skip_mount"
+fi
 # 双声道进空间音频：库替换了才打开系统开关；开关不写进系统，重启后按设置重来
 if [ "$(conf STEREO_SPAT)" != 0 ] && grep -q '/libOplusSpatializerAidl\.so	' "$M/files.tsv"; then
     rp=/data/adb/ksu/bin/resetprop

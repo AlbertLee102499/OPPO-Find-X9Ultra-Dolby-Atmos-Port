@@ -54,8 +54,8 @@
     <string name="hrir_fabian_desc">FABIAN: modelled on a real head, with torso. More natural up/down; slightly dark around 8 kHz. Non-commercial data.</string>
     <string name="hrir_footer">Only the direct sound changes; the room stays stock. Reconnect your headphones after switching. Needs the NoMount metamodule.</string>
     <string name="hrir_changed">Switched: disconnect and reconnect your headphones to apply</string>
-    <string name="hrir_not_applied">Not applied yet (see the module\'s action status). Reboot, or pick it again</string>
-    <string name="hrir_failed">Switch failed, still on the previous setting. The module\'s action status shows why (e.g. this phone\'s stock room model is not adapted yet)</string>
+    <string name="hrir_not_applied">Not applied yet (see the module\'s page in KernelSU). Reboot, or pick it again</string>
+    <string name="hrir_failed">Switch failed, still on the previous setting. The module\'s page in KernelSU shows why (e.g. this phone\'s stock room model is not adapted yet)</string>
     <string name="hrir_no_helper">The module\'s background helper did not answer: check the module is active and AUDIO_INFO=1</string>
     <string name="glass_autoeq_count">%1$d profiles</string>
     <string name="glass_autoeq_none">No matching profiles</string>
@@ -104,4 +104,26 @@
         <item>vs. off: loud songs -2 dB, quiet parts +8 dB</item>
         <item>vs. off: loud songs unchanged, quiet parts +11 dB</item>
     </string-array>
+    <string name="game_section">Game Atmos</string>
+    <string name="game_title">Dolby Atmos in games</string>
+    <string name="game_on">Active for the games below</string>
+    <string name="game_on_all">Active for every game: this metamodule cannot limit it to a list (NoMount 2.4.0 can)</string>
+    <string name="game_on_other">Active for every game, the list is not used</string>
+    <string name="game_off">Off in the module’s config.conf (ATMOS_GAME=0)</string>
+    <string name="game_not_active">Not active since this boot. %1$s</string>
+    <string name="game_ok">Allowed</string>
+    <string name="game_closed">Could not be allowed; reboot the phone</string>
+    <string name="game_saved">On the list</string>
+    <string name="game_missing">Not installed; open this page once it is</string>
+    <string name="game_excluded">Excluded in NoMount, so it cannot see the module</string>
+    <string name="game_add">Add a game</string>
+    <string name="game_added">Added. Close %1$s completely and open it again</string>
+    <string name="game_added_later">%1$s saved to the list</string>
+    <string name="game_removed">%1$s removed</string>
+    <string name="game_check">Check again</string>
+    <string name="game_checking">Checking, a few seconds…</string>
+    <string name="game_check_none">Runs by itself after every boot</string>
+    <string name="game_dolby_tag">Dolby plug-in</string>
+    <string name="game_footer">Only games added here can turn on Dolby Atmos. Close the game completely, open it again and turn Atmos on in its sound settings; no reboot needed.</string>
+    <string name="game_footer_all">Dolby Atmos also has to be turned on in the game’s sound settings.</string>
 </resources>

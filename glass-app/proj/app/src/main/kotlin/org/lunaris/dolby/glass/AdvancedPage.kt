@@ -165,6 +165,8 @@ fun AdvancedPage(vm: DolbyViewModel, onHeadTrackTabChanged: () -> Unit, listStat
         item { Ac4Section() }
         // 原模块 1.4.0 起：手机自带耳机空间音频的头部模型
         item { HrirSection() }
+        // 原模块 1.7.0 起：游戏杜比全景声只对名单里的游戏放行
+        item { GameSection() }
 
         // 移植版附加：音频信息通知、头部追踪页
         item { SectionHeader(stringResource(R.string.extras_section)) }

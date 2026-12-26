@@ -184,6 +184,8 @@ function policy_close(name, level, first, opening_end, last, end,    value, raw,
             template_count++;
             # The user decides about this one, see stereo_spatial.awk.
             if (name == "spatializer-whitelist") return;
+            # An exception made for NetEase alone: its songs are mixed even before enough of them has arrived.
+            if (name == "force-mix-whitelist") return;
             # Settings for the processes of the model app itself mean nothing for another app.
             if (index(template[section_id], model)) return;
             addition = "";

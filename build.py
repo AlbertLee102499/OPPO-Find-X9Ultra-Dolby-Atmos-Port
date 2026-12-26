@@ -122,6 +122,34 @@ TEXT_FIX = {  # 包内原路径：(改哪种, 应有几处, 改完的校验值)
 }
 DROP = ('system/vendor/lib64/dolbyaidl/', 'system/vendor/etc/audio/', VENDOR_DAX)
 CODECS = 'system/vendor/etc/media_codecs_c2_audio.xml'
+# /vendor/etc 里也不能多出文件名：NoMount 开着“屏蔽隔离进程”时，隔离进程看不到新增的文件，检测软件比较两边的文件名就能发现。
+# 所以杜比解码器并进原厂就有的这份清单。各份主清单（media_codecs*.xml）都引用它，而且就在 media_codecs_c2_audio.xml 前面，解码器的先后不变。
+CODECS_NEW = 'system/vendor/etc/media_codecs_vendor_audio.xml'
+CODECS_STOCK_SHA = '7243761f12b860cd9edc37295f3f3452d159e11249baab8525e59f65f5e392dc'  # 17.0.2.300 的原文件
+CODECS_STOCK = '''<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright (C) 2015-2021 The Linux Foundation. All rights reserved.
+     Not a contribution.
+     Copyright (C) 2012 The Android Open Source Project
+
+     Licensed under the Apache License, Version 2.0 (the "License");
+     you may not use this file except in compliance with the License.
+     You may obtain a copy of the License at
+
+          http://www.apache.org/licenses/LICENSE-2.0
+
+     Unless required by applicable law or agreed to in writing, software
+     distributed under the License is distributed on an "AS IS" BASIS,
+     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     See the License for the specific language governing permissions and
+     limitations under the License.
+-->
+<Included>
+    <Decoders>
+        <MediaCodec name="OMX.google.opus.decoder" type="audio/opus" update="true" rank="100"/>
+        <!-- SimpleOMXComponet based software decoder-->
+    </Decoders>
+</Included>
+'''
 sha = lambda b: hashlib.sha256(b).hexdigest()
 
 # PMA120：音效配置用手机原文件，只加杜比 DAP 一个库、一个效果，其余（含 OPLUS 空间音频）原样保留
@@ -219,10 +247,12 @@ def gamedap_aidl(lib):
     assert sha(b) == GDP_SHA and len(b) == len(lib), sha(b)
     return b
 
-def slim_codecs(xml):
+def merge_codecs(xml):
     blocks = re.findall(r'[ \t]*<MediaCodec name="c2\.dolby\..*?</MediaCodec>\n', xml, re.S)
     assert len(blocks) == 2, blocks
-    return "<?xml version='1.0' encoding='utf-8'?>\n<Included>\n    <Decoders>\n" + ''.join(blocks) + '    </Decoders>\n</Included>\n'
+    end = '    </Decoders>\n'
+    assert sha(CODECS_STOCK.encode()) == CODECS_STOCK_SHA and CODECS_STOCK.count(end) == 1
+    return CODECS_STOCK.replace(end, ''.join(blocks) + end)
 
 def player_rows():
     lib = open(PLAYER, 'rb').read()
@@ -436,7 +466,6 @@ def main():
         b = z.read(s)
         assert sha(b) == h, s
         if s.startswith(DROP): continue
-        if s == CODECS: b = slim_codecs(b.decode()).encode()
         if s == ODM_FX:
             raw_fx = open(os.path.join(HERE, 'stock', 'audio_effects_config.xml'), 'rb').read()
             assert sha(raw_fx) == STOCK['/odm/etc/audio_effects_config.xml'], '手机原音效配置不对'
@@ -451,6 +480,8 @@ def main():
             assert target == '/' + s[len('system/'):] and '/' not in s[len(LIBDIR_OLD):]
             s = LIBDIR_NEW + s[len(LIBDIR_OLD):]; target = '/' + s[len('system/'):]
             assert s not in out, s
+        if s == CODECS:
+            s, target, b = CODECS_NEW, '/' + CODECS_NEW[len('system/'):], merge_codecs(b.decode()).encode(); done.add(CODECS)
         if s == APK_OLD:
             s, target, b = APK_NEW, '/' + APK_NEW[len('system/'):], app['LunarisDolby.apk']; done.add(APK_OLD)
         out[s] = b
@@ -463,7 +494,7 @@ def main():
     out[SPAT_LIB] = stereo_spat(spat_raw)
     # 标签在安装时照手机上的原文件填（customize.sh 替换 @SPATLABEL@）
     rows.append((SPAT_LIB, '/' + SPAT_LIB[len('system/'):], len(out[SPAT_LIB]), '0644', '@SPATLABEL@'))
-    assert done == set(PATCHED) | set(TEXT_FIX) | {APK_OLD}, done
+    assert done == set(PATCHED) | set(TEXT_FIX) | {APK_OLD, CODECS}, done
     for f, (h, s, label) in GAMEDAP_IN.items():   # 游戏杜比
         b = open(os.path.join(GAMEDAP, f), 'rb').read()
         assert sha(b) == h, f
@@ -476,6 +507,7 @@ def main():
     rows.append((GDP_AIDL, '/' + GDP_AIDL[len('system/'):], len(b), '0644', 'u:object_r:vendor_file:s0'))
     assert sha(z.read(VENDOR_DAX)) == sha(out[ODM_DAX]), '两份杜比配置不同，不能只留 odm 那份'
     assert not any(t.startswith(('/system_ext/lib64/dolbyaidl', '/vendor/etc/dolby', '/system_ext/priv-app/LunarisDolby/')) for _, t, *_ in rows)
+    out['skip_mount'] = b''  # 禁止元模块自动注册全局规则
     out['files.tsv'] = ''.join(f'{s}\t{t}\t{n}\t{l}\n' for s, t, n, m, l in rows).encode()
     out['labels.tsv'] = ''.join(f'{s}\t{m}\t{l}\n' for s, t, n, m, l in rows).encode()
     v = ''

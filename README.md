@@ -2,7 +2,7 @@
 
 把 [Andrea-lyz/dolby-pjz110-fix](https://github.com/Andrea-lyz/dolby-pjz110-fix)（一加 13 / PJZ110 的杜比全景声 + 解码器模块）移植到 **OPPO Find X9 Ultra（PMA120）· ColorOS 17 · KernelSU + NoMount**，并附带一套液态玻璃风格的杜比 App 界面。
 
-当前版本：`1.6.0-pma120.13`（同步上游 `1.6.0`，并入 ColorOS 音乐增强 `4.2.1`）。上游原有功能和技术说明见 [README.upstream.md](README.upstream.md)，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：`1.7.0-pma120.1`（同步上游 `1.7.0`，并入 ColorOS 音乐增强 `4.3.0`）。上游原有功能和技术说明见 [README.upstream.md](README.upstream.md)，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 原模块作者：科比；PJZ110 修复与增强：Andrea-lyz；Find X9 Ultra 移植与液态玻璃界面：本仓库。
 
@@ -14,7 +14,9 @@
 - **省电**：扬声器空间音频守护改为事件驱动（音频路由 / 空间音频回调），不再轮询；日志分 3 档。
 - **临时 root 自动应用**：用临时 root（开机后才加载 KernelSU）时，模块装好即可使用，开机完成后自动补应用杜比服务，无需手动执行；这种模式下游戏杜比全景声不生效。
 - **在线更新**：KernelSU 管理器里可直接检查更新（`update.json` 指向本仓库 Release，不会收到上游一加 13 版本）。
-- **并入 ColorOS 音乐增强**：上游 1.6.0 把 88.2 kHz 直通移到了独立模块 [ColorOS-Audio-Policy-Patcher-Enhancer](https://github.com/Andrea-lyz/ColorOS-Audio-Policy-Patcher-Enhancer)（Apache-2.0），本仓库把它的 4.2.1 原样并入 `module/enhance/`：88.2 kHz 起直通（可按播放器指定、带音量补偿）、系统音乐音效名单、高精度重采样。和杜比部分互不依赖，`config.conf` 的 `MUSIC_ENHANCE=0` 可关；安装时自动搬来独立模块的设置并让它卸载。Find X9 Ultra 17.0.2.300 的两个音频策略库与一加 13 逐字节相同，原模块的直通测试用本机原厂库全部通过。需要 NoMount 元模块。
+- **并入 ColorOS 音乐增强**：上游 1.6.0 把 88.2 kHz 直通移到了独立模块 [ColorOS-Audio-Policy-Patcher-Enhancer](https://github.com/Andrea-lyz/ColorOS-Audio-Policy-Patcher-Enhancer)（Apache-2.0），本仓库把它的 4.3.0 并入 `module/enhance/`：88.2 kHz 起直通（可按播放器指定、带音量补偿）、系统音乐音效名单、高精度重采样。和杜比部分互不依赖，`config.conf` 的 `MUSIC_ENHANCE=0` 可关；安装时自动搬来独立模块的设置并让它卸载。Find X9 Ultra 17.0.2.300 的两个音频策略库与一加 13 逐字节相同，原模块的直通测试用本机原厂库全部通过。需要 NoMount 元模块。
+- **游戏全景声名单**：NoMount 2.4.0 起，模块文件只给系统进程看，游戏要在名单里才放行。杜比 App 的“高级”页和 KernelSU 的模块页面都能改，重开游戏生效；第一次安装时自动加入带杜比插件的游戏。旧版 NoMount（2.3.1 起）和其他元模块仍可安装，按老办法对所有应用生效。
+- **解码清单按本机生成**：杜比解码器并进系统自带的 `media_codecs_vendor_audio.xml`，安装时以手机自己的那份为底。
 - **杜比音效核心的内存错误**：放 7.1.4 时音频服务会随机崩溃，根子在原厂 `libswdap.so`（换声道数后缓冲太小、虚拟低音多处理一个声道等）。按指令逐处修补，说明在 `patch/patch_libs.py` 的“补丁 3”；`tests/test_swdap.py` 用模拟器在电脑上直接跑这个库，照手机的操作顺序验证。
 - **响度平衡五档重做**：原来后四档放正常音乐时输出完全一样，而且一打开就固定加 2～4 dB。现在每档都有区别，扬声器和耳机分开调校，不再突然变响。参数和说明在 `LevelerTuning.java`；`tests/test_leveler.py` 在电脑上运行真实的杜比核心和杜比服务，逐档量响度。
 - **App 数据目录标签修复**：系统更新后数据目录 SELinux 标签错乱导致的闪退，开机自动修复。
@@ -54,7 +56,7 @@ python3 tools/package.py proj/app/build/outputs/apk/release/app-release.apk \
 
 ## 安装
 
-从 [Releases](../../releases) 下载模块 zip，在 KernelSU 中安装（需要 NoMount 元模块），重启。
+从 [Releases](../../releases) 下载模块 zip，在 KernelSU 中安装（推荐 NoMount 2.4.0 或更新），重启。用游戏全景声的，重启后在杜比 App 的“高级 → 游戏全景声”里确认游戏在名单里。
 
 ## 免责声明
 

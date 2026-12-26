@@ -21,6 +21,7 @@
 # 应用进程都从 zygote 分出来，zygote 一启动就加载了 libwilhelm，所以必须在 post-fs-data（zygote 之前）设好；
 # audioserver 也在这之后才启动。
 # 用法：atmosgame.sh        按设置设一次（开机时由 post-fs-data.sh 调用）
+#       atmosgame.sh games  只按 games.list 增删游戏的放行规则（WebUI 改名单后调用），不动系统库
 #       atmosgame.sh status 输出 "atmosgame <设置> <现在>"
 M=${0%/*}
 . "$M/common.sh"
@@ -37,6 +38,7 @@ AF_OUT_1=92bd59827012cc78da7907c1cdd6ee61629b35573b083e75ea3472e958ce0b9b      #
 AF_STOCK_2=cd312c7c505b87d0c5e3dabef8e828bded61100a5210bdf7fa72461e125db480    # PJZ110 17.0.2.300 原厂
 AF_OUT_2=1809804c3b7538e43aae54b5745885731dd3bf299c0b30c270a815c272f4bb87      # 改完
 GX=/system_ext/lib64/libgameextimpl.so
+GX_FILE="$M/atmosgame/libgameextimpl.so"
 GX_SHA=31a368f979d6b36df3241ada2acb27f74bf3a8926910250a948eb34db175754c       # 一加 11（PHB110）原厂
 LABEL=u:object_r:system_lib_file:s0
 sha() { set -- $(sha256sum "$1" 2>/dev/null); echo "$1"; }
@@ -57,7 +59,45 @@ if [ "$1" = status ]; then
     exit 0
 fi
 fail() { echo "ATMOS_GAME $v fail $*"; exit 1; }   # 只记在开机日志里；原厂文件不同（如系统更新）属预期
-del() { for f; do timeout 3 "$NM" rule del "$f" >/dev/null 2>&1; done; }
+del() { nm_remove "$@" >/dev/null; }
+
+# 名单里已安装的游戏的 UID。名单为空时不读 packages.list
+game_uids() {
+    grep -qE '^[[:space:]]*[A-Za-z]' "$M/games.list" 2>/dev/null || return 0
+    awk 'FILENAME == ARGV[1] {
+        sub(/\r$/, "")
+        if (NF == 1 && $1 ~ /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/) wanted[$1]=1
+        next
+    }
+    ($1 in wanted) && $2 ~ /^[1-9][0-9]+$/ && $2 >= 10000 && $2 < 4294967295 && !seen[$2]++ {print $2}
+    ' "$M/games.list" /data/system/packages.list
+}
+
+# 让放行规则和名单一致：多的删掉，缺的补上。
+# libgameextimpl.so 由游戏进程自己打开，规则加上后重开游戏就能用，不用重启手机。
+sync_games() {
+    local want have uid rc=0
+    nm_scoped || return 0   # 旧版 NoMount：库对所有应用可见，不用逐个放行
+    want=$(game_uids) || return 1
+    want=" $(echo $want) "
+    have=$(timeout 3 "$NM" rule list) || return 1
+    have=" $(echo $(echo "$have" | sed -n "s|^$GX -> $GX_FILE \[UID: \([0-9][0-9]*\)\]\$|\1|p")) "
+    for uid in $have; do
+        case "$want" in *" $uid "*) ;; *) timeout 3 "$NM" rule del --uid "$uid" "$GX" >/dev/null || rc=1 ;; esac
+    done
+    for uid in $want; do
+        case "$have" in *" $uid "*) ;; *) timeout 3 "$NM" rule add --uid "$uid" "$GX" "$GX_FILE" >/dev/null || rc=1 ;; esac
+    done
+    return "$rc"
+}
+if [ "$1" = games ]; then
+    if timeout 3 "$NM" rule list | grep -qxF "$GX -> $GX_FILE"; then echo 'GAMES all'; exit 0; fi
+    # 档位 3 本次开机没挂上（设置不同、保护触发、系统库变了）：只存名单，下次开机再放行
+    if ! timeout 3 "$NM" rule list | grep -qxF "$GX -> $GX_FILE [UID: $NM_SYS_UID]"; then echo 'GAMES later'; exit 0; fi
+    sync_games || { echo 'GAMES fail'; exit 1; }
+    echo 'GAMES ok'
+    exit 0
+fi
 
 # 改好一份：make 原文件 原厂校验值 生成到哪 应得校验值 改法…（改法：十进制偏移:字节）
 # 返回 2 原文件不对，3 改完校验不对，1 其他出错
@@ -72,16 +112,20 @@ make() {
     done
     [ "$(sha "$m_out.tmp")" = "$m_want" ] && mv -f "$m_out.tmp" "$m_out" || { rm -f "$m_out.tmp"; return 3; }
 }
-# 挂上：mount_rule 目标 文件 应得校验值
+# 挂上：mount_rule 目标 文件 应得校验值 [global]
 mount_rule() {
     chown 0:0 "$2" && chmod 644 "$2" && chcon "$LABEL" "$2" || return 1
-    timeout 3 "$NM" rule add "$1" "$2" >/dev/null 2>&1 || { del "$1"; return 1; }
+    if [ "$4" = global ]; then
+        timeout 3 "$NM" rule add "$1" "$2" >/dev/null 2>&1 || { del "$1"; return 1; }
+    else
+        nm_add_system "$1" "$2" >/dev/null 2>&1 || { del "$1"; return 1; }
+    fi
     [ "$(sha "$1")" = "$3" ] && [ "$(stat -c %C "$1")" = "$LABEL" ] || { del "$1"; return 1; }
 }
 why() { case $1 in 2) echo "$2和适配的版本不同" ;; 3) echo "生成的$2校验不对" ;; *) echo "生成$2出错" ;; esac; }
 
 # 先撤掉旧规则，下面才能读到真正的原厂文件
-del "$L" "$AF" "$GX"
+del "$L" "$AF" "$GX" || fail "撤回旧规则失败"
 [ "$v" != 0 ] || { echo 'ATMOS_GAME 0 ok'; exit 0; }
 
 OUT="$M/atmosgame/libwilhelm$v.so"
@@ -101,10 +145,13 @@ if [ "$v" = 3 ]; then
     esac
     eval "af_stock=\$AF_STOCK_$n af_out=\$AF_OUT_$n"
     make "$AF" "$af_stock" "$AOUT" "$af_out" "1352804:$NOP" "1364172:$NOP" "1383612:$NOP" || fail "$(why $? '系统 AudioFlinger 库')"
-    [ "$(sha "$M/atmosgame/libgameextimpl.so")" = "$GX_SHA" ] || fail '模块里的 libgameextimpl.so 不对'
+    [ "$(sha "$GX_FILE")" = "$GX_SHA" ] || fail '模块里的 libgameextimpl.so 不对'
     [ ! -e "$GX" ] || fail '系统已有 libgameextimpl.so，不覆盖'
     mount_rule "$AF" "$AOUT" "$af_out" || fail 'AudioFlinger 规则没挂上'
-    mount_rule "$GX" "$M/atmosgame/libgameextimpl.so" "$GX_SHA" || { del "$AF"; fail 'libgameextimpl 规则没挂上'; }
+    mount_rule "$GX" "$GX_FILE" "$GX_SHA" || { del "$AF"; fail 'libgameextimpl 规则没挂上'; }
+    sync_games || { del "$AF" "$GX"; fail '游戏放行失败'; }
 fi
-mount_rule "$L" "$OUT" "$want" || { del "$AF" "$GX"; fail 'OpenSL ES 规则没挂上'; }
+# zygote64 预加载 libwilhelm.so，子进程继承其 VMA。限制 UID 后，普通应用查找会触发
+# d_drop() 摘除共享 dentry，导致 /proc/*/maps 显示 (deleted)，故此处保持全局规则。
+mount_rule "$L" "$OUT" "$want" global || { del "$AF" "$GX"; fail 'OpenSL ES 规则没挂上'; }
 echo "ATMOS_GAME $v ok"

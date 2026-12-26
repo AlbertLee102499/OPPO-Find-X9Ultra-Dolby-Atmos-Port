@@ -99,6 +99,48 @@ now=$(sha /odm/etc/audio_effects_config.xml)
 now=$(sha /vendor/etc/audio/sku_canoe/audio_effects_config.xml)
 [ "$now" = "$SKU_STOCK" ] || [ "$now" = "$SKU_OURS" ] || [ "$now" = "$SKU_PREV" ] || fx_abort vendor/etc/audio/sku_canoe/audio_effects_config.xml "$now" '系统音效配置（sku_canoe）与适配版本不同'
 
+# 杜比解码器并进系统原有的 media_codecs_vendor_audio.xml，/vendor/etc 里不多出文件。包里那份按一加 13 的原文件做；
+# 本机的原文件不同就照本机的重新生成。系统的主清单没引用它、或格式不认识时，退回以前的做法（单独一份 media_codecs_c2_audio.xml）。
+VC=vendor/etc/media_codecs_vendor_audio.xml
+C2=vendor/etc/media_codecs_c2_audio.xml
+is_dolby='/<MediaCodec name="c2\.dolby\./'
+codecs_base() { awk "$is_dolby{s=1} !s{print} s&&/<\/MediaCodec>/{s=0}" "$1"; }    # 去掉杜比的（已装本模块时读到的带着）
+codecs_dolby() { awk "$is_dolby{s=1} s{print} s&&/<\/MediaCodec>/{s=0}" "$1"; }
+codecs_included() { # 引用 c2_audio 的主清单都要也引用 vendor_audio
+    n=0
+    for f in /vendor/etc/media_codecs*.xml /odm/etc/media_codecs*.xml; do
+        [ -f "$f" ] && grep -q 'Include href="media_codecs_c2_audio\.xml"' "$f" || continue
+        grep -q 'Include href="media_codecs_vendor_audio\.xml"' "$f" || return 1
+        n=$((n+1))
+    done
+    [ "$n" -gt 0 ]
+}
+codecs_row() { # 新的相对路径：改两份清单里的路径和大小
+    size=$(wc -c < "$MODPATH/system/$1"); size=$((size))
+    awk -F'\t' -v OFS='\t' -v o="system/$VC" -v n="system/$1" -v t="/$1" -v z="$size" '$1 == o { $1 = n; $2 = t; $3 = z } { print }' "$MODPATH/files.tsv" > "$MODPATH/files.tmp" &&
+        mv -f "$MODPATH/files.tmp" "$MODPATH/files.tsv" && sed -i "s|^system/$VC$tab|system/$1$tab|" "$MODPATH/labels.tsv" || abort '写入文件清单失败'
+}
+codecs_dolby "$MODPATH/system/$VC" > "$MODPATH/codecs.dolby"
+codecs_base "$MODPATH/system/$VC" > "$MODPATH/codecs.pack"
+[ "$(grep -c '</MediaCodec>' "$MODPATH/codecs.dolby")" = 2 ] || abort '安装包损坏：解码清单'
+codecs_why=
+if [ ! -f "/$VC" ]; then codecs_why='系统里没有这份清单'
+elif ! codecs_included; then codecs_why='系统的主清单没有引用它'
+elif codecs_base "/$VC" > "$MODPATH/codecs.base"; cmp -s "$MODPATH/codecs.base" "$MODPATH/codecs.pack"; then :
+elif [ "$(grep -c '^[[:space:]]*</Decoders>' "$MODPATH/codecs.base")" -ge 1 ] && grep -q '</Included>' "$MODPATH/codecs.base"; then
+    awk -v add="$MODPATH/codecs.dolby" '!done && /^[[:space:]]*<\/Decoders>/ { while ((getline l < add) > 0) print l; done = 1 } { print }' "$MODPATH/codecs.base" > "$MODPATH/system/$VC" || abort '准备解码清单失败'
+    codecs_row "$VC"
+    ui_print '- 系统的解码清单和一加 13 的不同，已照本机的那份加上杜比'
+else codecs_why='格式不认识'
+fi
+if [ -n "$codecs_why" ]; then
+    rm -f "$MODPATH/system/$VC"
+    { printf '%s\n' "<?xml version='1.0' encoding='utf-8'?>" '<Included>' '    <Decoders>'; cat "$MODPATH/codecs.dolby"; printf '%s\n' '    </Decoders>' '</Included>'; } > "$MODPATH/system/$C2" || abort '准备解码清单失败'
+    codecs_row "$C2"
+    ui_print "- 杜比解码器单独放一份清单（${codecs_why}），功能不受影响"
+fi
+rm -f "$MODPATH/codecs.dolby" "$MODPATH/codecs.pack" "$MODPATH/codecs.base"
+
 # 双声道空间音频（头部追踪）：实验性，默认关闭。开着会把所有双声道都塞进空间音频，
 # 走扬声器时视频可能卡顿/没声音，所以默认不装这个库，要手动开。
 SPAT_T=/odm/lib64/soundfx/libOplusSpatializerAidl.so
@@ -176,16 +218,24 @@ old=$(sed -n 's/^HRIR=\([0-3]\).*/\1/p' "/data/adb/modules/$ID/config.conf" 2>/d
 [ "$old" = 0 ] && grep -q '^version=1.4.0-pma120.1$' "/data/adb/modules/$ID/module.prop" 2>/dev/null && old=2
 [ -z "$old" ] || sed -i "s/^HRIR=.*/HRIR=$old/" "$MODPATH/config.conf"
 
-# 默认不加载；开机检查通过后由 post-fs-data.sh 打开
-touch "$MODPATH/skip_mount"
+# 游戏名单：有就保留；第一次用名单时，先把已安装的、带杜比全景声插件的游戏加进去，不用自己添加
+games="/data/adb/modules/$ID/games.list"
+games_auto=0
+if [ -f "$games" ]; then cp "$games" "$MODPATH/games.list" || abort '保留游戏列表失败'
+else
+    for g in $(dolby_games); do echo "$g" >> "$MODPATH/games.list" && games_auto=$((games_auto+1)); done
+fi
+# 默认不加载，由 post-fs-data.sh 决定怎么加载
+touch "$MODPATH/skip_mount" || abort '无法禁止全局加载'
 [ ! -d "/data/adb/modules/$ID/.runtime" ] || cp -a "/data/adb/modules/$ID/.runtime" "$MODPATH/"
 rm -f "$MODPATH/.runtime/player.off"
 
 ui_print "- 已适配 $model 当前系统（移植版），元模块：$(meta_name)"
+if is_nomount && ! nm_scoped; then ui_print '- NoMount 低于 2.4.0：能用，但模块文件对所有应用可见；更新 NoMount 后只给系统进程看'; fi
 is_nomount || ui_print '- 不是 NoMount：两个系统清单开机后会保留挂载，能被检测软件看到'
 ui_print '- 开机失败一次，下次会自动停用'
 ui_print '- 系统更新后会自动停用，重新安装即可'
-ui_print '- 重启后约 2 分钟，可点“操作”查看状态'
+ui_print '- 重启进桌面后，可在 KernelSU 里打开本模块的页面，查看状态和日志、添加游戏'
 ui_print '- 杜比 App 会在开机并确认稳定后安装'
 if [ -n "$spat_label" ]; then
     ui_print '- 双声道歌曲也能进耳机空间音频（头部追踪），可在 config.conf 里关'
@@ -215,9 +265,13 @@ elif [ "$game" = 3 ] && ! grep -qE "^AF_(STOCK|OUT)_[0-9]+=$(sha /system/lib64/l
     ui_print '- 系统 AudioFlinger 库和适配的版本不同，游戏杜比全景声不改，其他功能照常'
 else
     ui_print '- 游戏（如三角洲行动）可开杜比全景声，由杜比游戏音效渲染（和原生杜比机一样），可在 config.conf 里改'
+    if nm_scoped && [ "$game" = 3 ]; then
+        ui_print '  只对名单里的游戏放行：在杜比 App 的“游戏全景声”或模块页面里添加，重开游戏生效'
+        [ "$games_auto" = 0 ] || ui_print "  已自动加入 $games_auto 个带杜比插件的游戏"
+    fi
     ui_print '  （别在 NoMount 里排除游戏，否则游戏看不到本模块）'
 fi
-# ---- ColorOS 音乐增强（Andrea-lyz 的独立模块 4.2.1，并入 enhance/）--------------------------
+# ---- ColorOS 音乐增强（Andrea-lyz 的独立模块 4.3.0，并入 enhance/）--------------------------
 # 设置按这个顺序找：本模块上一版的 enhance/、独立模块 coloros_music_enhance、更早的 SaltMusicEnhance。
 # 只复制，不动正在用的目录；独立模块在最后一步才打卸载标记，安装失败时它原样保留。
 EN_NEW="$MODPATH/enhance"
@@ -239,14 +293,14 @@ if [ -n "$EN_FROM" ]; then
     for f in .original_multimedia.xml .original_hash .original_meta_audio_policy.xml .original_meta_audio_hash; do
         [ ! -f "$EN_FROM/$f" ] || cp "$EN_FROM/$f" "$EN_NEW/$f" || abort '保留原始策略副本失败'
     done
-    for k in POLICY_TEMPLATE DIRECT_88K DIRECT_VOLUME LAB_DIRECT_ALL RESAMPLER_HQ STEREO_SPATIAL; do
+    for k in POLICY_TEMPLATE DIRECT_88K DIRECT_VOLUME LAB_DIRECT_ALL RESAMPLER_HQ STEREO_SPATIAL STEREO_SPATIAL_OFF; do
         v=$(sed -n "s/^$k=\([A-Za-z0-9_. +-]*\).*/\1/p" "$EN_FROM/config.conf" 2>/dev/null | tail -n 1)
         grep -q "^$k=" "$EN_FROM/config.conf" 2>/dev/null || continue
         case "$k=$v" in
             POLICY_TEMPLATE=qqmusic|POLICY_TEMPLATE=heytap|POLICY_TEMPLATE=netease) ;;
             DIRECT_88K=[01]|LAB_DIRECT_ALL=[01]|RESAMPLER_HQ=[01]) ;;
             DIRECT_VOLUME=off|DIRECT_VOLUME=[-+0-9]|DIRECT_VOLUME=[-+0-9][0-9]|DIRECT_VOLUME=[-+][0-9][0-9]) ;;
-            STEREO_SPATIAL=*) ;;
+            STEREO_SPATIAL=*|STEREO_SPATIAL_OFF=*) ;;
             *) continue ;;
         esac
         sed -i "s/^$k=.*/$k=$v/" "$EN_NEW/config.conf" || abort '保留 ColorOS 音乐增强的设置失败'
@@ -283,7 +337,7 @@ else
 fi
 ui_print '- 想在通知栏看当前音频信息：杜比 App → 高级 → 打开“通知显示音频信息”'
 ui_print "- 出错时自动存档到 $LOGS，可在 config.conf 里关"
-ui_print '- 默认不停用 OPLUS 音效中心，可在 config.conf 里改'
+ui_print '- 默认不停用 OPLUS 音效中心，可在模块页面（WebUI）里停用'
 if [ -n "$LATE_ONLY" ]; then
     ui_print '- 这个 KernelSU 不支持模块启动配置（多见于临时 root）：'
     ui_print '  每次拿到 root、开机完成后自动补应用（会重启一次音频，可能有一两秒无声），不用手动操作'

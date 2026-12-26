@@ -34,6 +34,15 @@ for f in sorted((w / 'smali/org/lunaris/dolby/fix').glob('*.smali')):
         stale.append(f.name)
         if not check: dst.write_text(f.read_text(encoding='utf-8'), encoding='utf-8', newline='\n')
 
+# info/、headtrack/ 的类不自动换（底包里的可能带别的补丁），只核对文字：源码里有、底包里没有的要手工改底包
+strings = lambda f: set(re.findall(r'const-string(?:/jumbo)? \w+, (".*")', f.read_text(encoding='utf-8')))
+for d in ('info', 'headtrack'):
+    for f in sorted((w / 'smali/org/lunaris/dolby' / d).glob('*.smali')):
+        dst = base / 'org/lunaris/dolby' / d / f.name
+        if not dst.exists(): continue   # 单独的后台小程序（SpeakerSpat、SpatialBridge 等），不进 App
+        miss = strings(f) - strings(dst)
+        if miss: print('文字和源码不一致，要手工改：', d, f.name, *[s.encode().decode('unicode_escape') for s in sorted(miss)][:4]); stale.append(f.name)
+
 sys.path.insert(0, str(src)); sys.dont_write_bytecode = True
 import build_app as b
 for x in b.SMALI:

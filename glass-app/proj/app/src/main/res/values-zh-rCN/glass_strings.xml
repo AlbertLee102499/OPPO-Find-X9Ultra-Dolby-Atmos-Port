@@ -54,8 +54,8 @@
     <string name="hrir_fabian_desc">FABIAN：按真人头型取模、带躯干。上下方向感更像真人，8 kHz 附近稍暗；数据仅限非商业使用。</string>
     <string name="hrir_footer">只换直达声部分，房间感不变；换完要断开再连上耳机。需要 NoMount 元模块。</string>
     <string name="hrir_changed">已切换：断开再连上耳机后生效</string>
-    <string name="hrir_not_applied">设置还没生效（原因见模块“操作”里的状态），重启手机或再选一次</string>
-    <string name="hrir_failed">没切成功，仍是之前的设置；原因见模块“操作”里的状态（例如这台手机的原厂房间模型还没适配）</string>
+    <string name="hrir_not_applied">设置还没生效（原因见 KernelSU 里本模块页面的“头部模型”），重启手机或再选一次</string>
+    <string name="hrir_failed">没切成功，仍是之前的设置；原因见 KernelSU 里本模块的页面（例如这台手机的原厂房间模型还没适配）</string>
     <string name="hrir_no_helper">模块的后台小程序没响应：请确认模块已生效、AUDIO_INFO=1</string>
     <string name="glass_autoeq_count">共 %1$d 个配置</string>
     <string name="glass_autoeq_none">没有匹配的配置</string>
@@ -104,4 +104,26 @@
         <item>比关闭时：响的歌 -2 dB，小声内容 +8 dB</item>
         <item>比关闭时：响的歌不变，小声内容 +11 dB</item>
     </string-array>
+    <string name="game_section">游戏全景声</string>
+    <string name="game_title">游戏杜比全景声</string>
+    <string name="game_on">已生效，对下面的游戏放行</string>
+    <string name="game_on_all">已生效。现在的元模块不分应用，所有游戏都能打开；NoMount 更新到 2.4.0 后才按名单放行</string>
+    <string name="game_on_other">已生效，所有游戏都能打开，不看名单</string>
+    <string name="game_off">已在模块的 config.conf 里关闭（ATMOS_GAME=0）</string>
+    <string name="game_not_active">本次开机没有生效。%1$s</string>
+    <string name="game_ok">已放行</string>
+    <string name="game_closed">没有放行成功，请重启手机</string>
+    <string name="game_saved">已在名单里</string>
+    <string name="game_missing">没有安装，装上后打开这个页面就会放行</string>
+    <string name="game_excluded">在 NoMount 里被排除了，看不到模块，打不开全景声</string>
+    <string name="game_add">添加游戏</string>
+    <string name="game_added">已添加，完全退出 %1$s 再打开即可</string>
+    <string name="game_added_later">%1$s 已保存到名单</string>
+    <string name="game_removed">已移除 %1$s</string>
+    <string name="game_check">重新自检</string>
+    <string name="game_checking">正在自检，约几秒…</string>
+    <string name="game_check_none">每次开机进桌面后自动跑一次</string>
+    <string name="game_dolby_tag">带杜比插件</string>
+    <string name="game_footer">加到这里的游戏才能打开杜比全景声。添加后完全退出游戏再打开，并在游戏的声音设置里打开它，不用重启手机。</string>
+    <string name="game_footer_all">还要在游戏的声音设置里打开杜比全景声。</string>
 </resources>

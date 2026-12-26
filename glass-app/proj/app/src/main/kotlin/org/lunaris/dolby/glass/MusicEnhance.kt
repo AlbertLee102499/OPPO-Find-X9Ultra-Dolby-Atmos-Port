@@ -12,7 +12,7 @@ import java.nio.charset.StandardCharsets
 /**
  * “ColorOS 音乐”页和模块之间的通道。
  *
- * 模块里并入了 Andrea-lyz 的“ColorOS 音乐增强”4.2.1（enhance/），它原来的设置界面是 KernelSU 的网页，
+ * 模块里并入了 Andrea-lyz 的“ColorOS 音乐增强”4.3.0（enhance/），它原来的设置界面是 KernelSU 的网页，
  * 网页用 root 跑 enhance/common/webui.sh。杜比 App 没有 root，所以经后台小程序 audioinfo（root）转一道：
  * 发 "enhance <子命令> [参数…]"，小程序只放行字母数字和 . _ + -，再交给模块的 enhance_ui.sh，
  * 它只认 webui.sh 的那几个子命令，webui.sh 自己再逐个核对参数。
@@ -80,8 +80,10 @@ data class MusicState(
     val policyStatus: String = "",
     val policyPending: Boolean = false,
     val apps: List<MusicApp> = emptyList(),
-    /** 音效名单：包名 → 双声道空间音频（"0" / "1" / "system"：系统自己的名单里，关不掉） */
+    /** 音效名单：包名 → 双声道空间音频（"0" / "1"） */
     val policy: List<Pair<String, String>> = emptyList(),
+    /** 系统自己对它做了什么：spatial 双声道空间音频，holo 只有全息音频；没有就不在里面 */
+    val own: Map<String, String> = emptyMap(),
     val playing: List<MusicPlaying> = emptyList(),
 ) {
     val working get() = record == "active"
@@ -95,13 +97,17 @@ data class MusicState(
             val kv = HashMap<String, String>()
             val apps = ArrayList<MusicApp>()
             val policy = ArrayList<Pair<String, String>>()
+            val own = HashMap<String, String>()
             val playing = parsePlaying(lines)
             for (line in lines) {
                 when {
                     line.startsWith("app|") -> line.split('|').let {
                         if (it.size >= 4) apps += MusicApp(it[1], it[2], it[3], it.getOrNull(4)?.toIntOrNull())
                     }
-                    line.startsWith("policy|") -> line.split('|').let { if (it.size >= 3) policy += it[1] to it[2] }
+                    line.startsWith("policy|") -> line.split('|').let {
+                        if (it.size >= 3) policy += it[1] to it[2]
+                        if (it.size >= 4 && it[3].isNotEmpty()) own[it[1]] = it[3]
+                    }
                     line.startsWith("play|") -> Unit
                     '=' in line -> kv[line.substringBefore('=')] = line.substringAfter('=')
                 }
@@ -125,8 +131,17 @@ data class MusicState(
                 policyPending = kv["policypending"] == "1",
                 apps = apps,
                 policy = policy,
+                own = own,
                 playing = playing,
             )
+        }
+
+        /** stock|full 或 part|包名 包名…：系统自己的策略里本来就有的应用 */
+        fun parseStock(lines: List<String>): Map<String, String> = buildMap {
+            for (line in lines) {
+                val f = line.split('|')
+                if (f.size == 3 && f[0] == "stock") f[2].split(' ').filter { it.isNotEmpty() }.forEach { put(it, f[1]) }
+            }
         }
 
         fun parsePlaying(lines: List<String>): List<MusicPlaying> = lines.filter { it.startsWith("play|") }.mapNotNull {

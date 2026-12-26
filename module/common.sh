@@ -4,10 +4,59 @@ OLD_ID=mio_dolby_c17_generated
 TEST_ID=dolby_pjz110_nm  # 之前的测试版，服务同名，不能同时装
 BB=/data/adb/ksu/bin/busybox
 NM_DIR=/data/adb/modules/nomount
-NM_MIN=785
+NM_MIN=785    # 2.3.1：能用的最低版本
+NM_SCOPE=875  # 官方 v2.4.0 的版本码：从它起有 nm rule add --uid / --uid-range
+nm_scope=
 DOLBY_APP=org.lunaris.dolby
 LOGS=/data/adb/$ID/logs
-BASE_DESC='杜比音效和解码，并入 ColorOS 音乐增强（88.2kHz 直通、系统音乐音效名单）。Find X9 Ultra（PMA110 / PMA120）移植版（基于 dolby-pjz110-fix），Android 17，需要元模块（推荐 NoMount 2.3.1 或更新）。'
+BASE_DESC='杜比音效和解码，并入 ColorOS 音乐增强（88.2kHz 直通、系统音乐音效名单）。Find X9 Ultra（PMA110 / PMA120）移植版（基于 dolby-pjz110-fix），Android 17，需要元模块（推荐 NoMount 2.4.0 或更新）。'
+
+# NoMount 2.4.0 起能按 UID 限定规则：杜比的文件只给系统进程（UID 0–9999）看，普通应用看不到。
+# 更旧的 NoMount 和其他元模块没有这个功能，照以前的做法对所有进程生效。
+nm_scoped() {
+    [ -n "$nm_scope" ] || {
+        nm_scope=0
+        if [ "$(readlink -f /data/adb/metamodule 2>/dev/null)" = "$NM_DIR" ]; then
+            nm_scope=$(sed -n 's/^versionCode=\([0-9][0-9]*\)$/\1/p' "$NM_DIR/module.prop" 2>/dev/null | head -n 1)
+            [ "${nm_scope:-0}" -ge "$NM_SCOPE" ] && nm_scope=1 || nm_scope=0
+        fi
+    }
+    [ "$nm_scope" = 1 ]
+}
+NM_SYS_UID=0-9999
+nm_add_system() { # 目标 文件 [目标 文件…]
+    if nm_scoped; then timeout 3 "$NM_DIR/bin/nm" rule add --uid-range "$NM_SYS_UID" "$@"; return; fi
+    while [ "$#" -ge 2 ]; do
+        timeout 3 "$NM_DIR/bin/nm" rule add "$1" "$2" || return 1
+        shift 2
+    done
+}
+nm_del_system() {
+    if nm_scoped; then timeout 3 "$NM_DIR/bin/nm" rule del --uid-range "$NM_SYS_UID" "$1"
+    else timeout 3 "$NM_DIR/bin/nm" rule del "$1"; fi
+}
+
+# 仅撤回本模块的映射。全局规则（含 libwilhelm.so 和旧版规则）无后缀，单 UID 必须按上次实际注册值删除。
+nm_remove() {
+    local rules path arrow real suffix scope rc=0
+    rules=$(timeout 3 "$NM_DIR/bin/nm" rule list) || return 1
+    while read -r path arrow real suffix; do
+        [ "$arrow" = '->' ] || continue
+        case "$real" in "$M"/*) ;; *) continue ;; esac
+        case " $* " in *" $path "*) ;; *) continue ;; esac
+        case "$suffix" in
+            '') timeout 3 "$NM_DIR/bin/nm" rule del "$path" || rc=1 ;;
+            "[UID: $NM_SYS_UID]") timeout 3 "$NM_DIR/bin/nm" rule del --uid-range "$NM_SYS_UID" "$path" || rc=1 ;;
+            "[UID: "*"]")
+                scope=$(printf '%s\n' "$suffix" | sed -n 's/^\[UID: \([0-9][0-9]*\)\]$/\1/p')
+                [ -n "$scope" ] && timeout 3 "$NM_DIR/bin/nm" rule del --uid "$scope" "$path" || rc=1 ;;
+            *) rc=1 ;;
+        esac
+    done <<EOF
+$rules
+EOF
+    return "$rc"
+}
 
 boot_id() { cat /proc/sys/kernel/random/boot_id; }
 
@@ -63,7 +112,7 @@ mount_problem() {
 
 # 读配置，只认 0 和 1
 conf() { sed -n "s/^$1=\([01]\).*/\1/p" "$M/config.conf" 2>/dev/null | tail -n 1; }
-# ColorOS 音乐增强（Andrea-lyz 的独立模块 4.2.1，并入 enhance/；脚本原样，只是从本模块的各阶段调用）
+# ColorOS 音乐增强（Andrea-lyz 的独立模块 4.3.0，并入 enhance/；脚本原样，只是从本模块的各阶段调用）
 EN="$M/enhance"
 enhance_setting() { v=$(conf MUSIC_ENHANCE); echo "${v:-1}"; }
 # 另外又装了独立的 ColorOS 音乐增强（或旧版 SaltMusicEnhance）而且开着：让它来，本模块这份不跑，免得两份抢同一批规则
@@ -113,4 +162,10 @@ SPAT_MARK=/data/adb/$ID/spatial-off-by-module
 spk() {
     CLASSPATH="${SPK_DEX:-$M/spk.dex}" "$BB" timeout 20 /system/bin/app_process /system/bin \
         org.lunaris.dolby.info.SpeakerSpat "$1" 2>/dev/null | tail -n 1
+}
+
+# 已安装的、带杜比全景声插件的游戏，一行一个包名。只认得出把库解压到安装目录的
+dolby_games() {
+    ls -d /data/app/*/*/lib/arm64/libDolbyAtmosRenderer.so 2>/dev/null |
+        sed -n "s|^/data/app/[^/]*/\([A-Za-z0-9_.]*\)-.*|\1|p" | sort -u
 }

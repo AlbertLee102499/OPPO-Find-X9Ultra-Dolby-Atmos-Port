@@ -328,15 +328,17 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
                                 },
                                 showTopSeparator = i > 0,
                             )
-                            val system = stereo == "system"
                             SwitchRow(
-                                title = stringResource(if (system) R.string.music_stereo_system else R.string.music_stereo),
-                                subtitle = null,
+                                title = stringResource(R.string.music_stereo),
+                                subtitle = when (s.own[name]) {
+                                    "spatial" -> stringResource(R.string.music_stereo_system)
+                                    "holo" -> stringResource(R.string.music_stereo_holo)
+                                    else -> null
+                                },
                                 symbol = "dot.radiowaves.left.and.right",
                                 tint = TileColors.surround,
-                                checked = system || stereo == "1",
+                                checked = stereo == "1",
                                 resetKey = revert,
-                                enabled = !system,
                                 onCheckedChange = { on ->
                                     change("stereo", name, if (on) "1" else "0",
                                         done = context.getString(if (on) R.string.music_stereo_on else R.string.music_stereo_off))
@@ -418,8 +420,14 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
         }
     }
 
-    // 选应用
+    // 选应用；音效名单标出系统本来就支持的
     val p = picker
+    val stock by produceState<Map<String, String>>(emptyMap(), p) {
+        if (p == PickerFor.Effect && value.isEmpty()) value = withContext(Dispatchers.IO) { MusicState.parseStock(EnhanceClient.ask("stock")?.lines.orEmpty()) }
+    }
+    val stockFull = stringResource(R.string.music_stock_full)
+    val stockPart = stringResource(R.string.music_stock_part)
+    val playerTag = stringResource(R.string.music_common_player)
     AppPickerSheet(
         visible = p != null,
         title = stringResource(if (p == PickerFor.Effect) R.string.music_add_app else R.string.music_add_player),
@@ -433,6 +441,14 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
             }
         },
         onDismiss = { picker = null },
+        tag = { a ->
+            when {
+                p == PickerFor.Effect && stock[a.name] == "full" -> stockFull
+                p == PickerFor.Effect && stock[a.name] == "part" -> stockPart
+                a.player -> playerTag
+                else -> null
+            }
+        },
     )
 }
 
@@ -675,12 +691,16 @@ fun AppIcon(name: String, size: Int = 30) {
 }
 
 @Composable
-private fun AppPickerSheet(
+fun AppPickerSheet(
     visible: Boolean,
     title: String,
     has: (String) -> Boolean,
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
+    /** 右边的小标签；返回 null 不显示 */
+    tag: (InstalledApp) -> String?,
+    /** 排在最前面的 */
+    first: (InstalledApp) -> Boolean = { false },
 ) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
@@ -704,7 +724,7 @@ private fun AppPickerSheet(
             )
             val list = installed
             val q = query.trim().lowercase()
-            val found = list?.filter { !has(it.name) && (it.label.lowercase().contains(q) || it.name.lowercase().contains(q)) }
+            val found = list?.filter { !has(it.name) && (it.label.lowercase().contains(q) || it.name.lowercase().contains(q)) }?.sortedBy { !first(it) }
             Text(
                 when {
                     list == null -> stringResource(R.string.music_reading_apps)
@@ -721,9 +741,9 @@ private fun AppPickerSheet(
                         title = a.label,
                         subtitle = a.name,
                         leading = { AppIcon(a.name) },
-                        trailing = if (a.player) {
-                            { Text(stringResource(R.string.music_common_player), style = IosTypography.caption1, color = GlasmioTheme.colors.secondaryContent) }
-                        } else null,
+                        trailing = tag(a)?.let { text ->
+                            { Text(text, style = IosTypography.caption1, color = GlasmioTheme.colors.secondaryContent) }
+                        },
                         onClick = { onPick(a.name) },
                         showTopSeparator = i > 0,
                     )

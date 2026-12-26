@@ -70,10 +70,10 @@
     <string name="music_add_app">Add app</string>
     <string name="music_keep_one">Keep at least one app</string>
     <string name="music_stereo">Stereo spatial audio</string>
-    <string name="music_stereo_system">Stereo spatial audio is turned on by the system</string>
+    <string name="music_stereo_system">The system does this by itself; switched off, the app also leaves holographic audio</string>
     <string name="music_stereo_on">On. Change songs to hear it</string>
     <string name="music_stereo_off">Off. Change songs to hear it</string>
-    <string name="music_stereo_note">“Stereo spatial audio” turns ordinary stereo songs into surround, off by default; off also keeps the app out of the system’s holographic audio. Multichannel songs such as 5.1 or Atmos are not affected and can always use spatial audio.</string>
+    <string name="music_stereo_note">“Stereo spatial audio” turns ordinary stereo songs into surround. It starts on for apps the system already treats this way (such as QQ Music) and off for the rest; off usually also keeps the app out of the system’s holographic audio. Multichannel songs such as 5.1 or Atmos are not affected.</string>
     <string name="music_template">Template</string>
     <string name="music_template_lead">Whose policy the apps above copy. Applies to all of them.</string>
     <string name="music_template_qq">QQ Music</string>
@@ -81,7 +81,7 @@
     <string name="music_template_heytap">Music (ColorOS)</string>
     <string name="music_template_heytap_note">The system’s own music player.</string>
     <string name="music_template_netease">NetEase Cloud Music</string>
-    <string name="music_template_netease_note">Also on the system’s forced-mixer list, which may affect direct output.</string>
+    <string name="music_template_netease_note">Much the same as QQ Music.</string>
     <string name="music_policy_status">Effect policies: %1$s</string>
     <string name="music_lab">Lab</string>
     <string name="music_lab_all">Direct for 44.1 / 48 kHz too</string>
@@ -102,4 +102,7 @@
     <string name="music_common_player">Player</string>
     <string name="music_remove_app">Remove %1$s</string>
     <string name="music_starting">The phone has just started and the module is still loading. This page will connect by itself</string>
+    <string name="music_stereo_holo">Still takes part in the system’s holographic audio while off</string>
+    <string name="music_stock_full">Supported</string>
+    <string name="music_stock_part">Partly</string>
 </resources>

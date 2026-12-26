@@ -264,12 +264,12 @@
     if-eqz p4, :cond_3d
 
     .line 119
-    const-string p0, "\n\u6ca1\u5207\u6210\u529f\uff08\u8be6\u89c1\u6a21\u5757\u201c\u64cd\u4f5c\u201d\u91cc\u7684\u72b6\u6001\uff09\uff0c\u4ecd\u662f\u4e4b\u524d\u7684\u8bbe\u7f6e"
+    const-string p0, "\n\u6ca1\u5207\u6210\u529f\uff08\u8be6\u89c1\u6a21\u5757\u9875\u9762\u91cc\u7684\u201c\u5934\u90e8\u6a21\u578b\u201d\uff09\uff0c\u4ecd\u662f\u4e4b\u524d\u7684\u8bbe\u7f6e"
 
     goto :goto_3f
 
     :cond_3d
-    const-string p0, "\nSwitch failed; see the module action for details"
+    const-string p0, "\nSwitch failed; see the module page for details"
 
     :goto_3f
     invoke-virtual {v2, p0}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
