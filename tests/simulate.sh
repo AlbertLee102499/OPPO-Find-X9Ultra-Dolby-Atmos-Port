@@ -157,6 +157,15 @@ case " $* " in *' OplusSpatEffect_AIDL:D '*) # 空间音频日志：放完一遍
   fi
   exit ;;
 esac
+case " $* " in *' -s DolbyField:I '*) # 杜比核心：-d 是翻旧的；不带 -d 时，属性变了才回一行
+  case " $* " in *' -d '*) cat "$ROOT/field.old" 2>/dev/null; exit ;; esac
+  [ -e "$ROOT/field.play" ] || exit
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    if grep -q '^debug.mio.dolby.field=[0-9]' "$ROOT/props"; then cat "$ROOT/field.play"; exit; fi
+    /usr/bin/sleep 0.1
+  done
+  exit ;;
+esac
 case " $* " in *' -s AudioMixer '*) # 游戏杜比自检：边放边收，不能用 -d
   case " $* " in *' -d '*) exit ;; esac
   echo $$ > "$ROOT/live.pid"
@@ -583,9 +592,47 @@ echo 测试原因 > "$P/blocked"; : > "$P/rebooted"; start_boot; early; snap
 ok 'WebUI：没启用时说明原因，不逐项报错' 'grep -q "^active.no.保护已触发：测试原因" "$W/st" && grep -q "^blocked.测试原因" "$W/st" && ! grep -q "^item.feature" "$W/st"'
 ui unblock; start_boot; early
 ok 'WebUI：解除保护后下次开机恢复' 'bound && [ ! -e "$P/blocked" ] && [ ! -e "$P/rebooted" ]'
-ok 'WebUI：日志各节都在' '[ "$(ui logs | grep -c "^—— ")" = 13 ]'
-sums() { (cd "$ROOT" && find . -type f ! -name calls ! -name logcat.args ! -name pmlog -exec sha256sum {} + | sort); }
+ok 'WebUI：日志各节都在' '[ "$(ui logs | grep -c "^—— ")" = 14 ]'
+# 问核心用的那个属性不算
+sums() { (cd "$ROOT" && find . -type f ! -name calls ! -name logcat.args ! -name pmlog ! -name props ! -name setprops -exec sha256sum {} + | sort; grep -v '^debug.mio.dolby.field=' props); }
 ok 'WebUI：看状态、看日志都不改任何文件' 'sums > "$W/before"; ui state > /dev/null; ui logs > /dev/null; sums | cmp - "$W/before"'
+
+# WebUI 诊断里的虚拟低音、声场扩展：App 存的设置 + 核心的回应
+svc; bash "$D/service.sh"
+app="$ROOT/data/user_de/0/org.lunaris.dolby/shared_prefs"; mkdir -p "$app"
+prefs() { # 文件，后面每个参数一行
+  local f="$app/$1.xml"; shift
+  { echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>"; echo '<map>'; printf '    %s\n' "$@"; echo '</map>'; } > "$f"
+}
+core() { sed -i '/^debug.mio.dolby.field=/d' "$ROOT/props"; rm -f "$ROOT/field.play" "$ROOT/field.old"; [ -z "$1" ] || echo "play $1 fs=48000 ch=2 vbm=3 $2" > "$ROOT/field.play"; snap; }
+core
+ok '诊断：什么都没设过，按场景默认，不算出错' 'it feature good 虚拟低音 "“动态”场景：外放“原厂”" && it feature off 声场扩展 "“动态”场景：外放“标准”，耳机“关闭”$"'
+prefs dolby_prefs '<boolean name="dolby_enable" value="true" />' '<string name="dolby_profile">2</string>'
+prefs profile_2 '<boolean name="dolby_virtual_bass" value="true" />' '<int name="dolby_virtual_bass_level" value="3" />' '<int name="dolby_speaker_width" value="3" />' '<int name="dolby_headphone_width" value="1" />' '<boolean name="dolby_bass" value="false" />'
+core
+ok '诊断：没在放歌时只显示设置，并说明怎么看' 'it feature good 虚拟低音 "“音乐”场景：外放“最强”。现在没在放歌.*放着歌再打开" && it feature good 声场扩展 "“音乐”场景：外放“最宽”，耳机“较宽”。现在没在放歌"'
+core 'code=115 out=0' 'low=-25 add=-22'
+ok '诊断：外放放歌时，显示核心正在用的和加了多少' 'it feature good 虚拟低音 "“音乐”场景：外放“最强”，核心正在处理：刚才这一秒低音 -25 dB，加上的谐波 -22 dB" && it feature good 声场扩展 "“音乐”场景：外放“最宽”，耳机“较宽”。现在是外放，核心正在用“最宽”"'
+ok '诊断：临时文件用完就删' '! ls "$D/.runtime/" | grep -q field'
+core 'code=115 out=0' 'low=-95 add=-90'
+ok '诊断：这一秒没有低音就直说' 'it feature good 虚拟低音 ".*刚才这一秒没什么低音"'
+core 'code=121 out=1' 'low=-120 add=-120'
+ok '诊断：接着耳机' 'it feature good 虚拟低音 ".*现在接着耳机，虚拟低音只在外放时起作用" && it feature good 声场扩展 ".*现在接着耳机，核心正在用“较宽”"'
+core 'code=100 out=0' 'low=-120 add=-120'
+ok '诊断：核心用的和设置不同，会指出来' 'it feature bad 虚拟低音 ".*但核心用的是“原厂”" && it feature bad 声场扩展 ".*但核心给外放用的是“标准”"'
+core; echo 'play code=115 out=0 fs=48000 ch=2 vbm=3 low=-30 add=-27' > "$ROOT/field.old"; snap
+ok '诊断：核心没马上回应，就看最近 15 秒的日志' 'it feature good 虚拟低音 ".*低音 -30 dB，加上的谐波 -27 dB" && grep -q -- "-d -T [0-9][0-9]-[0-9][0-9] [0-9:]*.000 -s DolbyField:I" "$ROOT/logcat.args"'
+ui logs > "$W/st"
+ok '诊断：日志里有原始设置和核心的回应' 'grep -q "^当前场景 2，杜比开关 true" "$W/st" && grep -q "^场景 2 音乐： virtual_bass=true virtual_bass_level=3 speaker_width=3 headphone_width=1 bass=false$" "$W/st" && grep -q "^核心现在：play code=115 out=0" "$W/st"'
+prefs profile_2 '<boolean name="dolby_bass" value="false" />'; core
+ok '诊断：没单独设过虚拟低音时跟着低音增强' 'it feature off 虚拟低音 "“音乐”场景：外放没开"'
+prefs profile_2 '<boolean name="dolby_bass" value="false" />' '<int name="dolby_virtual_bass_level" value="2" />'; core 'code=102 out=0' 'low=-28 add=-28'
+ok '诊断：选过强度就算开着' 'it feature good 虚拟低音 "“音乐”场景：外放“强”，核心正在处理"'
+prefs dolby_prefs '<boolean name="dolby_enable" value="false" />' '<string name="dolby_profile">2</string>'; core
+ok '诊断：杜比关着' 'it feature off 虚拟低音 "杜比音效关着" && it feature off 声场扩展 "杜比音效关着"'
+prefs dolby_prefs '<string name="dolby_profile">x;rm</string>'; core 'code=abc;x out=0' ''
+ok '诊断：读到不认识的内容也不出错' 'it feature good 虚拟低音 "“动态”场景：外放“原厂”。现在没在放歌" && grep -q "^oplus" "$W/st"'
+
 svc; bash "$D/service.sh"; up="$ROOT/data/adb/modules_update/dolby_pjz110_fix"
 frozen() { sed -n 's/^FREEZE_OPLUS=//p' "$1/config.conf"; }
 ok 'WebUI：显示音效中心开着' 'ui state | grep -qx "$(printf "oplus\ton")"'
@@ -983,7 +1030,7 @@ ok '解码清单：杜比那两段和原模块一样' '[ "$(unzip -p "$ZIP" $MC 
 ok '补丁：AC4 解码器是补好的' '[ "$(in_zip $AC4)" = 2b22e8c322b8c7994571e97ab1b842e4e8555d47ab79bc6b77742ebd6ddee072 ]'
 ok '补丁：解码器那个库是补好的' '[ "$(in_zip $HAL)" = 53b86a55f9a43dd7fdf0cdf4441db5746d7e7102a2bba1e1b97f74fe8b320e04 ]'
 ok '补丁：杜比服务按输出送声场设置（两份都补了）' '[ "$(in_zip system/vendor/lib64/libdlbdsservice.so)" = ba8834d7cfe0e1daf1a6a67d704bea841de83b544979d9639b9b9ca7334f73fb ] && [ "$(in_zip system/system_ext/lib64/libdlbdsservice_dolby.so)" = 993544ed40b0bc408a78c586cef6d8b3bdb1f0919dbaa7021367cfd4df32668d ]'
-ok '补丁：杜比音效核心是补好的' '[ "$(in_zip $SWDAP)" = 8d711c6f1027bc34f746d07df1872cf746ed04e91d76998b69c3a1ce2b140d7d ]'
+ok '补丁：杜比音效核心是补好的' '[ "$(in_zip $SWDAP)" = d4d4436ef09440d5622c5051b9a56518907f881c435ca992b1250c9210a0b809 ]'
 # AC4 解码器改过的地方（从 0 数的 4 字节，每处都得改到）：代码段大小 2 处（0x140、0x148）、
 # 两条调用（崩溃修复，0x2cf3cc、0x2cf4f0）、多声道/7.1.4 9 处、客户端只留 2 声道地方的 7 处；另外只有代码段末尾的补丁代码（0x2e25c0 起 6712 字节）
 ac4_diff_ok() {

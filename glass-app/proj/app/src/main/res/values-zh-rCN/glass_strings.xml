@@ -129,7 +129,8 @@
     <string name="vbass_title">虚拟低音</string>
     <string name="vbass_summary">喇叭放不出的低频换成谐波，听着更有低音</string>
     <string name="vbass_standard">原厂</string>
-    <string name="vbass_strong">加强</string>
+    <string name="vbass_strong">较强</string>
+    <string name="vbass_stronger">强</string>
     <string name="vbass_max">最强</string>
     <string name="field_title">声场扩展</string>
     <string name="field_speaker_summary">拉开左右声道，人声会退后；开着虚拟沉浸音频时更宽</string>

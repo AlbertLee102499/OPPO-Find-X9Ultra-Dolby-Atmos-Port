@@ -1,101 +1,25 @@
 /*
- * 声场扩展和虚拟低音强度，放在杜比音效核心 libswdap.so 里两段只打调试日志的函数上（说明见 patch_libs.py 的“补丁 4”）。
- *
- * App 能写的参数里没有扬声器夹角和虚拟低音增益。借用 113 号参数（核心里叫 vssd，耳机环绕的“声源距离”）带过来：
- * 它按输出分别存，服务收 4～160；原来的值不超过 64，而且用我们这份调音文件时改了没有任何变化。
- *   不超过 99      原来的意思
- *   100 + 宽度*4 + 低音   扬声器：宽度 0～3 对应前方扬声器夹角 原值 / 14 / 10 / 7 度（夹角越小，越往外推）；
- *                          低音 0～2 对应虚拟低音总增益 原值 / +6 / +15 dB（原值 -10.7 dB，0 dB 的上限另外去掉了）；
- *                          同时和耳机一样压低中间声道，所以不开虚拟环绕也有效
- *   120 + 宽度     耳机：只把中间声道压低 0 / 20% / 35% / 50%，200 Hz 以下不动
- *
- * 处理实例（Dap2Process）加长 24 字节放状态，另用 0x12c 处没人用的 4 字节放档位（构造时一起清零）。
+ * 声场扩展和虚拟低音强度在杜比音效核心 libswdap.so 里的三个入口（说明见 patch_libs.py 的“补丁 4”，编码见 swdap_field.c）。
+ * 前两段占用两个只打调试日志的函数。处理实例（Dap2Process）加长了一段放状态，另用 0x12c 处没人用的 4 字节放档位（构造时一起清零）。
  */
 CODE  = 0x12c       // 档位，0 表示没设过
-LP    = 0x2f8       // float 中间声道的低频
-DIP   = 0x2fc       // float 中间声道现在压低多少（逐渐靠近目标，不会咔哒响）
-ANGLE = 0x300       // 调音文件里的夹角
-GAIN  = 0x304       // 调音文件里的虚拟低音总增益
-TMP   = 0x308       // 换掉的值
-GAIN1 = 96          // “加强”“最强”的虚拟低音总增益，1/16 dB
-GAIN2 = 240
+LP    = 0x2f8       // float 中间声道的低频；后面 4 字节是现在压低多少（逐渐靠近目标，不会咔哒响）
 
-/* 一、Dap2Process::setParam 检查完参数之后跳进来：x19 = this，w20 = 标签，x22 = 值，w21 = 个数 */
+/* 一、Dap2Process::setParam 检查完参数之后跳进来：x19 = this，w20 = 标签，x22 = 值，w21 = 个数。
+ *     后面的代码只用 x19～x22、x25，其他寄存器可以随便用 */
     .section .text.param, "ax"
     .globl hook_param
 hook_param:
-    ldr     w12, [x19, #CODE]
-    ldr     w9, [x22]
-    sub     w13, w12, #100
-    mov     w8, #0x6664             // "dfsa"
-    movk    w8, #0x6173, lsl #16
-    cmp     w20, w8
-    b.eq    angle
-    mov     w8, #0x6276             // "vbog"
-    movk    w8, #0x676f, lsl #16
-    cmp     w20, w8
-    b.eq    gain
-    mov     w8, #0x7376             // "vssd"
-    movk    w8, #0x6473, lsl #16
-    cmp     w20, w8
-    b.ne    back
-    cmp     w9, #100
-    b.ge    1f
-    cbz     w12, back               // 没用过新档位，照原来的走
-    mov     w9, #100
-1:  cbnz    w12, 2f
-    str     xzr, [x19, #LP]
-2:  str     w9, [x19, #CODE]
-    sub     w13, w9, #100
-    ldr     w9, [x19, #ANGLE]
-    bl      pick_angle
-    ldr     x0, [x19, #0x30]
-    mov     w1, w9
-    bl      set_angle
-    ldr     w13, [x19, #CODE]
-    sub     w13, w13, #100
-    ldr     w9, [x19, #GAIN]
-    bl      pick_gain
-    ldr     x0, [x19, #0x30]
-    mov     w1, w9
-    bl      set_gain
-    mov     w21, wzr
-    b       done                    // 返回 0
-angle:
-    str     w9, [x19, #ANGLE]
-    bl      pick_angle
-    b       3f
-gain:
-    str     w9, [x19, #GAIN]
-    bl      pick_gain
-3:  str     w9, [x19, #TMP]
-    add     x22, x19, #TMP
-back:
+    mov     x0, x19
+    mov     w1, w20
+    mov     x2, x22
+    bl      field_param
+    cbz     x0, 1f
+    mov     x22, x0
     mov     w8, #0x616c             // 被占掉的那条
     b       resume
-
-/* w13 = 档位 - 100，w9 = 原值 -> w9。不是扬声器的档位就不变 */
-pick_angle:
-    cmp     w13, #15
-    b.hi    4f
-    lsr     w10, w13, #2
-    cbz     w10, 4f
-    mov     w11, #0x0e00            // 0, 14, 10, 7
-    movk    w11, #0x070a, lsl #16
-    lsl     w10, w10, #3
-    lsr     w9, w11, w10
-    and     w9, w9, #0xff
-4:  ret
-pick_gain:
-    cmp     w13, #15
-    b.hi    4b
-    ands    w10, w13, #3
-    b.eq    4b
-    cmp     w10, #1
-    mov     w9, #GAIN1
-    mov     w11, #GAIN2
-    csel    w9, w9, w11, eq
-    ret
+1:  mov     w21, wzr                // 处理完了，返回 0
+    b       done
 
 /* 二、处理完一段声音之后（原来的 dumpMIMetadata）：x0 = this，x20 = 输出。只处理双声道 float */
     .section .text.wide, "ax"
@@ -173,3 +97,23 @@ hook_wide:
     b.ne    3b
 8:  stp     s0, s1, [x14]
 9:  ret
+
+/* 三、Dap2Process::process 里原来的 bl dap_cpdp_prepare 改到这里：x19 = this，x21 = 输入。先加低音谐波，再照原来的参数去 prepare */
+    .section .text.pre, "ax"
+    .globl hook_pre
+hook_pre:
+    stp     x29, x30, [sp, #-0x50]!
+    mov     x29, sp
+    stp     x0, x1, [sp, #0x10]
+    stp     x2, x3, [sp, #0x20]
+    stp     x4, x5, [sp, #0x30]
+    stp     x6, x7, [sp, #0x40]
+    mov     x0, x19
+    add     x1, x21, #8
+    bl      bass_pre
+    ldp     x0, x1, [sp, #0x10]
+    ldp     x2, x3, [sp, #0x20]
+    ldp     x4, x5, [sp, #0x30]
+    ldp     x6, x7, [sp, #0x40]
+    ldp     x29, x30, [sp], #0x50
+    b       prepare

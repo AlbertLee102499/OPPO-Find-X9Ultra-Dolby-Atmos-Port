@@ -278,30 +278,31 @@ SWDAP_FIX = [  # 位置、原指令、新指令
     #   1: 输出指针 x0 = **[x20, #0x20]，输入指针 x1 = **[x21, #0x20]，长度 = 帧数 × 每帧字节；不是同一块就 memcpy；返回 0
 ]
 
-# ---------- 补丁 4：声场扩展和虚拟低音强度（swdap_wide.S） ----------
+# ---------- 补丁 4：声场扩展和虚拟低音（swdap_wide.S、swdap_field.c） ----------
 # 占用两段只打调试日志的函数：dumpMIMetadata（vendor.dolby.mi.metadata.log 打开时才打）和“把参数写成文字”
-# （persist.vendor.dolby.loglevel 调高时才用；setParam 里那处补丁 3 已经占掉，getParam 里那处这里跳过）。
-# 不用新档位时：参数和声音都和原来逐位相同（tests/test_wide.py）。
-WIDE_CODE_SHA = 'a24a8333d295a1ec4779c979d7ea77ed10be7c75fd5327e2369249d94994d3bf'
-WIDE_AT, PARAM_AT, PARAM_END = 0x142970, 0x144e9c, 0x144fd0
+# （persist.vendor.dolby.loglevel 调高时才用；setParam 里那处补丁 3 已经占掉，getParam 里那处这里跳过），
+# 以及 dap_cpdp_clear：库里没有任何地方调用它，也没有指针指向它（tests/test_swdap.py 会核对）。
+# 没用过新档位时：参数和声音都和原来逐位相同（tests/test_wide.py）。
+WIDE_CODE_SHA = '3c3033aab9c5acb2b065f2b24a3b45a1209cd06c851b5fd9916ec3ff93f92f49'
+WIDE_AT, PARAM_AT, FIELD_AT = 0x142970, 0x144e9c, 0x1bb8c4
+WIDE_END, PARAM_END, FIELD_END = 0x142a90, 0x144fd0, 0x1bc5c0
 WIDE_FIX = [
-    (0x135b08, '005f8052', '00628052'),   # mov w0, #0x2f8 -> #0x310：Dap2Process 加长 24 字节
+    (0x135b08, '005f8052', '006e8052'),   # mov w0, #0x2f8 -> #0x370：Dap2Process 加长 120 字节
     (0x141540, '7f2a01b9', '7f9600f9'),   # str wzr, [x19, #0x128] -> str xzr：顺带把 0x12c 清零
     (0x1430d4, '882d8c52', '72070014'),   # setParam：mov w8, #0x616c -> b hook_param
     (0x1453b4, 'c80240f9', '14000014'),   # getParam：打日志那段 -> b 0x145404
-    (0x1bf310, 'a87e950a', 'e803152a'),   # 虚拟低音总增益的上限（0 dB）去掉：杜比服务只会发 0 以下的值，不受影响
+    (0x142cd8, '72740494', 'fbe20194'),   # process：bl dap_cpdp_prepare@plt -> bl hook_pre
 ]
 
 def patch_wide(b, code):
     assert sha(code) == WIDE_CODE_SHA, '补丁代码和审过的版本不同'
-    n, = struct.unpack_from('<I', code); wide, param = code[4:4 + n], code[4 + n:]
-    assert n <= 0x142a90 - WIDE_AT and len(param) <= PARAM_END - PARAM_AT
+    n, m = struct.unpack_from('<II', code); wide, param, field = code[8:8 + n], code[8 + n:8 + n + m], code[8 + n + m:]
     for at, old, new in WIDE_FIX:
         o, old, new = va2off(b, at), bytes.fromhex(old), bytes.fromhex(new)
         assert b[o:o + 4] == old and len(new) == 4, hex(at)
         b[o:o + 4] = new
-    for at, c in ((WIDE_AT, wide), (PARAM_AT, param)):
-        o = va2off(b, at); assert b[o:o + 4] == bytes.fromhex('3f2303d5'), hex(at)   # paciasp，函数开头
+    for at, end, head, c in ((WIDE_AT, WIDE_END, '3f2303d5', wide), (PARAM_AT, PARAM_END, '3f2303d5', param), (FIELD_AT, FIELD_END, 'ff8301d1', field)):
+        o = va2off(b, at); assert b[o:o + 4] == bytes.fromhex(head) and len(c) <= end - at, hex(at)   # 确实是那几个函数的开头
         b[o:o + len(c)] = c
 
 # 杜比服务里 113 号参数有个分支：“耳机虚拟化模式”（hvm）不是 1 时，不写给指定的输出，而是改写成 hvrc 的第一个数。

@@ -27,9 +27,31 @@ def fault(fn):
 print('1. 静态检查')
 check('原库就是审过的那份', pl.sha(src) == pl.SWDAP_SHA)
 diff = [i for i in range(len(src)) if src[i] != new[i]]
-ranges = [(at, at + len(bytes.fromhex(n))) for at, _, n in pl.SWDAP_FIX] + [(pl.SWDAP_CALL_AT, pl.SWDAP_CALL_AT + 4), (pl.SWDAP_CODE_AT, 0x262000), (pl.WIDE_AT, 0x142a90), (pl.PARAM_AT, pl.PARAM_END)] + [(at, at + 4) for at, _, _ in pl.WIDE_FIX]
+ranges = [(at, at + len(bytes.fromhex(n))) for at, _, n in pl.SWDAP_FIX] + [(pl.SWDAP_CALL_AT, pl.SWDAP_CALL_AT + 4), (pl.SWDAP_CODE_AT, 0x262000), (pl.WIDE_AT, pl.WIDE_END), (pl.PARAM_AT, pl.PARAM_END), (pl.FIELD_AT, pl.FIELD_END)] + [(at, at + 4) for at, _, _ in pl.WIDE_FIX]
 seg = [i for i in diff if i < 0x1000]     # 程序头里代码段的长度
 check('只改了该改的地方', len(src) == len(new) and all(i in seg or any(a <= i < b for a, b in ranges) for i in diff), '%d 字节' % len(diff))
+def users(lo, hi):
+    """库里有没有地方会用到 lo～hi 这个函数：从外面跳进来的、把它的地址算出来的、存着它地址的"""
+    e = Emu([('libswdap.so', src)], 'packed'); base = e.libs[0].base; out = []; page = {}
+    rx = [p for p in pl.phdrs(src) if p['type'] == 1 and p['flags'] & 1][0]; code = struct.unpack('<%dI' % (rx['fsz'] // 4), e.rd(base + rx['va'], rx['fsz'] // 4 * 4))
+    sx = lambda v, n: v - (1 << n) if v >> (n - 1) else v
+    for k, w in enumerate(code):
+        a = rx['va'] + 4 * k; t = None
+        if w >> 26 & 31 == 5: t = a + 4 * sx(w & 0x3ffffff, 26)                                  # b、bl
+        elif w >> 24 == 0x54 or w >> 25 & 63 == 0x1a: t = a + 4 * sx(w >> 5 & 0x7ffff, 19)       # b.cond、cbz、cbnz
+        elif w >> 25 & 63 == 0x1b: t = a + 4 * sx(w >> 5 & 0x3fff, 14)                           # tbz、tbnz
+        elif w >> 24 & 31 == 16:                                                                 # adr、adrp
+            v = sx((w >> 5 & 0x7ffff) << 2 | w >> 29 & 3, 21)
+            if w >> 31: page[w & 31] = (a & ~0xfff) + (v << 12)
+            else: t = a + v
+        elif w >> 22 == 0x244 and (w >> 5 & 31) in page: t = page[w >> 5 & 31] + (w >> 10 & 0xfff)   # add x, x, #低 12 位
+        if t is not None and lo <= t < hi and not lo <= a < hi: out.append(hex(a))
+    for p in pl.phdrs(src):
+        if p['type'] == 1 and p['flags'] & 2:
+            d = e.rd(base + p['va'], p['fsz'] // 8 * 8); out += ['数据 ' + hex(p['va'] + 8 * k) for k, v in enumerate(struct.unpack('<%dQ' % (len(d) // 8), d)) if lo <= v - base < hi]
+    return out
+u = users(pl.FIELD_AT, pl.FIELD_END); check('新代码占用的 dap_cpdp_clear 没有任何地方用到', not u, u[:4])
+assert users(0x1bf2ec, 0x1bf2ec + 100), '查法不对：虚拟低音总增益的设置函数明明有人用'
 built = sorted(glob.glob(os.path.join(ROOT, 'dist', '*.zip')), key=os.path.getmtime)
 if built: check('最近构建的包里是补好的库', zipfile.ZipFile(built[-1]).read(pl.SWDAP) == new, os.path.basename(built[-1]))
 
@@ -101,7 +123,8 @@ print('7. 随机操作 %g 秒' % secs)
 rnd = random.Random(1); n = blocks = 0; t0 = time.time(); err = None
 R = lambda a, b: lambda: [rnd.randint(a, b)]
 PARAMS = {'dvle': R(0, 1), 'dvla': R(0, 10), 'vmb': R(0, 192), 'mave': R(0, 1), 'beon': R(0, 1), 'beb': R(0, 384), 'deon': R(0, 1), 'dea': R(0, 16), 'ngon': R(0, 1), 'vol': R(-2080, 480), 'preg': R(-2080, 480),
-          'pstg': R(-2080, 480), 'ieon': R(0, 1), 'iea': R(0, 16), 'aoon': R(0, 1), 'plb': R(0, 192), 'dsb': R(0, 96), 'vbm': R(0, 3), 'aron': R(0, 1), 'arod': R(0, 192), 'dom': lambda: rnd.choice([[1, 1, 0], [0, 1, 0], [0, 0, 0]])}
+          'pstg': R(-2080, 480), 'ieon': R(0, 1), 'iea': R(0, 16), 'aoon': R(0, 1), 'plb': R(0, 192), 'dsb': R(0, 96), 'vbm': R(0, 3), 'aron': R(0, 1), 'arod': R(0, 192), 'dom': lambda: rnd.choice([[1, 1, 0], [0, 1, 0], [0, 0, 0]]),
+          'vssd': lambda: [rnd.choice([4, 32, 64] + list(range(100, 116)) + list(range(120, 124)))], 'dfsa': R(5, 30), 'vbog': R(-480, 0)}
 some = lambda: [(k, PARAMS[k]()) for k in sorted(rnd.sample(list(PARAMS), rnd.randint(1, 8)))]
 while time.time() - t0 < secs and not err:
     n += 1; f = Effect(NEW); hist = []
@@ -117,7 +140,7 @@ while time.time() - t0 < secs and not err:
             elif r < .28: do('on')
             elif r < .35: do('device', rnd.choice([2, 4, 8, 0x80, 0x4000, 0x4000000]))
             elif r < .43: do('callback', some())
-            elif r < .45: do('reset')
+            elif r < .45: do('reset'); f.e.props['debug.mio.dolby.field'] = rnd.randint(1, 9)
             elif r < .47: do('release'); do('create'); do('config', rnd.choice([STEREO, S714])); do('device', SPEAKER); do('on')
             else: k = rnd.randint(1, 4); do('play', k, rnd.choice([960, 960, 960, 192, 480, 240, 1920, 1024, 17])); blocks += k
     except Fault as x: err = '%s\n     最近的操作：%s' % (x, hist[-6:])

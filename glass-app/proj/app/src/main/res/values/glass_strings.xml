@@ -129,7 +129,8 @@
     <string name="vbass_title">Virtual bass</string>
     <string name="vbass_summary">Turns lows the speaker cannot play into harmonics</string>
     <string name="vbass_standard">Stock</string>
-    <string name="vbass_strong">Strong</string>
+    <string name="vbass_strong">Light</string>
+    <string name="vbass_stronger">Strong</string>
     <string name="vbass_max">Max</string>
     <string name="field_title">Soundstage</string>
     <string name="field_speaker_summary">Spreads left and right; vocals step back. Wider with virtual surround on</string>

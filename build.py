@@ -97,7 +97,7 @@ DDP_MAX = [  # 两处调用 setMaxOutChannelCount（虚表 0xa8）的位置和�
 ]
 PATCHED = {  # 打完补丁后应有的校验值，见 patch/patch_libs.py
     patch_libs.AIDL: '4ea073f978f64c61e6cc0fad5ae16111c1eb905812cd291599a5c4a177dca5e9',    # 换设备时转告杜比音效核心
-    patch_libs.SWDAP: '8d711c6f1027bc34f746d07df1872cf746ed04e91d76998b69c3a1ce2b140d7d',   # 杜比音效核心自带的内存错误（播放 7.1.4 时音频服务崩溃）
+    patch_libs.SWDAP: 'd4d4436ef09440d5622c5051b9a56518907f881c435ca992b1250c9210a0b809',   # 杜比音效核心自带的内存错误（播放 7.1.4 时音频服务崩溃）
     patch_libs.DMSHAL: '53b86a55f9a43dd7fdf0cdf4441db5746d7e7102a2bba1e1b97f74fe8b320e04',  # 解码器问设备时，答案从 HIDL 管理服务取；空间音频在处理双声道时不加环绕
     DDPDEC: '1f8b6b678fb13c3156d94945d997266360a71adc29b9eb8beea63e5d38177960',  # 没有耳机空间音频时忽略播放器的多声道要求，输出 2 声道并按设备做环绕（见 patch/hook_ddp.S）
     AC4DEC: '2b22e8c322b8c7994571e97ab1b842e4e8555d47ab79bc6b77742ebd6ddee072',  # AC4 调自己的初始化函数；支持 5.1 及 7.1.4（12 声道对象渲染）；AC4_IMS 开关；仅对 IMS 生效的实时 Q28 Biquad 调音（debug.mio.dolby.ac4tune=1..3）；每个解码器第一帧和换种类时打出核心报告的节目类型（见 AC4_KIND_LOG）

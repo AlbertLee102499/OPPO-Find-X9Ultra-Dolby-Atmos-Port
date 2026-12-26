@@ -15,4 +15,5 @@ patch/out/*.o
 patch/out/*.elf
 patch/out/*.wide
 patch/out/*.param
+patch/out/*.field
 app/build/

@@ -83,6 +83,110 @@ player_item() { # 名称 日志 正常时的说明
     esac
 }
 
+# ---- 虚拟低音、声场扩展：杜比 App 里的设置，加上核心正在用的 ----
+APP_PREFS="/data/user_de/0/$DOLBY_APP/shared_prefs"
+pref() { # 文件 键：App 存的值，没存过就是空
+    sed -n "s/.* name=\"$2\" value=\"\([^\"]*\)\".*/\1/p; s/.*<string name=\"$2\">\([^<]*\)<.*/\1/p" "$APP_PREFS/$1.xml" 2>/dev/null | tail -n 1
+}
+scene_name() { case "$1" in 0) echo 动态 ;; 1) echo 视频 ;; 2) echo 音乐 ;; 3) echo 游戏 ;; 4) echo 工作 ;; 5) echo 休闲 ;; 6) echo 心情 ;; esac; }
+bass_name() { case "$1" in 1) echo 较强 ;; 2) echo 强 ;; 3) echo 最强 ;; *) echo 原厂 ;; esac; }
+width_name() { case "$1" in 1) echo 较宽 ;; 2) echo 宽 ;; 3) echo 最宽 ;; *) echo "$2" ;; esac; }
+
+# 现问核心一次。正在放歌、声音经过杜比、而且设过这两项时，核心看到这个属性变了，会马上往系统日志写一行
+#   play code=档位 out=输出 fs=采样率 ch=声道 vbm=杜比自带的虚拟低音 low=低音 add=加上的谐波（见 patch/swdap_field.c）
+# 最多等 2 秒；没有回应再看最近 15 秒的日志（播放时它平时 10 秒写一行）。更早的不算，可能已经换歌、换设置了
+field_live() {
+    local t line
+    t=$(date '+%m-%d %H:%M:%S.000')
+    { sleep 0.2; setprop debug.mio.dolby.field "$(date +%s)"; } > /dev/null 2>&1 &
+    line=$("$BB" timeout 2 logcat -b main -v raw -T "$t" -m 1 -e '^play ' -s DolbyField:I 2>/dev/null | grep '^play ' | tail -n 1)
+    if [ -z "$line" ]; then
+        t=$(date -d "@$(($(date +%s) - 15))" '+%m-%d %H:%M:%S.000' 2>/dev/null) || return 0
+        line=$("$BB" timeout 2 logcat -b main -v raw -d -T "$t" -s DolbyField:I 2>/dev/null | grep '^play ' | tail -n 1)
+    fi
+    echo "$line"
+}
+
+# 读出 App 里当前场景的设置：scene f on lv sw hw（虚拟低音的规则和 SoundField.bassOn 一致）
+field_set() {
+    scene=$(pref dolby_prefs dolby_profile)
+    case "$scene" in [0-6]) ;; *) scene=0 ;; esac
+    f="profile_$scene"
+    lv=$(pref "$f" dolby_virtual_bass_level); case "$lv" in [1-3]) ;; *) lv=0 ;; esac
+    sw=$(pref "$f" dolby_speaker_width); case "$sw" in [1-3]) ;; *) sw=0 ;; esac
+    hw=$(pref "$f" dolby_headphone_width); case "$hw" in [1-3]) ;; *) hw=0 ;; esac
+    on=$(pref "$f" dolby_virtual_bass)
+    if [ -z "$on" ]; then
+        if [ "$lv" != 0 ]; then on=true
+        else
+            on=$(pref "$f" dolby_bass)
+            if [ -z "$on" ]; then if [ "$scene" -lt 3 ]; then on=true; else on=false; fi; fi
+        fi
+    fi
+}
+
+field_items() { # 核心的回应
+    local scene f lv sw hw on code= out= low= add= k n bass width level why
+    field_set
+    n="“$(scene_name "$scene")”场景"
+    if [ "$(pref dolby_prefs dolby_enable)" = false ]; then
+        item feature off 虚拟低音 '杜比音效关着'
+        item feature off 声场扩展 '杜比音效关着'
+        return
+    fi
+    for k in $1; do
+        case "$k" in code=*) code=${k#*=} ;; out=*) out=${k#*=} ;; low=*) low=${k#*=} ;; add=*) add=${k#*=} ;; esac
+    done
+    case "$code" in *[!0-9]*) code= ;; esac
+    if [ -z "$code" ]; then why='现在没在放歌，或者声音没经过杜比（比如“直通”的高采样率歌曲）。放着歌再打开这一页，可以看到核心的实际情况'
+    else why=; fi
+
+    if [ "$on" != true ]; then item feature off 虚拟低音 "$n：外放没开"
+    else
+        level=good
+        bass="$n：外放“$(bass_name "$lv")”"
+        if [ -z "$code" ]; then bass="$bass。$why"
+        elif [ "$out" = 1 ]; then bass="$bass。现在接着耳机，虚拟低音只在外放时起作用"
+        elif [ "$code" -lt 100 ] || [ "$code" -gt 115 ]; then bass="$bass。核心现在没有收到外放的设置"; [ "$lv" = 0 ] || level=bad
+        elif [ "$((code % 4))" != "$lv" ]; then level=bad; bass="$bass，但核心用的是“$(bass_name "$((code % 4))")”。在杜比 App 里重新选一次"
+        elif [ "$lv" = 0 ]; then bass="$bass。只有杜比自带的那份，很轻，不容易听出来"
+        elif [ "${low:--120}" -lt -60 ]; then bass="$bass，核心正在处理；刚才这一秒没什么低音"
+        else bass="$bass，核心正在处理：刚才这一秒低音 $low dB，加上的谐波 $add dB"; fi
+        item feature "$level" 虚拟低音 "$bass"
+    fi
+
+    level=good
+    [ "$sw$hw" != 00 ] || level=off
+    width="$n：外放“$(width_name "$sw" 标准)”，耳机“$(width_name "$hw" 关闭)”"
+    if [ "$sw$hw" = 00 ]; then :
+    elif [ -z "$code" ]; then width="$width。$why"
+    elif [ "$out" = 1 ]; then
+        k=0; [ "$code" -lt 120 ] || k=$((code - 120))
+        if [ "$k" = "$hw" ]; then width="$width。现在接着耳机，核心正在用“$(width_name "$k" 关闭)”"
+        else level=bad; width="$width，但核心给耳机用的是“$(width_name "$k" 关闭)”。在杜比 App 里重新选一次"; fi
+    else
+        k=0; [ "$code" -lt 100 ] || [ "$code" -gt 115 ] || k=$(((code - 100) / 4))
+        if [ "$k" = "$sw" ]; then width="$width。现在是外放，核心正在用“$(width_name "$k" 标准)”"
+        else level=bad; width="$width，但核心给外放用的是“$(width_name "$k" 标准)”。在杜比 App 里重新选一次"; fi
+    fi
+    item feature "$level" 声场扩展 "$width"
+}
+
+field_log() { # 日志里的那一节：各场景存的原始值，核心现在的回应，系统日志里还留着的几行
+    local p v k live
+    echo "当前场景 $(pref dolby_prefs dolby_profile)，杜比开关 $(pref dolby_prefs dolby_enable)"
+    for p in 0 1 2 3 4 5 6; do
+        v=
+        for k in dolby_virtual_bass dolby_virtual_bass_level dolby_speaker_width dolby_headphone_width dolby_bass dolby_spk_virtualizer dolby_virtualizer; do
+            live=$(pref "profile_$p" "$k"); [ -z "$live" ] || v="$v ${k#dolby_}=$live"
+        done
+        [ -z "$v" ] || echo "场景 $p $(scene_name "$p")：$v"
+    done
+    live=$(field_live)
+    echo "核心现在：${live:-没有回应（没在放歌、声音没经过杜比，或者没设过这两项）}"
+    "$BB" timeout 3 logcat -b main -d -v time -s DolbyField:I 2>/dev/null | grep DolbyField | tail -n 6
+}
+
 features() {
     local s i t h v
     if [ "$(conf FIX_AC3)" = 0 ]; then item feature off 'AC3 / E-AC3' '设置为不修'
@@ -130,6 +234,8 @@ features() {
     elif [ "$(svc_state mio-dolby-info)" != running ]; then item feature bad 音频信息 "后台小程序没在运行。$(tail -n 1 "$R/audioinfo.log" 2>/dev/null)"
     elif [ -e "$R/info-full" ]; then item feature good 音频信息 '后台小程序在运行'
     else item feature off 音频信息 '等杜比确认稳定后开放（“音乐”页已可用）'; fi
+
+    field_items "$(cat "$FIELD" 2>/dev/null)"
 
     v=$(sed -n 's/^description=.*状态: //p' "$EN/module.prop" 2>/dev/null)
     if enhance_on; then item feature good 'ColorOS 音乐增强' "${v:-重启后显示状态}（在杜比 App 的“音乐”页设置）"
@@ -191,10 +297,15 @@ state() {
         last=$(grep -E '^(STABLE|UNSTABLE|LATE OK)' "$R/service.log" 2>/dev/null | tail -n 1)
         case "$last" in STABLE|LATE*) phase=stable; last= ;; UNSTABLE*) phase=unstable ;; *) phase=checking ;; esac
         echo "active$tab$phase$tab${last#*STABLE}"
+        # 等核心回应要 1 秒左右，和校验文件同时进行
+        FIELD="$R/field.$$"
+        field_live > "$FIELD" &
         services
         files
         vintf
+        wait
         features
+        rm -f "$FIELD"
     else
         # 没生效时系统是原样，逐项检查没有意义
         last=$(cat "$P/skip" 2>/dev/null)
@@ -216,6 +327,7 @@ logs() {
     log 外放保护 "$R/spkwatch.log"
     log 游戏杜比自检 "$R/atmoscheck.log"
     log 音频信息 "$R/audioinfo.log"
+    echo; echo '—— 虚拟低音和声场扩展'; field_log
     log '杜比 App 安装' "$R/app-install.log"
     echo; echo '—— 出错存档'; echo "存放在 $LOGS"
     if [ "$(conf SAVE_LOG)" = 0 ]; then echo '设置为不存'; else tail -n 10 "$LOGS/errors.log" 2>/dev/null || echo '（无记录）'; fi

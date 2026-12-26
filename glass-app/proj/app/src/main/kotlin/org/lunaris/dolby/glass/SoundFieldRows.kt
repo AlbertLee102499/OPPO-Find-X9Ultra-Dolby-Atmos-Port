@@ -25,7 +25,7 @@ import org.lunaris.dolby.ui.viewmodel.DolbyViewModel
 
 private val Widths = listOf(R.string.field_standard, R.string.field_wide, R.string.field_wider, R.string.field_widest)
 private val HeadphoneWidths = listOf(R.string.dolby_off, R.string.field_wide, R.string.field_wider, R.string.field_widest)
-private val BassStrengths = listOf(R.string.vbass_standard, R.string.vbass_strong, R.string.vbass_max)
+private val BassStrengths = listOf(R.string.vbass_standard, R.string.vbass_strong, R.string.vbass_stronger, R.string.vbass_max)
 
 /** 这个场景里声场扩展和虚拟低音的设置（SoundField.java）。原 App 的设置状态里没有这几项，直接读写场景设置文件。 */
 class SoundFieldState(val profile: Int, private val context: Context, private val write: (String, Any) -> Unit) {

@@ -1,4 +1,4 @@
-"""检查声场扩展和虚拟低音强度（patch/swdap_wide.S，patch_libs.py 的“补丁 4”）。用法：python3 test_wide.py
+"""检查声场扩展和虚拟低音（patch/swdap_wide.S、patch/swdap_field.c，patch_libs.py 的“补丁 4”）。用法：python3 test_wide.py
 
 不需要手机：在模拟器里运行真实的杜比核心，和没打这个补丁的比。依赖：pip install unicorn numpy scipy capstone
 """
@@ -12,6 +12,7 @@ from scipy.signal import butter, sosfilt, welch
 import patch_libs as pl
 from dax import *
 from effect import *
+from arm64 import UC_ARM64_REG_SP
 
 SRC = zipfile.ZipFile(pl.SRC); XML = SRC.read('system/vendor/etc/dolby/dax-default.xml')
 LIB = SRC.read(pl.SWDAP); STORE = SRC.read('system/vendor/lib64/soundfx/libdapparamstorage.so')
@@ -43,12 +44,22 @@ def play(job):
 def side(y):
     y = y[-3 * FS:]; f, m = welch(y.mean(1), FS, nperseg=8192); s = welch((y[:, 0] - y[:, 1]) / 2, FS, nperseg=8192)[1]; b = (f > 500) & (f < 8000)
     return 10 * np.log10(s[b].sum() / m[b].sum()), 10 * np.log10(m[(f > 30) & (f < 90)].sum())
-def bassy(x): y = x + 3 * sosfilt(butter(2, 150, fs=FS, output='sos'), x, axis=0); return (y * 10 ** ((-14 - lufs(y)) / 20)).astype(np.float32)
-def band(y): f, p = welch(y[-3 * FS:].mean(1), FS, nperseg=8192); return 10 * np.log10(p[(f >= 200) & (f < 400)].sum())
-def tone(f, sec=3): t = np.arange(int(sec * FS)) / FS; return np.repeat((.1 * np.sin(2 * np.pi * f * t))[:, None], 2, 1).astype(np.float32)
-def harm(y, f):
-    n = 2 * FS; s = np.abs(np.fft.rfft(y[-n:].mean(1) * np.hanning(n))) / (n / 4)
-    return 10 * np.log10(sum(s[2 * f * k - 2:2 * f * k + 3].max() ** 2 for k in (2, 3, 4)) + 1e-20)
+def tone(f, sec=3, amp=.1, fs=FS): t = np.arange(int(sec * fs)) / fs; return np.repeat((amp * np.sin(2 * np.pi * f * t))[:, None], 2, 1).astype(np.float32)
+def harm(y, f, fs=FS):
+    """手机喇叭放得出的那几次谐波（170 Hz～1 kHz）加起来有多响"""
+    n = 2 * fs; s = np.abs(np.fft.rfft(y[-n:].mean(1) * np.hanning(n))) / (n / 4)
+    return 10 * np.log10(sum(s[2 * f * k - 2:2 * f * k + 3].max() ** 2 for k in range(2, 24) if 170 <= f * k <= 1000) + 1e-20)
+# 三种低音：808 的长低音、贝斯音阶、带泛音的合成贝斯，都加底鼓和铺底的和声，每拍换一个音
+LINES = {'808（41～49 Hz）': ((43.7, 43.7, 49, 41.2), (1, .08)), '贝斯（55～82 Hz）': ((55, 65.4, 73.4, 82.4), (1, .55, .3, .16, .09)), '高一点的贝斯（73～110 Hz）': ((82.4, 98, 110, 73.4), (1, .3, .12))}
+def song(line, loudness=-14, sec=5):
+    notes, parts = LINES[line]; n = int(sec * FS); beat = int(.6 * FS); t = np.arange(beat) / FS; low = np.zeros(n + beat)
+    kick = np.sin(2 * np.pi * np.cumsum(48 + 110 * np.exp(-t * 45)) / FS) * np.exp(-t * 11)
+    for k, i in enumerate(range(0, n, beat)):
+        env = np.minimum(1, t * 200) * np.exp(-t * 2.2) * np.minimum(1, (.6 - t) * 60)
+        low[i:i + beat] += .9 * env * sum(a * np.sin(2 * np.pi * notes[k % 4] * (j + 1) * t + j) for j, a in enumerate(parts)) + (.9 * kick if k % 2 == 0 else 0)
+    pad = sosfilt(butter(2, 180, 'high', fs=FS, output='sos'), music(sec, -20), axis=0); y = pad / np.sqrt((pad ** 2).mean()) * .17 + .42 * low[:n, None]
+    return np.clip(y * 10 ** ((loudness - lufs(y)) / 20), -1, 1).astype(np.float32)
+def band(y): f, p = welch(y[-3 * FS:].mean(1), FS, nperseg=8192); return 10 * np.log10(p[(f >= 200) & (f < 450)].sum())
 
 ok = bad = 0
 def check(name, cond, note=''):
@@ -68,11 +79,15 @@ def main():
         J(('耳机宽', w), (1, '耳机', 0, {'vssd': [HP(w)]}, m, [None])); J(('耳机环绕宽', w), (1, '耳机', 1, {'vssd': [HP(w)]}, m, [None]))
     J('耳机改回', (1, '耳机', 0, {}, m, [HP(3), HP(0)])); J('耳机不改', (0, '耳机', 0, {}, m, [None, None]))
     J('耳机响', (1, '耳机', 0, {'vssd': [HP(3)]}, loud, [None])); J('耳机响原', (0, '耳机', 0, {}, loud, [None]))
+    for f in (45, 60, 80, 110):
+        for b in (None, 0, 1, 2, 3): J(('低音', b, f), (1, '扬声器', 0, {'vbm': [0 if b is None else 3], 'vssd': [SPK(0, b or 0)]}, tone(f), [None]))
+    for b in (0, 2): J(('低音轻', b), (1, '扬声器', 0, {'vssd': [SPK(0, b)]}, tone(60, amp=.005), [None]))
+    for s in LINES:
+        for b in range(4): J((s, b), (1, '扬声器', 0, {'vssd': [SPK(0, b)]}, song(s), [None]))
+    J('低音先后', (1, '扬声器', 0, {}, tone(60), [None, SPK(0, 3)])); J('低音改回', (1, '扬声器', 0, {}, tone(60, 6), [SPK(0, 3), SPK(0, 0)])); J('低音不改', (0, '扬声器', 0, {}, tone(60, 6), [None, None]))
+    J('低音换档', (1, '扬声器', 0, {}, tone(60), [SPK(0, 1), SPK(0, 3), SPK(0, 1)])); J('低音关着', (1, '扬声器', 0, {'vbm': [0], 'vssd': [SPK(0)]}, tone(60), [None])); J('低音关着原', (0, '扬声器', 0, {'vbm': [0]}, tone(60), [None]))
+    J('耳机低音', (1, '耳机', 0, {'vssd': [HP(0)]}, tone(60), [None])); J('耳机低音原', (0, '耳机', 0, {}, tone(60), [None]))
     J('单声道', (1, '耳机', 0, {'vssd': [HP(3)]}, tone(1000), [None])); J('切换', (1, '耳机', 0, {}, tone(1000), [HP(0), HP(3), HP(0)]))
-    for b in (None, 0, 1, 2):
-        for f in (80, 120): J(('低音', b, f), (1, '扬声器', 0, {'vbm': [0 if b is None else 3], 'vssd': [SPK(0, b or 0)]}, tone(f), [None]))
-    for b in (None, 0, 1, 2): J(('低音歌', b), (1, '扬声器', 0, {'vbm': [0 if b is None else 3], 'vssd': [SPK(0, b or 0)]}, bassy(m), [None]))
-    J('低音先后', (1, '扬声器', 0, {'vbm': [3]}, tone(80), [None, SPK(0, 2)]))
     with ProcessPoolExecutor(2) as ex: r = dict(zip(L, ex.map(play, L.values())))
 
     print('1. 不用新档位：和没打补丁的逐位相同')
@@ -93,33 +108,59 @@ def main():
     check('改回去：和原样逐位相同', (r['耳机改回'][-FS:] == r['耳机不改'][-FS:]).all())
     a, b = np.abs(r['耳机响']).max(), np.abs(r['耳机响原']).max(); check('很响的歌：峰值不比原来高多少', a < b * 1.03, '%.3f，原来 %.3f' % (a, b))
     x = r['切换'][FS // 2:, 0]; j = np.abs(np.diff(x, 2)); check('播放中换档没有咔哒声', j.max() < 1.3 * np.median(np.sort(j)[-FS // 20:]), '%.5f' % j.max())
-    print('4. 虚拟低音（2～4 次谐波，dB）')
-    for f in (80, 120):
-        h = [harm(r['低音', b, f], f) for b in (None, 0, 1, 2)]; check('%d Hz：关 / 原厂 / 加强 / 最强，一档比一档多' % f, h[0] < -90 and h[1] - h[0] > 40 and h[2] - h[1] > 8 and h[3] - h[2] > 2, ' / '.join('%.1f' % x for x in h))
-    check('播放中改强度，立即生效', abs(harm(np.tile(r['低音先后'][-FS:], (2, 1)), 80) - harm(r['低音', 2, 80], 80)) < .5)
-    b = [band(r['低音歌', k]) for k in (None, 0, 1, 2)]; check('低音重的歌：谐波所在的 200～400 Hz，加强多 2 dB 以上，最强再多 2 dB 以上', b[2] - b[1] > 2 and b[3] - b[2] > 2, ' / '.join('%.1f' % (x - b[0]) for x in b))
-    print('5. 多声道和换声道')
+    print('4. 虚拟低音（170 Hz～1 kHz 的谐波，dB；关 / 原厂 / 较强 / 强 / 最强）')
+    for f in (45, 60, 80, 110):
+        h = [harm(r['低音', b, f], f) for b in (None, 0, 1, 2, 3)]; check('%d Hz：较强比原厂多 6 dB 以上，后面每档再多 2 dB 以上' % f, h[0] < -90 and h[2] - h[1] > 6 and h[3] - h[2] > 2 and h[4] - h[3] > 2, ' / '.join('%.0f' % x for x in h))
+    x = [harm(r['低音', b, 60], 60) for b in (0, 2)]; q = [harm(r['低音轻', b], 60) for b in (0, 2)]; check('音量开得很小时一样有效', q[1] - q[0] > x[1] - x[0] - 3, '多 %.0f dB，正常音量多 %.0f dB' % (q[1] - q[0], x[1] - x[0]))
+    for s in LINES:
+        q = [band(r[s, b]) for b in range(4)]; check(s + '：200～450 Hz 每档都比上一档多 1.2 dB 以上', all(b - a > 1.2 for a, b in zip(q, q[1:])), ' / '.join('%+.1f' % (x - q[0]) for x in q[1:])); y = r[s, 3]; assert np.abs(y).max() <= 1
+    check('播放中改强度，立即生效', abs(harm(np.tile(r['低音先后'][-FS:], (2, 1)), 60) - harm(r['低音', 3, 60], 60)) < .5)
+    d = np.abs(r['低音改回'][-FS:] - r['低音不改'][-FS:]).max(); check('改回原厂：回到原样', d < 1e-4, '最大差 %.6f' % d)
+    x = r['低音换档'][FS // 2:, 0]; j = np.abs(np.diff(x, 2)); k = np.abs(np.diff(r['低音', 3, 60][FS:, 0], 2)); check('播放中换档没有咔哒声', j.max() < 1.3 * k.max(), '%.5f，最强档平时 %.5f' % (j.max(), k.max()))
+    check('开关关着、耳机：和原来逐位相同', (r['低音关着'] == r['低音关着原']).all() and (r['耳机低音'] == r['耳机低音原']).all())
+    print('5. 多声道、换声道、换采样率')
     for mask in (S51, S714):
-        f = Effect(NEW, 'packed'); f.config(mask); f.device(SPEAKER); f.callback([('vssd', [HP(3)]), ('vbm', [3])]); f.on(); f.play(4); f.config(STEREO); f.play(4); later(f, SPK(3, 2)); f.config(mask); f.play(4)
+        f = Effect(NEW, 'packed'); f.config(mask); f.device(SPEAKER); f.callback([('vssd', [HP(3)]), ('vbm', [3])]); f.on(); f.play(4); f.config(STEREO); f.play(4); later(f, SPK(3, 3)); f.config(mask); f.play(4)
         check('%d 声道和双声道来回换，不出错' % CH[mask], True)
+    def raw(mask, rate, code, put, f0=60):
+        """指定声道放 60 Hz，量输出前两个声道的谐波"""
+        n = CH[mask]; t = np.arange(3 * rate) / rate; x = np.zeros((len(t), n), '<f4'); x[:, put] = (.1 * np.sin(2 * np.pi * f0 * t))[:, None]; f = Effect(NEW, 'packed'); f.config(mask, rate); f.device(SPEAKER)
+        f.callback([('vssd', [code]), ('vbm', [0]), ('dom', DOM['扬声器'](0))]); f.on(); k = 1920 if rate > 48000 else 960; out = [np.frombuffer(f.play(1, k, x[i:i + k].tobytes())[0][1], '<f4').reshape(k, n)[:, :2] for i in range(0, len(x) // k * k, k)]
+        return harm(np.concatenate(out), f0, rate)
+    a = raw(STEREO, 48000, SPK(0, 3), [0, 1])
+    q = [raw(STEREO, v, SPK(0, 3), [0, 1]) for v in (44100, 96000)]; check('44.1 / 96 kHz 和 48 kHz 一样', all(abs(x - a) < 1.5 for x in q), '%.0f；%s' % (a, ' / '.join('%.0f' % x for x in q)))
+    q = [raw(S51, 48000, SPK(0, b), [3]) for b in (0, 3)]; check('5.1：只在低音声道里的低音也能变出来', q[1] - q[0] > 30, '%.0f → %.0f' % tuple(q))
+    print('诊断日志（模块页面从这里读核心的实际状态）')
+    f = Effect(NEW, 'packed'); e = f.e; lines = []
+    def log(s):
+        g = lambda k: s.arg(k) if k < 8 else s.u64(s.uc.reg_read(UC_ARM64_REG_SP) + 8 * (k - 8))
+        if s.cstr(s.arg(1)) == 'DolbyField':
+            fmt = s.cstr(s.arg(2)); lines.append(fmt.replace('%u', '%d') % tuple(s32(g(3 + i)) for i in range(fmt.count('%'))))
+        return 0
+    e.stubs['__android_log_print'] = log; f.config(STEREO); f.device(SPEAKER); f.callback([('vssd', [4]), ('vbm', [3]), ('dom', DOM['扬声器'](0))]); f.on(); f.play(150); quiet = list(lines)
+    later(f, SPK(3, 3)); x = tone(60, 2.1); [f.play(1, 960, x[i:i + 960].tobytes()) for i in range(0, 960 * 104, 960)]; two = list(lines); e.props['debug.mio.dolby.field'] = 7; f.play(1, 960, x[:960].tobytes()); asked = list(lines); f.play(3, 960, x[:960].tobytes())
+    check('没设过时不写；收到设置写一行，播放满 2 秒写一行', not quiet and two[0] == 'set code=115' and len(two) == 2 and two[1].startswith('play code=115 out=0 fs=48000 ch=2 vbm=3 low='), (quiet, two))
+    check('模块页面一问，下一段声音就回一行，只回一行', len(asked) == 3 and asked[2].startswith('play code=115 ') and len(lines) == 3, asked[2:])
+    v = dict(x.split('=') for x in asked[2].split()[1:]); check('写的音量对得上', abs(int(v['low']) + 26) <= 3 and -30 < int(v['add']) < -10, v)
+    ui = open(os.path.join(ROOT, 'module/webui.sh'), encoding='utf-8').read(); check('webui.sh 认得这种格式', all('%s=*)' % k in ui for k in ('code', 'out', 'low', 'add')) and "'^play '" in ui and 'debug.mio.dolby.field' in ui)
     print('6. App 的命令 → 真实的杜比服务 → 核心')
     from service import Adapter, Service
     from test_leveler import smali_bytes
     from build_app import PORT_SETTER_ID
     svc = Service(SRC.read('system/vendor/lib64/libdlbdsservice.so'))
-    for name, pid, v, port, who in (('虚拟低音', 112, 1, 0, 0), ('扬声器宽度 + 低音强度', 113, SPK(3, 2), 0, 0), ('耳机宽度', 113, HP(3), 3, 1)):
+    for name, pid, v, port, who in (('虚拟低音', 112, 1, 0, 0), ('扬声器宽度 + 低音强度', 113, SPK(3, 3), 0, 0), ('耳机宽度', 113, HP(3), 3, 1)):
         num, data = smali_bytes(PORT_SETTER_ID, [None, pid, v, 2, port]); got = svc.send(data); check('%s只写给%s' % (name, ('扬声器', '耳机')[who]), num == 5 and got == [(2, who, pid, [v])], got)
     got = svc.send(struct.pack('<5i', 0x1000000, 1, 2, 111, 0)); check('服务自己会把低音增强抄给虚拟低音（所以要再写一遍）', {g[2] for g in got} == {111, 112}, got)
     for name in pl.SERVICE_FIX:
         raw = SRC.read(name); short = name.split('/')[-1]
         old, new = Adapter(raw), Adapter(pl.patch_service(name, raw))
-        check(short + '：没补的会把 113 号改写成 hvrc（1.7.0-pma120.2 没效果的原因）', old.send(2, 0, 113, SPK(3, 2)) == [(2, '全部', 'hvrc', SPK(3, 2))], old.got)
-        a, b, c = new.send(2, 0, 113, SPK(3, 2)), new.send(2, 1, 113, HP(3)), new.send(2, 0, 112, 1)
-        check(short + '：补好后按输出送到核心的 vssd', a == [(2, 0, 'vssd', SPK(3, 2))] and b == [(2, 1, 'vssd', HP(3))] and c == [(2, 0, 'vbm', 1)], (a, b, c))
+        check(short + '：没补的会把 113 号改写成 hvrc（1.7.0-pma120.2 没效果的原因）', old.send(2, 0, 113, SPK(3, 3)) == [(2, '全部', 'hvrc', SPK(3, 3))], old.got)
+        a, b, c = new.send(2, 0, 113, SPK(3, 3)), new.send(2, 1, 113, HP(3)), new.send(2, 0, 112, 1)
+        check(short + '：补好后按输出送到核心的 vssd', a == [(2, 0, 'vssd', SPK(3, 3))] and b == [(2, 1, 'vssd', HP(3))] and c == [(2, 0, 'vbm', 1)], (a, b, c))
     e = svc.e; lo, hi = struct.unpack('<2i', e.rd(svc.l.base + 0x20400, 8)); check('113 号参数服务收得下这些值', lo <= 4 and hi >= HP(3), (lo, hi))
     java = open(os.path.join(ROOT, 'app/src/org/lunaris/dolby/fix/SoundField.java'), encoding='utf-8').read(); t = Tuning(XML)
     on = [t.endpoint(p, 'speaker')[1].find('virtual-bass-process-enable').get('value') == 'true' for p in range(8)]
-    check('虚拟低音的出厂值和调音文件一致', 'BASS_SCENES = 3;' in java and on == [True] * 3 + [False] * 5, on)
+    check('虚拟低音的出厂值和调音文件一致', 'BASS_SCENES = 3;' in java and 'BASS_LEVELS = 4;' in java and on == [True] * 3 + [False] * 5, on)
     check('原值和调音文件一致', all(int(x.find('data').find('virtualizer-front-speaker-angle').get('value')) == 18 for x in t.root.iter('tuning') if x.get('endpoint_type') == 'speaker'))
     print('通过 %d，失败 %d' % (ok, bad)); sys.exit(bad > 0)
 
