@@ -1,39 +1,55 @@
 # OPPO Find X9 Ultra 杜比全景声移植模块
 
-把 [Andrea-lyz/dolby-pjz110-fix](https://github.com/Andrea-lyz/dolby-pjz110-fix)（一加 13 / PJZ110 的杜比全景声 + 解码器模块）移植到 **OPPO Find X9 Ultra（PMA120）· ColorOS 17 · KernelSU + NoMount**，并附带一套液态玻璃风格的杜比 App 界面。
+把 [Andrea-lyz/dolby-pjz110-fix](https://github.com/Andrea-lyz/dolby-pjz110-fix)（一加 13 / PJZ110 的杜比全景声 + 解码器模块）移植到 **OPPO Find X9 Ultra（PMA110 / PMA120）· ColorOS 17 · KernelSU + NoMount**，并附带一套液态玻璃风格的杜比 App 界面。
 
 当前版本：`1.7.0-pma120.7`（同步上游 `1.7.0`，并入 ColorOS 音乐增强 `4.3.0`）。上游原有功能和技术说明见 [README.upstream.md](README.upstream.md)，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 原模块作者：科比；PJZ110 修复与增强：Andrea-lyz；Find X9 Ultra 移植与液态玻璃界面：本仓库。
 
-## 移植改动
+## 功能
 
-- **适配 Find X9 Ultra 系统库**：`libmediaplayerservice`（NuPlayer 补丁）和 `libaudioflinger`（游戏全景声）按 PMA120 的实际偏移重做，同时支持 17.0.2.300 前后两个系统版本；安装时逐个校验库的 sha256，不认识的版本不动手。
-- **头部模型（HRIR）**：Find X9 Ultra 的空间音频房间模型与 PJZ110 一致，默认开启。
-- **安装检查**：系统音效配置被其他模块（如 JamesDSP）改过时，安装中止并直接说出是哪个模块；兼容旧版本移植留下的配置。
-- **省电**：扬声器空间音频守护改为事件驱动（音频路由 / 空间音频回调），不再轮询；日志分 3 档。
-- **临时 root 自动应用**：用临时 root（开机后才加载 KernelSU）时，模块装好即可使用，开机完成后自动补应用杜比服务，无需手动执行；这种模式下游戏杜比全景声不生效。
-- **在线更新**：KernelSU 管理器里可直接检查更新（`update.json` 指向本仓库 Release，不会收到上游一加 13 版本）。
-- **并入 ColorOS 音乐增强**：上游 1.6.0 把 88.2 kHz 直通移到了独立模块 [ColorOS-Audio-Policy-Patcher-Enhancer](https://github.com/Andrea-lyz/ColorOS-Audio-Policy-Patcher-Enhancer)（Apache-2.0），本仓库把它的 4.3.0 并入 `module/enhance/`：88.2 kHz 起直通（可按播放器指定、带音量补偿）、系统音乐音效名单、高精度重采样。和杜比部分互不依赖，`config.conf` 的 `MUSIC_ENHANCE=0` 可关；安装时自动搬来独立模块的设置并让它卸载。Find X9 Ultra 17.0.2.300 的两个音频策略库与一加 13 逐字节相同，原模块的直通测试用本机原厂库全部通过。需要 NoMount 元模块。
-- **游戏全景声名单**：NoMount 2.4.0 起，模块文件只给系统进程看，游戏要在名单里才放行。杜比 App 的“高级”页和 KernelSU 的模块页面都能改，重开游戏生效；第一次安装时自动加入带杜比插件的游戏。旧版 NoMount（2.3.1 起）和其他元模块仍可安装，按老办法对所有应用生效。
-- **解码清单按本机生成**：杜比解码器并进系统自带的 `media_codecs_vendor_audio.xml`，安装时以手机自己的那份为底。
-- **杜比音效核心的内存错误**：放 7.1.4 时音频服务会随机崩溃，根子在原厂 `libswdap.so`（换声道数后缓冲太小、虚拟低音多处理一个声道等）。按指令逐处修补，说明在 `patch/patch_libs.py` 的“补丁 3”；`tests/test_swdap.py` 用模拟器在电脑上直接跑这个库，照手机的操作顺序验证。
-- **响度平衡五档重做**：原来后四档放正常音乐时输出完全一样，而且一打开就固定加 2～4 dB。现在每档都有区别，扬声器和耳机分开调校，不再突然变响。参数和说明在 `LevelerTuning.java`；`tests/test_leveler.py` 在电脑上运行真实的杜比核心和杜比服务，逐档量响度。
-- **虚拟低音和声场扩展**：外放可单独开关虚拟低音并选强度；外放和耳机都能调声场宽度。杜比自带的虚拟低音只管 76～166 Hz、最多 4 次谐波，手机外放几乎听不出来，所以在核心里另加了一段低音谐波（`patch/swdap_field.c`，放在杜比处理之前，仍经过它给喇叭做的限幅）：低音分成 5 段，每段只生成 3 个谐波，不削波；谐波的量跟着歌走，不会盖过歌。杜比服务没有对应的参数，借一个没有实际作用的参数带给核心（杜比服务会改写这个参数，`patch_libs.py` 的 `patch_service` 去掉了那处分支）；不用时和原来逐位相同。`tests/test_wide.py` 在电脑上逐档验证，包括有没有失真。模块页面（WebUI）的状态页能看到核心正在用的档位和加上的谐波有多响。
-- **横屏环绕（试验）**：外放的串扰消除，横拿手机正对着听时更宽，人声不变。滤波器由 `patch/xtc_design.py` 按几何模型算出，在 `patch/swdap_field.c` 里实时处理，和杜比自己的虚拟环绕二选一。
-- **耳机空间风格**：清澈 / 标准 / 房间，改的是杜比核心自带的耳机虚拟环绕的房间参数（`patch/swdap_field.c`）。标准就是原厂，逐位相同。
-- **App 数据目录标签修复**：系统更新后数据目录 SELinux 标签错乱导致的闪退，开机自动修复。
+**杜比解码和全景声**
+- AC4、E-AC3（DD+）全景声解码；耳机空间音频打开时输出 7.1.4，支持头部追踪
+- 游戏杜比全景声：按名单放行，扬声器和耳机分别渲染（临时 root 下不生效）
+- 可换耳机空间音频的头部模型（HRIR）
+
+**调音**（主页“音效调节”和“高级”页，按场景分别保存）
+- **响度平衡五档**：每档都有区别，打开时不再突然变响
+- **虚拟低音**（外放）：原厂 / 较强 / 强 / 最强，把喇叭放不出的低频换成听得到的谐波，不削波
+- **声场扩展**：外放和耳机各四档，拉开左右声道
+- **横屏环绕**（外放，试验）：横拿手机、正对着听时更宽，人声不变
+- **耳机空间风格**：清澈 / 标准 / 房间，调耳机虚拟环绕的回声多少
+
+**ColorOS 音乐增强**（并入 [4.3.0](https://github.com/Andrea-lyz/ColorOS-Audio-Policy-Patcher-Enhancer)，Apache-2.0，需要 NoMount）
+- 88.2 kHz 起直通，可按播放器指定，带音量补偿
+- 让选中的音乐应用用上系统音乐音效和空间音频
+- 高精度重采样、Tidal 24 位输出
+
+**使用和维护**
+- 液态玻璃界面，可随时切回原版界面
+- 模块页面（WebUI）：运行状态、游戏名单、日志，能看到核心正在用哪一档
+- 在 KernelSU 里检查更新；临时 root 开机后自动生效
+
+## 针对 Find X9 Ultra 的适配和修复
+
+- 系统库补丁按本机重做，安装时逐个校验，不认识的版本不动手；被其他音效模块改过会说出是哪个
+- 修复放 7.1.4 时音频服务随机崩溃（原厂 `libswdap.so` 的内存错误）
+- 修复 Apple Music、TIDAL 外放全景声没有杜比效果
+- 修复游戏外放按耳机方式渲染
+- 修复打电话时自动打开空间音频，以及重连耳机后头部追踪失效
+- 修复系统更新后杜比 App 闪退
+- 缩短开机时间，降低后台耗电
+
+核心补丁的说明在 `patch/patch_libs.py` 和 `patch/swdap_field.c`。调音功能都在电脑上用真实的杜比核心逐档测过，没设过的项目和原厂逐位相同；**虚拟低音的最新改法、横屏环绕、耳机空间风格还没有真机听感确认**。
 
 ## 液态玻璃界面（glass-app/）
 
-在原版杜比 App（Material 界面）之外，增加一套 iOS 26 风格的液态玻璃界面，两套界面可随时切换（“外观”页里切到原版，原版界面右下角的圆钮切回来）：
+- 液态玻璃底栏：可拖动，往下翻自动收起，按背景明暗反色；材质和高度可调
+- 两种风格：液态玻璃 / Apple Music；深色模式可跟随系统
+- “音乐”页：ColorOS 音乐增强的全部设置
+- AutoEQ：8000 多个耳机配置
 
-- 液态玻璃底栏：清透材质（边缘折射后面的内容）、按住变透镜的选中块（整条都能拖，带色散）、按背景明暗自动反色，往下翻收成小圆钮、往上翻展开；材质、扩散强度、离底高度在“外观”页调。玻璃用 [Glasmio](https://github.com/NEORUAA/Glasmio)，拖动动画移植自 [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)（都是 Apache-2.0，已标注出处），观感参考 [AM++](https://github.com/Zennmn/AM-plus-plus)（未使用其代码）；
-- 液态玻璃分段控件、开关、按钮（基于 [Glasmio](https://github.com/neoruaa/glasmio)）；
-- 两种风格：液态玻璃（蓝）/ Apple Music（红色主色、流动彩色背景、粗体分组标题）；深色模式可选跟随系统 / 浅色 / 深色；
-- iOS 原生动画：切标签保留各页滚动位置、再点一次回到顶部、表格行展开收起、均衡器曲线变形、子页面推入返回；触感反馈；
-- “音乐”页：ColorOS 音乐增强的全部设置（播放器直通、音量补偿、Tidal 24 位、重采样、音效名单和模板、实验室功能），取代它原来的 KernelSU 网页；
-- AutoEQ 配置单独成卡，点开浏览 8000 多个耳机配置；可调的玻璃透明度和按钮柔光。
+玻璃效果用 [Glasmio](https://github.com/NEORUAA/Glasmio)，拖动动画移植自 [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)（都是 Apache-2.0，已标注出处）；观感参考 [AM++](https://github.com/Zennmn/AM-plus-plus)（未使用其代码）。
 
 ## 构建
 
@@ -44,7 +60,7 @@ python3 build.py            # 产物在 dist/
 bash tests/simulate.sh      # 安装流程模拟测试
 python3 tests/test_swdap.py # 杜比音效核心的内存检查（需要 pip install unicorn）
 python3 tests/test_leveler.py # 响度平衡五档的实测（另需 numpy、scipy）
-python3 tests/test_wide.py    # 声场扩展、虚拟低音的实测
+python3 tests/test_wide.py    # 声场扩展、虚拟低音、横屏环绕、空间风格的实测
 ```
 
 液态玻璃 App（需要 JDK 21、Android SDK 37、Gradle 9）：
