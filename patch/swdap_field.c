@@ -15,10 +15,17 @@
  *
  * 杜比自己的虚拟低音只处理 76～166 Hz，最多做到 4 次谐波。很多歌的鼓和贝斯在 40～70 Hz，4 次谐波还不到 280 Hz，
  * 手机喇叭照样放不出来，所以增益拉到最大也听不出多少区别（1.7.0-pma120.3 就是这样）。
- * 这里在声音进杜比之前，取 30～120 Hz 的低音削波，得到一长串谐波，只留 180～700 Hz 加回左右声道。
- * 削波前按包络归一化，所以音量大小不影响谐波的比例。加在杜比之前，后面照常经过它给喇叭做的均衡和限幅。
+ * 这里在声音进杜比之前另外做一份，加回左右声道，后面照常经过杜比给喇叭做的均衡和限幅。
  *
- * 三、诊断：系统日志里标签 DolbyField。收到设置时写一行 set；播放时写 play，是核心正在用的档位和刚过去约 1 秒的音量：
+ * 做法：把 30～125 Hz 分成 5 段，每段用复数谐振器取出这一段低音的幅度和相位，直接把相位乘上倍数，得到干净的谐波：
+ * 60 Hz 以上的低音取 2、3、4 次；更低的先升一个八度再取，也就是 4、6、8 次。大多落在 150～450 Hz，手机喇叭放得出来。
+ * 两条规矩，都是为了不破音（1.7.0-pma120.4 靠削波得到一长串谐波，又加得太多，低音重的歌听起来就是破音）：
+ *   不削波，也不要更高的谐波；鼓和贝斯同时响时各走各的段，互相干扰少。
+ *   谐波的量跟着歌走：喇叭放得出的范围（300 Hz 以上）里，谐波平均最多是歌本身的 0.4 / 0.57 / 0.8 倍，低音再重也不会盖过歌。
+ * 幅度都是按比例算的，音量大小不影响效果。
+ *
+ * 三、诊断：系统日志里标签 DolbyField。收到设置时写一行 set；播放时写 play，是核心正在用的档位和刚过去约半秒的音量
+ * （low 低音，add 加上的谐波，song 歌本身；后两个只算喇叭放得出的 300 Hz 以上）：
  * 改设置或换声音格式后满 2 秒一行，之后 10 秒一行；属性 debug.mio.dolby.field 变了（模块页面打开时会改它）就马上写。
  * 没在播放、声音没经过杜比、没设过档位时都不写。
  *
@@ -31,13 +38,15 @@ typedef float f32;
 struct buf { u32 ch; long stride; u32 type; f32 **data; u32 frames; };
 
 struct svf { f32 a, b; };
+#define BANDS 5
 struct bass {                       /* 第一次用时清零 */
     u32 magic, code, ch, fs;        /* 上次的档位和格式 */
-    f32 gain, env, tilt;
-    struct svf z[6];                /* 去次声、低通两级、高通两级、低通 */
-    f32 in2, add2;                  /* 诊断用：低音、谐波最近约 1 秒的平均功率 */
     u32 left;                       /* 再放多少帧就写一行 */
     int asked;                      /* 上次看到的 debug.mio.dolby.field */
+    f32 gain;                       /* 谐波现在乘多少 */
+    f32 low, harm, song;            /* 最近约半秒的平均功率：低音；没乘 gain 的谐波、歌本身在喇叭放得出的范围里的部分 */
+    struct svf hs, hh;              /* 量 song、harm 用的高通 */
+    f32 z[BANDS][4];                /* 各段的两级谐振器：实部、虚部 */
 };
 #define FIELD(p, off, T) (*(T *)((char *)(p) + (off)))
 #define OBJ_INST   0x30             /* 杜比处理实例 */
@@ -45,12 +54,11 @@ struct bass {                       /* 第一次用时清零 */
 #define OBJ_CODE   0x12c            /* 档位，0 表示没设过。这里和下面几项 swdap_wide.S 也用 */
 #define OBJ_LP     0x2f8            /* 中间声道的低频、现在压低多少 */
 #define OBJ_ANGLE  0x300            /* 调音文件里的夹角 */
-#define OBJ_GAIN   0x304            /* 调音文件里的虚拟低音总增益 */
 #define OBJ_TMP    0x308            /* 换掉的值 */
 #define OBJ_VBM    0x30c            /* 杜比自己的虚拟低音：0 关，3 开 */
 #define OBJ_OUT    0x310            /* 输出：0 扬声器，1 耳机 */
 #define OBJ_BASS   0x314
-#define OBJ_SIZE   0x370
+#define OBJ_SIZE   0x3a0
 #define MAGIC      0x42415353u
 #define ASK        "debug.mio.dolby.field"
 _Static_assert(OBJ_BASS + sizeof(struct bass) <= OBJ_SIZE, "实例加长得不够");
@@ -60,25 +68,17 @@ _Static_assert(OBJ_BASS + sizeof(struct bass) <= OBJ_SIZE, "实例加长得不�
 #define android_log(...) ((void)0)
 #define property_get_int32(k, d) (d)
 static void set_angle(void *i, int v) { (void)i; (void)v; }
-static void set_gain(void *i, int v) { (void)i; (void)v; }
 #else
 int android_log(int prio, const char *tag, const char *fmt, ...);
 int property_get_int32(const char *key, int def);
 f32 log10f(f32);
 void set_angle(void *inst, int v);
-void set_gain(void *inst, int v);
 #endif
 
 static int angle_for(u32 code, int raw)
 {
     u32 w = code - 100 < 16 ? (code - 100) >> 2 : 0;
     return w == 0 ? raw : w == 1 ? 14 : w == 2 ? 10 : 7;
-}
-/* 杜比自己的虚拟低音也跟着提一点：它做 76 Hz 以上的音比较干净。上限是 0 */
-static int gain_for(u32 code, int raw)
-{
-    u32 b = code - 100 < 16 ? code & 3 : 0;
-    return b == 0 ? raw : b == 1 ? -85 : 0;
 }
 
 /* setParam 检查完参数之后先问这里。返回要用的值的地址；返回 0 表示已经处理完，原来的代码不用管 */
@@ -89,11 +89,6 @@ const int *field_param(void *t, u32 tag, const int *v)
     if (tag == 0x61736664) {                    /* dfsa */
         FIELD(t, OBJ_ANGLE, int) = *v;
         *tmp = angle_for(*code, *v);
-        return tmp;
-    }
-    if (tag == 0x676f6276) {                    /* vbog */
-        FIELD(t, OBJ_GAIN, int) = *v;
-        *tmp = gain_for(*code, *v);
         return tmp;
     }
     if (tag == 0x6d6276) {                      /* vbm */
@@ -109,9 +104,7 @@ const int *field_param(void *t, u32 tag, const int *v)
     u32 now = *v < 100 ? 100 : *v;
     if (!*code) FIELD(t, OBJ_LP, unsigned long) = 0;
     *code = now;
-    void *inst = FIELD(t, OBJ_INST, void *);
-    set_angle(inst, angle_for(now, FIELD(t, OBJ_ANGLE, int)));
-    set_gain(inst, gain_for(now, FIELD(t, OBJ_GAIN, int)));
+    set_angle(FIELD(t, OBJ_INST, void *), angle_for(now, FIELD(t, OBJ_ANGLE, int)));
     android_log(4, "DolbyField", "set code=%u", now);
     return 0;
 }
@@ -128,24 +121,29 @@ static inline f32 step(struct svf *s, f32 x, f32 g, f32 k, f32 a1, f32 *hp)
     *hp = x - k * v1 - v2;
     return v2;
 }
-static inline f32 clip(f32 x)       /* 近似 tanh */
-{
-    if (x > 3) return 1;
-    if (x < -3) return -1;
-    return x * (27 + x * x) / (27 + 9 * x * x);
-}
+static inline f32 root(f32 x) { return __builtin_sqrtf(x); }
 
-#ifndef DRIVE
-#define LOW_HZ 120.f
-#define OUT_LO 180.f
-#define OUT_HI 700.f
-#define DRIVE  8.f
-#define SKEW   .3f
-#define TILT_HZ 60.f
-#define G1 2.8f
-#define G2 4.8f
-#define G3 8.f
-#endif
+#define FIRST 36.f                  /* 各段中心频率：36、48、63、83、109 Hz */
+#define STEP  1.32f
+#define HALF  .24f                  /* 每级的半带宽 ÷ 中心频率。越窄，鼓和贝斯分得越开，但声音越拖 */
+#define TURN_R -.50572f             /* 相邻两段的相位差：-2·(atan((√STEP-1)/HALF) + atan((1-1/√STEP)/HALF)) 的余弦和正弦。 */
+#define TURN_I -.86270f             /* 补上以后，两段交界处的音不会互相抵消 */
+#define TOP1 .4f                    /* 谐波平均最多是歌本身的多少倍 */
+#define TOP2 .57f
+#define TOP3 .8f
+#define MAX1 1.f                    /* 低音很轻的歌：谐波最多是低音的多少倍 */
+#define MAX2 1.4f
+#define MAX3 2.f
+#define SOLO .06f                   /* 只剩低音、没有别的声音的段落：歌本身按低音的这么多算（功率） */
+#define KEEP .5f                    /* 平均多少秒 */
+
+/* 谐波落在 f Hz 时给多少：手机喇叭放得出 200～400 Hz，再低白费劲，再高就刺耳 */
+static inline f32 fit(f32 f)
+{
+    f32 a = 190 / f, b = f / 430;
+    a *= a; b *= b;
+    return 1 / root((1 + a * a) * (1 + b * b));
+}
 
 static int decibel(f32 power)
 {
@@ -170,66 +168,82 @@ void bass_pre(void *t, struct buf *in)
     }
     if (code != s->code || ch != s->ch || fs != s->fs) {
         s->code = code; s->ch = ch; s->fs = fs;
-        s->left = 2 * fs; s->in2 = s->add2 = 0;
+        s->left = 2 * fs;
     }
     if (!n) return;
-    f32 in2 = 0, add2 = 0;
-    u32 lv = code - 100 < 16 ? code & 3 : 0;            /* 100 是 4 的倍数 */
-    const f32 to = lv == 0 ? 0 : lv == 1 ? G1 : lv == 2 ? G2 : G3;
-    if (ch >= 2 && in->type == 7 && fs >= 32000 && (to != 0 || s->gain != 0)) {
-        const f32 r = fs;
-        const f32 g0 = tan_pi(32, r), g1 = tan_pi(LOW_HZ, r), g2 = tan_pi(OUT_LO, r), g3 = tan_pi(OUT_HI, r);
-        const f32 kb = 1.41421f, k1 = 1.84776f, k2 = .76537f;   /* 后两个合成四阶巴特沃斯 */
-#define A1(g, k) (1 / (1 + (g) * ((g) + (k))))
-        const f32 a0 = A1(g0, kb), a1 = A1(g1, k1), a2 = A1(g1, k2), a3 = A1(g2, k1), a4 = A1(g2, k2), a5 = A1(g3, kb);
-        const f32 rel = 1 - 14 / r, ramp = 60 / r;              /* 包络约 70 毫秒落下；换档约 16 毫秒 */
-        const f32 slope = 6.2831853f * TILT_HZ / r;
-        f32 gain = s->gain, env = s->env, tilt = s->tilt, hp;
-        struct svf z0 = s->z[0], z1 = s->z[1], z2 = s->z[2], z3 = s->z[3], z4 = s->z[4], z5 = s->z[5];
-        const long d = in->stride;
-        f32 *l = in->data[0], *q = in->data[1], *c = ch >= 6 ? in->data[2] : 0, *w = ch >= 6 ? in->data[3] : 0;
-        for (u32 i = 0; i < n; i++, l += d, q += d) {
-            f32 x = .5f * (*l + *q);
-            if (c) { x += .7f * *c + *w; c += d; w += d; }      /* 多声道：中置和低音声道也算进来 */
-            step(&z0, x, g0, kb, a0, &x);
-            x = step(&z1, x, g1, k1, a1, &hp);
-            x = step(&z2, x, g1, k2, a2, &hp);
-            x = tilt += (x - tilt) * slope;                     /* 越低的音，落在喇叭放得出的范围里的谐波越弱，这里给它多一点 */
-            f32 m = x < 0 ? -x : x;
-            env *= rel;
-            if (m > env) env = m;
-            f32 y = env * clip(DRIVE * (x / (env + 1e-4f) + SKEW));
-            step(&z3, y, g2, k1, a3, &y);
-            step(&z4, y, g2, k2, a4, &y);
-            y = step(&z5, y, g3, kb, a5, &hp);
+    const u32 lv = code - 100 < 16 ? code & 3 : 0;      /* 100 是 4 的倍数 */
+    if (ch >= 2 && in->type == 7 && fs >= 32000 && (lv || s->gain != 0)) {
+        const f32 r = fs, top = lv == 1 ? TOP1 : lv == 2 ? TOP2 : TOP3, max = lv == 1 ? MAX1 : lv == 2 ? MAX2 : MAX3;
+        const f32 ref = s->song > SOLO * s->low ? s->song : SOLO * s->low;
+        /* 刚开始还没量到时先不加 */
+        const f32 to = lv && s->harm > 0 ? 1 / root(1 / (max * max) + s->harm / (top * top * ref + 1e-20f)) : 0;
+        const f32 ramp = 60 / r, keep = 1 / (KEEP * r);         /* 换档约 16 毫秒 */
+        const f32 gh = tan_pi(300, r), kh = 1.41421f, ah = 1 / (1 + gh * (gh + kh));
+        f32 pr[BANDS], pi[BANDS], g[BANDS], tr[BANDS], ti[BANDS], w[BANDS][3], f = FIRST, a = 2, b = 0;
+        for (int k = 0; k < BANDS; k++, f *= STEP) {
+            f32 o = 6.2831853f * f / r, d = o * HALF, v = f < 60 ? 2 * f : f, q = root(f / 100);
+            d -= d * d * .5f;                                   /* 1 - e^-d */
+            pr[k] = (1 - d) * (1 - o * o * (.5f - o * o * (1 / 24.f)));
+            pi[k] = (1 - d) * (o - o * o * o * (1 / 6.f));
+            g[k] = d; tr[k] = a * d; ti[k] = b * d;
+            f32 c = a * TURN_R - b * TURN_I;
+            b = a * TURN_I + b * TURN_R; a = c;
+            w[k][0] = q * fit(2 * v); w[k][1] = q * fit(3 * v); w[k][2] = q * .8f * fit(4 * v);
+        }
+        const long st = in->stride;
+        f32 gain = s->gain, low = s->low, harm = s->harm, song = s->song, hp;
+        struct svf hs = s->hs, hh = s->hh;
+        f32 *l = in->data[0], *q = in->data[1], *c = ch >= 6 ? in->data[2] : 0, *e = ch >= 6 ? in->data[3] : 0;
+        for (u32 i = 0; i < n; i++, l += st, q += st) {
+            f32 x = .5f * (*l + *q), y = 0, sum = 1e-20f, u[BANDS][3];
+            if (c) { x += .7f * *c + *e; c += st; e += st; }    /* 多声道：中置和低音声道也算进来 */
+            step(&hs, x, gh, kh, ah, &hp);
+            song += (hp * hp - song) * keep;
+            for (int k = 0; k < BANDS; k++) {
+                f32 *z = s->z[k], ar = pr[k] * z[0] - pi[k] * z[1] + x * tr[k], ai = pr[k] * z[1] + pi[k] * z[0] + x * ti[k];
+                f32 br = pr[k] * z[2] - pi[k] * z[3] + ar * g[k], bi = pr[k] * z[3] + pi[k] * z[2] + ai * g[k];
+                z[0] = ar; z[1] = ai; z[2] = br; z[3] = bi;
+                u[k][0] = br; u[k][1] = bi;
+                sum += u[k][2] = br * br + bi * bi;
+            }
+            for (int k = 0; k < BANDS; k++) {
+                f32 p = u[k][2];
+                if (p < 1e-16f) continue;
+                f32 m = 1 / root(p), cr = u[k][0] * m, ci = u[k][1] * m;        /* 只剩相位 */
+                if (k < 2) { f32 v = cr * cr - ci * ci; ci *= 2 * cr; cr = v; } /* 60 Hz 以下先升一个八度 */
+                f32 r2 = cr * cr - ci * ci, i2 = 2 * cr * ci;
+                /* 三个谐波的相位错开四分之一圈，合起来起伏最小。同一个音会落进相邻两段，按强弱分配 */
+                y += p * p * m * (w[k][0] * r2 + w[k][1] * (r2 * ci + i2 * cr) + w[k][2] * (r2 * r2 - i2 * i2));
+            }
+            y /= sum;
+            low += (.5f * sum - low) * keep;
+            step(&hh, y, gh, kh, ah, &hp);
+            harm += (hp * hp - harm) * keep;
             gain += (to - gain) * ramp;
             y *= gain;
             *l += y;
             *q += y;
-            in2 += x * x;
-            add2 += y * y;
         }
-        if (to == 0 && gain < 1e-4f) gain = 0;
-        s->gain = gain; s->env = env; s->tilt = tilt;
-        s->z[0] = z0; s->z[1] = z1; s->z[2] = z2; s->z[3] = z3; s->z[4] = z4; s->z[5] = z5;
+        if (!lv && gain < 1e-4f) gain = 0;
+        s->gain = gain; s->low = low; s->harm = harm; s->song = song; s->hs = hs; s->hh = hh;
         /* 静音时把极小的数清掉；送来的声音里有坏数据时从头来 */
-        f32 *p = &s->env, bad = add2 * 0;
-        for (u32 i = 0; i < 14; i++) {
+        f32 *p = &s->gain, bad = 0;
+        const u32 count = (sizeof *s - __builtin_offsetof(struct bass, gain)) / 4;
+        for (u32 i = 0; i < count; i++) {
             f32 a = p[i] < 0 ? -p[i] : p[i];
             if (a < 1e-15f) p[i] = 0;
             bad += a * 0;
         }
-        if (bad != 0) { for (u32 i = 0; i < 14; i++) ((volatile f32 *)p)[i] = 0; s->gain = in2 = add2 = 0; }
+        if (bad != 0) for (u32 i = 0; i < count; i++) ((volatile f32 *)p)[i] = 0;
+    } else {
+        s->low = s->harm = s->song = 0;
     }
-    f32 part = n < fs ? (f32)n / fs : 1;
-    s->in2 += (in2 / n - s->in2) * part;
-    s->add2 += (add2 / n - s->add2) * part;
     int ask = property_get_int32(ASK, 0);
     s->left = s->left > n ? s->left - n : 0;
     if (ask != s->asked || !s->left) {
         s->asked = ask;
         s->left = 10 * fs;
-        android_log(4, "DolbyField", "play code=%u out=%d fs=%u ch=%u vbm=%d low=%d add=%d", code, FIELD(t, OBJ_OUT, int), fs, ch,
-                    FIELD(t, OBJ_VBM, int), decibel(s->in2), decibel(s->add2));
+        android_log(4, "DolbyField", "play code=%u out=%d fs=%u ch=%u vbm=%d low=%d add=%d song=%d", code, FIELD(t, OBJ_OUT, int), fs, ch,
+                    FIELD(t, OBJ_VBM, int), decibel(s->low), decibel(s->harm * s->gain * s->gain), decibel(s->song));
     }
 }

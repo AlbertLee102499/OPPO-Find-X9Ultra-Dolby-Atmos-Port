@@ -35,7 +35,7 @@ done
 h=swdap_wide
 "$B/clang$EXE" --target=aarch64-linux-android30 -O2 -fPIC -ffreestanding -fno-builtin -fno-stack-protector -fno-jump-tables \
   -mbranch-protection=none -mno-outline-atomics -fno-asynchronous-unwind-tables -fno-unwind-tables -fvisibility=hidden \
-  -Wall -Wextra -Werror -c swdap_field.c -o out/swdap_field.o
+  -fno-math-errno -fno-unroll-loops -fno-vectorize -fno-slp-vectorize -Wall -Wextra -Werror -c swdap_field.c -o out/swdap_field.o   # 展开循环会放不下
 "$B/clang$EXE" --target=aarch64-linux-android30 -c $h.S -o out/$h.o
 "$B/ld.lld$EXE" -T $h.ld -nostdlib -static --no-dynamic-linker out/$h.o out/swdap_field.o -o out/$h.elf
 for s in wide param field; do "$B/llvm-objcopy$EXE" -O binary --only-section=.$s out/$h.elf out/$h.$s; done

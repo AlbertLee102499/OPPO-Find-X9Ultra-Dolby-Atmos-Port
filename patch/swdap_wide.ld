@@ -2,7 +2,6 @@
    第三段放在没人调用的 dap_cpdp_clear 上（0x1bb8c4 ~ 0x1bc5c0） */
 ENTRY(hook_param)
 set_angle   = 0x25fef0;   /* dap_cpdp_virtualizer_front_speaker_angle_set@plt */
-set_gain    = 0x25ffa0;   /* dap_cpdp_virtual_bass_overall_gain_set@plt */
 prepare     = 0x25fea0;   /* dap_cpdp_prepare@plt */
 android_log = 0x25f3d0;   /* __android_log_print@plt */
 log10f      = 0x25fa10;   /* log10f@plt */

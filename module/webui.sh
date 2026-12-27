@@ -93,7 +93,7 @@ bass_name() { case "$1" in 1) echo 较强 ;; 2) echo 强 ;; 3) echo 最强 ;; *)
 width_name() { case "$1" in 1) echo 较宽 ;; 2) echo 宽 ;; 3) echo 最宽 ;; *) echo "$2" ;; esac; }
 
 # 现问核心一次。正在放歌、声音经过杜比、而且设过这两项时，核心看到这个属性变了，会马上往系统日志写一行
-#   play code=档位 out=输出 fs=采样率 ch=声道 vbm=杜比自带的虚拟低音 low=低音 add=加上的谐波（见 patch/swdap_field.c）
+#   play code=档位 out=输出 fs=采样率 ch=声道 vbm=杜比自带的虚拟低音 low=低音 add=加上的谐波 song=歌本身（见 patch/swdap_field.c）
 # 最多等 2 秒；没有回应再看最近 15 秒的日志（播放时它平时 10 秒写一行）。更早的不算，可能已经换歌、换设置了
 field_live() {
     local t line
@@ -126,7 +126,7 @@ field_set() {
 }
 
 field_items() { # 核心的回应
-    local scene f lv sw hw on code= out= low= add= k n bass width level why
+    local scene f lv sw hw on code= out= low= add= song= k n bass width level why
     field_set
     n="“$(scene_name "$scene")”场景"
     if [ "$(pref dolby_prefs dolby_enable)" = false ]; then
@@ -135,7 +135,7 @@ field_items() { # 核心的回应
         return
     fi
     for k in $1; do
-        case "$k" in code=*) code=${k#*=} ;; out=*) out=${k#*=} ;; low=*) low=${k#*=} ;; add=*) add=${k#*=} ;; esac
+        case "$k" in code=*) code=${k#*=} ;; out=*) out=${k#*=} ;; low=*) low=${k#*=} ;; add=*) add=${k#*=} ;; song=*) song=${k#*=} ;; esac
     done
     case "$code" in *[!0-9]*) code= ;; esac
     if [ -z "$code" ]; then why='现在没在放歌，或者声音没经过杜比（比如“直通”的高采样率歌曲）。放着歌再打开这一页，可以看到核心的实际情况'
@@ -150,8 +150,8 @@ field_items() { # 核心的回应
         elif [ "$code" -lt 100 ] || [ "$code" -gt 115 ]; then bass="$bass。核心现在没有收到外放的设置"; [ "$lv" = 0 ] || level=bad
         elif [ "$((code % 4))" != "$lv" ]; then level=bad; bass="$bass，但核心用的是“$(bass_name "$((code % 4))")”。在杜比 App 里重新选一次"
         elif [ "$lv" = 0 ]; then bass="$bass。只有杜比自带的那份，很轻，不容易听出来"
-        elif [ "${low:--120}" -lt -60 ]; then bass="$bass，核心正在处理；刚才这一秒没什么低音"
-        else bass="$bass，核心正在处理：刚才这一秒低音 $low dB，加上的谐波 $add dB"; fi
+        elif [ "${low:--120}" -lt -60 ]; then bass="$bass，核心正在处理；刚才没什么低音"
+        else bass="$bass，核心正在处理：刚才低音 $low dB，加上的谐波 $add dB，歌本身 $song dB"; fi
         item feature "$level" 虚拟低音 "$bass"
     fi
 

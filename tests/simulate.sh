@@ -611,22 +611,22 @@ prefs dolby_prefs '<boolean name="dolby_enable" value="true" />' '<string name="
 prefs profile_2 '<boolean name="dolby_virtual_bass" value="true" />' '<int name="dolby_virtual_bass_level" value="3" />' '<int name="dolby_speaker_width" value="3" />' '<int name="dolby_headphone_width" value="1" />' '<boolean name="dolby_bass" value="false" />'
 core
 ok '诊断：没在放歌时只显示设置，并说明怎么看' 'it feature good 虚拟低音 "“音乐”场景：外放“最强”。现在没在放歌.*放着歌再打开" && it feature good 声场扩展 "“音乐”场景：外放“最宽”，耳机“较宽”。现在没在放歌"'
-core 'code=115 out=0' 'low=-25 add=-22'
-ok '诊断：外放放歌时，显示核心正在用的和加了多少' 'it feature good 虚拟低音 "“音乐”场景：外放“最强”，核心正在处理：刚才这一秒低音 -25 dB，加上的谐波 -22 dB" && it feature good 声场扩展 "“音乐”场景：外放“最宽”，耳机“较宽”。现在是外放，核心正在用“最宽”"'
+core 'code=115 out=0' 'low=-25 add=-38 song=-33'
+ok '诊断：外放放歌时，显示核心正在用的和加了多少' 'it feature good 虚拟低音 "“音乐”场景：外放“最强”，核心正在处理：刚才低音 -25 dB，加上的谐波 -38 dB，歌本身 -33 dB" && it feature good 声场扩展 "“音乐”场景：外放“最宽”，耳机“较宽”。现在是外放，核心正在用“最宽”"'
 ok '诊断：临时文件用完就删' '! ls "$D/.runtime/" | grep -q field'
-core 'code=115 out=0' 'low=-95 add=-90'
-ok '诊断：这一秒没有低音就直说' 'it feature good 虚拟低音 ".*刚才这一秒没什么低音"'
-core 'code=121 out=1' 'low=-120 add=-120'
+core 'code=115 out=0' 'low=-95 add=-90 song=-40'
+ok '诊断：没有低音就直说' 'it feature good 虚拟低音 ".*刚才没什么低音"'
+core 'code=121 out=1' 'low=-120 add=-120 song=-120'
 ok '诊断：接着耳机' 'it feature good 虚拟低音 ".*现在接着耳机，虚拟低音只在外放时起作用" && it feature good 声场扩展 ".*现在接着耳机，核心正在用“较宽”"'
-core 'code=100 out=0' 'low=-120 add=-120'
+core 'code=100 out=0' 'low=-120 add=-120 song=-120'
 ok '诊断：核心用的和设置不同，会指出来' 'it feature bad 虚拟低音 ".*但核心用的是“原厂”" && it feature bad 声场扩展 ".*但核心给外放用的是“标准”"'
-core; echo 'play code=115 out=0 fs=48000 ch=2 vbm=3 low=-30 add=-27' > "$ROOT/field.old"; snap
-ok '诊断：核心没马上回应，就看最近 15 秒的日志' 'it feature good 虚拟低音 ".*低音 -30 dB，加上的谐波 -27 dB" && grep -q -- "-d -T [0-9][0-9]-[0-9][0-9] [0-9:]*.000 -s DolbyField:I" "$ROOT/logcat.args"'
+core; echo 'play code=115 out=0 fs=48000 ch=2 vbm=3 low=-30 add=-42 song=-36' > "$ROOT/field.old"; snap
+ok '诊断：核心没马上回应，就看最近 15 秒的日志' 'it feature good 虚拟低音 ".*低音 -30 dB，加上的谐波 -42 dB，歌本身 -36 dB" && grep -q -- "-d -T [0-9][0-9]-[0-9][0-9] [0-9:]*.000 -s DolbyField:I" "$ROOT/logcat.args"'
 ui logs > "$W/st"
 ok '诊断：日志里有原始设置和核心的回应' 'grep -q "^当前场景 2，杜比开关 true" "$W/st" && grep -q "^场景 2 音乐： virtual_bass=true virtual_bass_level=3 speaker_width=3 headphone_width=1 bass=false$" "$W/st" && grep -q "^核心现在：play code=115 out=0" "$W/st"'
 prefs profile_2 '<boolean name="dolby_bass" value="false" />'; core
 ok '诊断：没单独设过虚拟低音时跟着低音增强' 'it feature off 虚拟低音 "“音乐”场景：外放没开"'
-prefs profile_2 '<boolean name="dolby_bass" value="false" />' '<int name="dolby_virtual_bass_level" value="2" />'; core 'code=102 out=0' 'low=-28 add=-28'
+prefs profile_2 '<boolean name="dolby_bass" value="false" />' '<int name="dolby_virtual_bass_level" value="2" />'; core 'code=102 out=0' 'low=-28 add=-40 song=-35'
 ok '诊断：选过强度就算开着' 'it feature good 虚拟低音 "“音乐”场景：外放“强”，核心正在处理"'
 prefs dolby_prefs '<boolean name="dolby_enable" value="false" />' '<string name="dolby_profile">2</string>'; core
 ok '诊断：杜比关着' 'it feature off 虚拟低音 "杜比音效关着" && it feature off 声场扩展 "杜比音效关着"'
@@ -1030,7 +1030,7 @@ ok '解码清单：杜比那两段和原模块一样' '[ "$(unzip -p "$ZIP" $MC 
 ok '补丁：AC4 解码器是补好的' '[ "$(in_zip $AC4)" = 2b22e8c322b8c7994571e97ab1b842e4e8555d47ab79bc6b77742ebd6ddee072 ]'
 ok '补丁：解码器那个库是补好的' '[ "$(in_zip $HAL)" = 53b86a55f9a43dd7fdf0cdf4441db5746d7e7102a2bba1e1b97f74fe8b320e04 ]'
 ok '补丁：杜比服务按输出送声场设置（两份都补了）' '[ "$(in_zip system/vendor/lib64/libdlbdsservice.so)" = ba8834d7cfe0e1daf1a6a67d704bea841de83b544979d9639b9b9ca7334f73fb ] && [ "$(in_zip system/system_ext/lib64/libdlbdsservice_dolby.so)" = 993544ed40b0bc408a78c586cef6d8b3bdb1f0919dbaa7021367cfd4df32668d ]'
-ok '补丁：杜比音效核心是补好的' '[ "$(in_zip $SWDAP)" = d4d4436ef09440d5622c5051b9a56518907f881c435ca992b1250c9210a0b809 ]'
+ok '补丁：杜比音效核心是补好的' '[ "$(in_zip $SWDAP)" = 6a3f490ec823e300e35594cc8486a7cd5690ce91d912ab590dd94ebab88a0c34 ]'
 # AC4 解码器改过的地方（从 0 数的 4 字节，每处都得改到）：代码段大小 2 处（0x140、0x148）、
 # 两条调用（崩溃修复，0x2cf3cc、0x2cf4f0）、多声道/7.1.4 9 处、客户端只留 2 声道地方的 7 处；另外只有代码段末尾的补丁代码（0x2e25c0 起 6712 字节）
 ac4_diff_ok() {
