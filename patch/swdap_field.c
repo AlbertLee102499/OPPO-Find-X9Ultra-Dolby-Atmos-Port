@@ -9,7 +9,7 @@
  *   不超过 99      原来的意思
  *   100 + 宽度*4 + 低音   扬声器：宽度 0～3 对应前方扬声器夹角 原值 / 14 / 10 / 7 度（夹角越小，越往外推），
  *                          同时和耳机一样压低中间声道（swdap_wide.S），所以不开虚拟环绕也有效；低音 0～3 见下面
- *   120 + 宽度     耳机：只压低中间声道
+ *   120 + 风格*4 + 宽度   耳机：宽度只压低中间声道；风格见“四”。核心里记成 120 + 宽度，风格另记
  *   132 + 低音     扬声器：横屏环绕（xtc）。核心里记成 100 + 低音，另记一个开关，所以宽度的两种做法都不起作用
  *
  * 二、低音谐波（bass_pre）：低音 1～3
@@ -28,7 +28,14 @@
  * 三、横屏环绕（xtc）：串扰消除。只给左右声道的差加一条 FIR（xtc_design.py 算出来的），中间声道只延时，人声音色不变。
  * 也加在杜比之前，后面照常经过杜比给两个喇叭做的均衡和限幅。只处理 48 kHz 双声道；杜比自己的虚拟环绕开着时让开，不叠加。
  *
- * 四、诊断：系统日志里标签 DolbyField。收到设置时写一行 set；播放时写 play，是核心正在用的档位和刚过去约半秒的音量
+ * 四、耳机空间风格（room）：0 标准、1 清澈、2 房间。只在杜比的耳机虚拟环绕开着时有意义，改的是它的房间参数
+ * （dap_cpdp_advanced_headphone_virtualizer_rendering_config）。原厂 8 个数的后三个分别管前方、中置、环绕声道放在什么房间里：
+ * 0 不加房间，1 回声最少，3 中等（原厂三个都是 3），2 最多。
+ *   清澈 1/0/1：左右分得和标准一样开，回声少约 7 dB；中置不加房间，人声不变味
+ *   房间 2/2/2：回声多约 7 dB
+ * 传空指针就是出厂值，所以标准和没设过时逐位相同。实例重建后参数会重发，每次都要重新写。
+ *
+ * 五、诊断：系统日志里标签 DolbyField。收到设置时写一行 set；播放时写 play，是核心正在用的档位和刚过去约半秒的音量
  * （low 低音，add 加上的谐波，song 歌本身；后两个只算喇叭放得出的 300 Hz 以上）：
  * 改设置或换声音格式后满 2 秒一行，之后 10 秒一行；属性 debug.mio.dolby.field 变了（模块页面打开时会改它）就马上写。
  * 没在播放、声音没经过杜比、没设过档位时都不写。
@@ -65,7 +72,7 @@ struct bass {                       /* 第一次用时清零 */
 #define OBJ_TMP    0x308            /* 换掉的值 */
 #define OBJ_VBM    0x30c            /* 杜比自己的虚拟低音：0 关，3 开 */
 #define OBJ_OUT    0x310            /* 输出：0 扬声器，1 耳机 */
-#define OBJ_XTC    0x314            /* 横屏环绕：1 开 */
+#define OBJ_XTC    0x314            /* 横屏环绕：32 开。耳机：空间风格 * 4 */
 #define OBJ_VIRT   0x318            /* 杜比自己的虚拟环绕：1 开 */
 #define OBJ_BASS   0x31c
 #define OBJ_SIZE   0x500
@@ -78,11 +85,13 @@ _Static_assert(OBJ_BASS + sizeof(struct bass) <= OBJ_SIZE, "实例加长得不�
 #define android_log(...) ((void)0)
 #define property_get_int32(k, d) (d)
 static void set_angle(void *i, int v) { (void)i; (void)v; }
+static void set_room(void *i, const int *v) { (void)i; (void)v; }
 #else
 int android_log(int prio, const char *tag, const char *fmt, ...);
 int property_get_int32(const char *key, int def);
 f32 log10f(f32);
 void set_angle(void *inst, int v);
+void set_room(void *inst, const int *v);
 #endif
 
 static int angle_for(u32 code, int raw)
@@ -91,8 +100,14 @@ static int angle_for(u32 code, int raw)
     return w == 0 ? raw : w == 1 ? 14 : w == 2 ? 10 : 7;
 }
 
+/* 耳机空间风格 1、2 的房间参数。前四个数和出厂值一样 */
+__attribute__((section(".rodata.taps"))) static const int rooms[2][8] = {
+    { 103, 32568, 11164, 5090, 0, 1, 0, 1 },
+    { 103, 32568, 11164, 5090, 0, 2, 2, 2 },
+};
+
 /* setParam 检查完参数之后先问这里。返回要用的值的地址；返回 0 表示已经处理完，原来的代码不用管 */
-const int *field_param(void *t, u32 tag, const int *v)
+__attribute__((minsize)) const int *field_param(void *t, u32 tag, const int *v)
 {
     u32 *code = &FIELD(t, OBJ_CODE, u32);
     int *tmp = &FIELD(t, OBJ_TMP, int);
@@ -114,12 +129,13 @@ const int *field_param(void *t, u32 tag, const int *v)
     if (*v < 100 && !*code) return v;           /* 没用过新档位，照原来的走 */
     u32 now = *v < 100 ? 100 : *v;
     if (!*code) FIELD(t, OBJ_LP, unsigned long) = 0;
-    const int xtc = now - 132 < 4;
-    FIELD(t, OBJ_XTC, int) = xtc;
-    if (xtc) now -= 32;
+    const u32 style = now - 120 < 12 ? (now - 120) >> 2 : 0, extra = now >= 132 ? 32 : style * 4;
+    FIELD(t, OBJ_XTC, int) = extra;
+    now -= extra;
     *code = now;
+    set_room(FIELD(t, OBJ_INST, void *), style ? rooms[style - 1] : 0);
     set_angle(FIELD(t, OBJ_INST, void *), angle_for(now, FIELD(t, OBJ_ANGLE, int)));
-    android_log(4, "DolbyField", "set code=%u", now + (xtc << 5));
+    android_log(4, "DolbyField", "set code=%u", now + extra);
     return 0;
 }
 
@@ -171,7 +187,7 @@ static int decibel(f32 power)
 /* 横屏环绕。code 设过才会来；没开、也没在退出时马上返回，声音不变 */
 static inline void surround(void *t, struct bass *s, struct buf *in)
 {
-    const f32 to = FIELD(t, OBJ_XTC, int) == 1 && FIELD(t, OBJ_VIRT, int) != 1 && in->ch == 2 && in->type == 7 && s->fs == 48000;
+    const f32 to = FIELD(t, OBJ_XTC, int) == 32 && FIELD(t, OBJ_VIRT, int) != 1 && in->ch == 2 && in->type == 7 && s->fs == 48000;
     if (to == 0 && s->mix == 0) return;
     if (in->ch != 2 || in->type != 7) { s->mix = 0; return; }
     if (s->mix == 0) {
@@ -291,7 +307,7 @@ void bass_pre(void *t, struct buf *in)
     if (ask != s->asked || !s->left) {
         s->asked = ask;
         s->left = 10 * fs;
-        android_log(4, "DolbyField", "play code=%u out=%d fs=%u ch=%u vbm=%d low=%d add=%d song=%d", code + (s->mix != 0 ? 32 : 0), FIELD(t, OBJ_OUT, int), fs, ch,
+        android_log(4, "DolbyField", "play code=%u out=%d fs=%u ch=%u vbm=%d low=%d add=%d song=%d", code + (FIELD(t, OBJ_XTC, int) & 12) + (s->mix != 0 ? 32 : 0), FIELD(t, OBJ_OUT, int), fs, ch,
                     FIELD(t, OBJ_VBM, int), decibel(s->low), decibel(s->harm * s->gain * s->gain), decibel(s->song));
     }
 }

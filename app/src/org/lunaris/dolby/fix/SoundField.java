@@ -16,15 +16,18 @@ import org.lunaris.dolby.data.DolbyRepository;
  *
  * 声场宽度和虚拟低音强度：杜比服务没有对应的参数，借 113 号按输出分别带给核心，由 patch/swdap_field.c 处理（编码见那里的说明）。
  * 服务要用 patch_libs.patch_service 补过的，否则 113 号会被它改写到别处，到不了核心。
+ * 耳机空间风格（1.7.0-pma120.7 新增）：杜比耳机虚拟环绕的房间参数，和耳机宽度放在同一个数里。
  * 没设过的场景什么都不写，和原来完全一样。
  */
 public final class SoundField {
     public static final String BASS = "dolby_virtual_bass", BASS_LEVEL = "dolby_virtual_bass_level",
             SPEAKER = "dolby_speaker_width", HEADPHONE = "dolby_headphone_width",
+            /** 耳机空间风格：0 标准，1 清澈，2 房间。只在虚拟沉浸音频开着时有意义 */
+            STYLE = "dolby_headphone_style",
             /** 横屏环绕（开关，只在外放）：开着时不用声场宽度，也不和扬声器虚拟沉浸音频叠加 */
             CROSSTALK = "dolby_speaker_crosstalk";
     /** 宽度 0～3，低音强度 0～3（0 是原厂） */
-    public static final int WIDTHS = 4, BASS_LEVELS = 4;
+    public static final int WIDTHS = 4, STYLES = 3, BASS_LEVELS = 4;
     static final int VIRTUAL_BASS = 112, CARRIER = 113;
     /** 杜比服务的端口号：手机扬声器；耳机（有线、蓝牙、USB 共用一份） */
     static final int PORT_SPEAKER = 0, PORT_HEADPHONE = 3;
@@ -40,7 +43,7 @@ public final class SoundField {
     }
 
     public static int level(SharedPreferences s, String key) {
-        int max = BASS_LEVEL.equals(key) ? BASS_LEVELS : WIDTHS;
+        int max = BASS_LEVEL.equals(key) ? BASS_LEVELS : STYLE.equals(key) ? STYLES : WIDTHS;
         return Math.max(0, Math.min(max - 1, s.getInt(key, 0)));
     }
 
@@ -57,8 +60,8 @@ public final class SoundField {
             fx.setDapPort(CARRIER, width + (bass ? level(s, BASS_LEVEL) : 0), profile, PORT_SPEAKER);
             w.append(" spkfield");
         }
-        if (s.contains(HEADPHONE)) {
-            fx.setDapPort(CARRIER, CODE_HEADPHONE + level(s, HEADPHONE), profile, PORT_HEADPHONE);
+        if (s.contains(HEADPHONE) || s.contains(STYLE)) {
+            fx.setDapPort(CARRIER, CODE_HEADPHONE + level(s, STYLE) * 4 + level(s, HEADPHONE), profile, PORT_HEADPHONE);
             w.append(" hpfield");
         }
         return w.toString();

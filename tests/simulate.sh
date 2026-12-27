@@ -630,6 +630,14 @@ core 'code=102 out=0' 'low=-28 add=-40 song=-35'
 ok '诊断：横屏环绕没用上，会指出来' 'it feature bad 声场扩展 ".*外放“横屏环绕”.*但核心给外放用的是“标准”"'
 prefs profile_2 '<boolean name="dolby_speaker_crosstalk" value="true" />' '<boolean name="dolby_spk_virtualizer" value="true" />'; core 'code=100 out=0' 'low=-120 add=-120 song=-120'
 ok '诊断：横屏环绕被虚拟沉浸音频挤掉，说明原因' 'it feature bad 声场扩展 ".*扬声器虚拟沉浸音频也开着，横屏环绕让开了"'
+prefs profile_2 '<int name="dolby_headphone_style" value="1" />' '<int name="dolby_headphone_width" value="2" />'; core 'code=126 out=1' 'low=-28 add=-120 song=-35'
+ok '诊断：耳机空间风格正在用，宽度也认得' 'it feature good 耳机空间风格 "“音乐”场景：“清澈”，核心正在用$" && it feature good 声场扩展 ".*现在接着耳机，核心正在用“宽”"'
+core 'code=122 out=1' 'low=-28 add=-120 song=-35'
+ok '诊断：耳机空间风格没用上，会指出来' 'it feature bad 耳机空间风格 ".*“清澈”，但核心用的是“标准”"'
+core 'code=100 out=0' 'low=-28 add=-120 song=-35'
+ok '诊断：外放时说明空间风格接上耳机才起作用' 'it feature good 耳机空间风格 ".*现在是外放，接上耳机才起作用"'
+prefs profile_2 '<int name="dolby_headphone_style" value="2" />' '<boolean name="dolby_virtualizer" value="false" />'; core 'code=128 out=1' 'low=-28 add=-120 song=-35'
+ok '诊断：虚拟沉浸音频关着，说明空间风格没效果' 'it feature bad 耳机空间风格 ".*“房间”，但耳机虚拟沉浸音频关着"'
 prefs profile_2 '<boolean name="dolby_bass" value="false" />'; core
 ok '诊断：没单独设过虚拟低音时跟着低音增强' 'it feature off 虚拟低音 "“音乐”场景：外放没开"'
 prefs profile_2 '<boolean name="dolby_bass" value="false" />' '<int name="dolby_virtual_bass_level" value="2" />'; core 'code=102 out=0' 'low=-28 add=-40 song=-35'
@@ -1036,7 +1044,7 @@ ok '解码清单：杜比那两段和原模块一样' '[ "$(unzip -p "$ZIP" $MC 
 ok '补丁：AC4 解码器是补好的' '[ "$(in_zip $AC4)" = 2b22e8c322b8c7994571e97ab1b842e4e8555d47ab79bc6b77742ebd6ddee072 ]'
 ok '补丁：解码器那个库是补好的' '[ "$(in_zip $HAL)" = 53b86a55f9a43dd7fdf0cdf4441db5746d7e7102a2bba1e1b97f74fe8b320e04 ]'
 ok '补丁：杜比服务按输出送声场设置（两份都补了）' '[ "$(in_zip system/vendor/lib64/libdlbdsservice.so)" = ba8834d7cfe0e1daf1a6a67d704bea841de83b544979d9639b9b9ca7334f73fb ] && [ "$(in_zip system/system_ext/lib64/libdlbdsservice_dolby.so)" = 993544ed40b0bc408a78c586cef6d8b3bdb1f0919dbaa7021367cfd4df32668d ]'
-ok '补丁：杜比音效核心是补好的' '[ "$(in_zip $SWDAP)" = 17376b66d320b54f5de1338d9911ab7c64f68a283fcb4a62995ac76a15bc3d84 ]'
+ok '补丁：杜比音效核心是补好的' '[ "$(in_zip $SWDAP)" = d7d4892c94eb86bf1c6dd9cf834ed878a4a458277064d280376013456d46e355 ]'
 # AC4 解码器改过的地方（从 0 数的 4 字节，每处都得改到）：代码段大小 2 处（0x140、0x148）、
 # 两条调用（崩溃修复，0x2cf3cc、0x2cf4f0）、多声道/7.1.4 9 处、客户端只留 2 声道地方的 7 处；另外只有代码段末尾的补丁代码（0x2e25c0 起 6712 字节）
 ac4_diff_ok() {

@@ -25,6 +25,8 @@ import org.lunaris.dolby.ui.viewmodel.DolbyViewModel
 
 private val Widths = listOf(R.string.field_standard, R.string.field_wide, R.string.field_wider, R.string.field_widest)
 private val HeadphoneWidths = listOf(R.string.dolby_off, R.string.field_wide, R.string.field_wider, R.string.field_widest)
+// 从干净到混响多；数字是 SoundField.STYLE 的值
+private val HeadphoneStyles = listOf(1 to R.string.style_clear, 0 to R.string.style_standard, 2 to R.string.style_room)
 private val BassStrengths = listOf(R.string.vbass_standard, R.string.vbass_strong, R.string.vbass_stronger, R.string.vbass_max)
 
 /** 这个场景里声场扩展和虚拟低音的设置（SoundField.java）。原 App 的设置状态里没有这几项，直接读写场景设置文件。 */
@@ -99,6 +101,25 @@ private fun ColumnScope.SpeakerWidth(state: SoundFieldState, enabled: Boolean) {
         enabled = enabled,
     )
     Steps(state, SoundField.SPEAKER, Widths, enabled)
+}
+
+/** 耳机空间风格：改的是虚拟沉浸音频的房间，关着时不显示 */
+@Composable
+fun ColumnScope.HeadphoneStyleRows(state: SoundFieldState, enabled: Boolean) {
+    GlasmioListRow(
+        title = stringResource(R.string.style_title),
+        subtitle = stringResource(R.string.style_summary),
+        leading = { IconTile("airpods.gen3", TileColors.surround) },
+        enabled = enabled,
+    )
+    PickSegmented(
+        items = HeadphoneStyles.map { (v, n) -> v to stringResource(n) },
+        value = state.level(SoundField.STYLE),
+        onPick = { state.set(SoundField.STYLE, it) },
+        enabled = enabled,
+        resetKey = state.profile,
+        modifier = Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 12.dp),
+    )
 }
 
 /** 耳机：单独的一项，不需要开虚拟沉浸音频 */

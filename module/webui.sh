@@ -91,6 +91,7 @@ pref() { # 文件 键：App 存的值，没存过就是空
 scene_name() { case "$1" in 0) echo 动态 ;; 1) echo 视频 ;; 2) echo 音乐 ;; 3) echo 游戏 ;; 4) echo 工作 ;; 5) echo 休闲 ;; 6) echo 心情 ;; esac; }
 bass_name() { case "$1" in 1) echo 较强 ;; 2) echo 强 ;; 3) echo 最强 ;; *) echo 原厂 ;; esac; }
 width_name() { case "$1" in x) echo 横屏环绕 ;; 1) echo 较宽 ;; 2) echo 宽 ;; 3) echo 最宽 ;; *) echo "$2" ;; esac; }
+style_name() { case "$1" in 1) echo 清澈 ;; 2) echo 房间 ;; *) echo 标准 ;; esac; }
 
 # 现问核心一次。正在放歌、声音经过杜比、而且设过这两项时，核心看到这个属性变了，会马上往系统日志写一行
 #   play code=档位 out=输出 fs=采样率 ch=声道 vbm=杜比自带的虚拟低音 low=低音 add=加上的谐波 song=歌本身（见 patch/swdap_field.c）
@@ -107,7 +108,7 @@ field_live() {
     echo "$line"
 }
 
-# 读出 App 里当前场景的设置：scene f on lv sw hw ct（虚拟低音的规则和 SoundField.bassOn 一致）
+# 读出 App 里当前场景的设置：scene f on lv sw hw hs ct（虚拟低音的规则和 SoundField.bassOn 一致）
 field_set() {
     scene=$(pref dolby_prefs dolby_profile)
     case "$scene" in [0-6]) ;; *) scene=0 ;; esac
@@ -115,6 +116,7 @@ field_set() {
     lv=$(pref "$f" dolby_virtual_bass_level); case "$lv" in [1-3]) ;; *) lv=0 ;; esac
     sw=$(pref "$f" dolby_speaker_width); case "$sw" in [1-3]) ;; *) sw=0 ;; esac
     hw=$(pref "$f" dolby_headphone_width); case "$hw" in [1-3]) ;; *) hw=0 ;; esac
+    hs=$(pref "$f" dolby_headphone_style); case "$hs" in [12]) ;; *) hs=0 ;; esac
     ct=$(pref "$f" dolby_speaker_crosstalk)
     [ "$ct" != true ] || sw=x      # 横屏环绕开着时不用宽度
     on=$(pref "$f" dolby_virtual_bass)
@@ -128,12 +130,13 @@ field_set() {
 }
 
 field_items() { # 核心的回应
-    local scene f lv sw hw ct on real code= out= low= add= song= k n bass width level why
+    local scene f lv sw hw hs ct on real st code= out= low= add= song= k n bass width level why
     field_set
     n="“$(scene_name "$scene")”场景"
     if [ "$(pref dolby_prefs dolby_enable)" = false ]; then
         item feature off 虚拟低音 '杜比音效关着'
         item feature off 声场扩展 '杜比音效关着'
+        item feature off 耳机空间风格 '杜比音效关着'
         return
     fi
     for k in $1; do
@@ -142,6 +145,8 @@ field_items() { # 核心的回应
     case "$code" in *[!0-9]*) code= ;; esac
     real=$code      # 132～135 是横屏环绕，低音强度的算法和 100～103 一样
     if [ -n "$code" ] && [ "$code" -ge 132 ] && [ "$code" -le 135 ]; then code=$((code - 32)); fi
+    st=0            # 120～131 是耳机：120 + 空间风格 × 4 + 宽度
+    if [ -n "$code" ] && [ "$code" -ge 120 ] && [ "$code" -le 131 ]; then st=$(((code - 120) / 4)); code=$((code - st * 4)); real=$code; fi
     if [ -z "$code" ]; then why='现在没在放歌，或者声音没经过杜比（比如“直通”的高采样率歌曲）。放着歌再打开这一页，可以看到核心的实际情况'
     else why=; fi
 
@@ -158,6 +163,14 @@ field_items() { # 核心的回应
         else bass="$bass，核心正在处理：刚才低音 $low dB，加上的谐波 $add dB，歌本身 $song dB"; fi
         item feature "$level" 虚拟低音 "$bass"
     fi
+
+    k="$n：“$(style_name "$hs")”"
+    if [ "$hs" = 0 ] && [ "$st" = 0 ]; then item feature off 耳机空间风格 "$k，和原厂一样"
+    elif [ "$(pref "$f" dolby_virtualizer)" = false ]; then item feature bad 耳机空间风格 "$k，但耳机虚拟沉浸音频关着，所以没有效果。在杜比 App 里打开它"
+    elif [ -z "$code" ]; then item feature good 耳机空间风格 "$k。$why"
+    elif [ "$out" != 1 ]; then item feature good 耳机空间风格 "$k。现在是外放，接上耳机才起作用"
+    elif [ "$st" = "$hs" ]; then item feature good 耳机空间风格 "$k，核心正在用"
+    else item feature bad 耳机空间风格 "$k，但核心用的是“$(style_name "$st")”。在杜比 App 里重新选一次"; fi
 
     level=good
     [ "$sw$hw" != 00 ] || level=off
@@ -186,13 +199,13 @@ field_log() { # 日志里的那一节：各场景存的原始值，核心现在�
     echo "当前场景 $(pref dolby_prefs dolby_profile)，杜比开关 $(pref dolby_prefs dolby_enable)"
     for p in 0 1 2 3 4 5 6; do
         v=
-        for k in dolby_virtual_bass dolby_virtual_bass_level dolby_speaker_width dolby_headphone_width dolby_speaker_crosstalk dolby_bass dolby_spk_virtualizer dolby_virtualizer; do
+        for k in dolby_virtual_bass dolby_virtual_bass_level dolby_speaker_width dolby_headphone_width dolby_headphone_style dolby_speaker_crosstalk dolby_bass dolby_spk_virtualizer dolby_virtualizer; do
             live=$(pref "profile_$p" "$k"); [ -z "$live" ] || v="$v ${k#dolby_}=$live"
         done
         [ -z "$v" ] || echo "场景 $p $(scene_name "$p")：$v"
     done
     live=$(field_live)
-    echo "核心现在：${live:-没有回应（没在放歌、声音没经过杜比，或者没设过这两项）}"
+    echo "核心现在：${live:-没有回应（没在放歌、声音没经过杜比，或者没设过这几项）}"
     "$BB" timeout 3 logcat -b main -d -v time -s DolbyField:I 2>/dev/null | grep DolbyField | tail -n 6
 }
 

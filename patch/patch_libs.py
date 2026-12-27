@@ -283,7 +283,7 @@ SWDAP_FIX = [  # 位置、原指令、新指令
 # （persist.vendor.dolby.loglevel 调高时才用；setParam 里那处补丁 3 已经占掉，getParam 里那处这里跳过），
 # 以及 dap_cpdp_clear：库里没有任何地方调用它，也没有指针指向它（tests/test_swdap.py 会核对）。
 # 没用过新档位时：参数和声音都和原来逐位相同（tests/test_wide.py）。
-WIDE_CODE_SHA = 'f0c040e735374e6078df581417b54752e11b35cb0d2fb179f885cefa8bc39885'
+WIDE_CODE_SHA = 'd4a5c652ad75cc05f7426ecbf1576485476e365980e150ef23a19bf2db1a6bbd'
 WIDE_AT, PARAM_AT, FIELD_AT = 0x142970, 0x144e9c, 0x1bb8c4
 WIDE_END, PARAM_END, FIELD_END = 0x142a90, 0x144fd0, 0x1bc5c0
 WIDE_FIX = [

@@ -124,7 +124,7 @@ rnd = random.Random(1); n = blocks = 0; t0 = time.time(); err = None
 R = lambda a, b: lambda: [rnd.randint(a, b)]
 PARAMS = {'dvle': R(0, 1), 'dvla': R(0, 10), 'vmb': R(0, 192), 'mave': R(0, 1), 'beon': R(0, 1), 'beb': R(0, 384), 'deon': R(0, 1), 'dea': R(0, 16), 'ngon': R(0, 1), 'vol': R(-2080, 480), 'preg': R(-2080, 480),
           'pstg': R(-2080, 480), 'ieon': R(0, 1), 'iea': R(0, 16), 'aoon': R(0, 1), 'plb': R(0, 192), 'dsb': R(0, 96), 'vbm': R(0, 3), 'aron': R(0, 1), 'arod': R(0, 192), 'dom': lambda: rnd.choice([[1, 1, 0], [0, 1, 0], [0, 0, 0]]),
-          'vssd': lambda: [rnd.choice([4, 32, 64] + list(range(100, 116)) + list(range(120, 124)) + list(range(132, 136)))], 'dfsa': R(5, 30), 'vbog': R(-480, 0)}
+          'vssd': lambda: [rnd.choice([4, 32, 64] + list(range(100, 116)) + list(range(120, 136)))], 'dfsa': R(5, 30), 'vbog': R(-480, 0)}
 some = lambda: [(k, PARAMS[k]()) for k in sorted(rnd.sample(list(PARAMS), rnd.randint(1, 8)))]
 while time.time() - t0 < secs and not err:
     n += 1; f = Effect(NEW); hist = []

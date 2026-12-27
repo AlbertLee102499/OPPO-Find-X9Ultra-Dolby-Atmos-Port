@@ -254,6 +254,7 @@ fun HomePage(
                             "airpods.gen3", TileColors.surround, ps.headphoneVirtualizerEnabled,
                             { vm.setHeadphoneVirtualizer(it) }, enabled = on,
                         )
+                        Reveal(ps.headphoneVirtualizerEnabled) { HeadphoneStyleRows(field, on) }
                         // 原来的“强度”滑块去掉了：用这份调音文件时，核心里改它没有任何变化（见 patch/swdap_wide.S）
                         HeadphoneWidthRows(field, on)
                     }

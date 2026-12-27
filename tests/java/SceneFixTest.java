@@ -199,6 +199,12 @@ public class SceneFixTest {
         fx.calls.clear();
         SoundField.apply(fx, new FakePrefs().put(SoundField.SPEAKER, 3).put(SoundField.CROSSTALK, false), 2);
         eq("横屏环绕关掉：回到原来的宽度", fx.calls, List.of("set 2 #113@0=112"));
+        fx.calls.clear();
+        SoundField.apply(fx, new FakePrefs().put(SoundField.STYLE, 1), 2);
+        SoundField.apply(fx, new FakePrefs().put(SoundField.STYLE, 2).put(SoundField.HEADPHONE, 3), 2);
+        SoundField.apply(fx, new FakePrefs().put(SoundField.STYLE, 0), 2);
+        SoundField.apply(fx, new FakePrefs().put(SoundField.STYLE, 9), 2);
+        eq("耳机空间风格：和宽度合成一个数，只写给耳机", fx.calls, List.of("set 2 #113@3=124", "set 2 #113@3=131", "set 2 #113@3=120", "set 2 #113@3=128"));
         FakePrefs pick = new FakePrefs().put("dolby_bass", false);
         SoundField.save(pick, SoundField.BASS_LEVEL, 0);
         eq("选强度等于单独打开", SoundField.bassOn(pick, 5) && SoundField.level(pick, SoundField.BASS_LEVEL) == 0, true);
