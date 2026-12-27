@@ -12,9 +12,9 @@ SECTIONS
 {
     .wide 0x142970 : { *(.text.wide) }
     ASSERT(SIZEOF(.wide) <= 0x120, "wide 放不下")
-    .param 0x144e9c : { *(.text.param) }
+    .param 0x144e9c : { *(.text.param) *(.text.pre) *(.rodata.taps) }     /* 后面还空着，放 hook_pre 和横屏环绕的系数 */
     ASSERT(SIZEOF(.param) <= 0x134, "param 放不下")
-    .field 0x1bb8c4 : { *(.text.pre) *(.text .text.*) . = ALIGN(16); *(.rodata .rodata.*) }
+    .field 0x1bb8c4 : { *(.text .text.*) . = ALIGN(16); *(.rodata .rodata.*) }
     ASSERT(SIZEOF(.field) <= 0xcfc, "field 放不下")
     /DISCARD/ : { *(.data .bss .comment .note .note.* .eh_frame .ARM.attributes) }
 }

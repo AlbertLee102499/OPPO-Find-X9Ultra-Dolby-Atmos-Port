@@ -139,6 +139,8 @@
     <string name="field_wide">较宽</string>
     <string name="field_wider">宽</string>
     <string name="field_widest">最宽</string>
+    <string name="crosstalk_title">横屏环绕（试验）</string>
+    <string name="crosstalk_summary">横拿手机、正对着听时声场更宽，人声不变；会关掉虚拟沉浸音频</string>
     <string name="field_failed">杜比服务没有响应，设置已保存，下次套用场景时生效</string>
     <string name="field_speaker_hint">在扬声器上营造虚拟环绕声</string>
 </resources>

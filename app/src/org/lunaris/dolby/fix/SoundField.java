@@ -20,13 +20,15 @@ import org.lunaris.dolby.data.DolbyRepository;
  */
 public final class SoundField {
     public static final String BASS = "dolby_virtual_bass", BASS_LEVEL = "dolby_virtual_bass_level",
-            SPEAKER = "dolby_speaker_width", HEADPHONE = "dolby_headphone_width";
+            SPEAKER = "dolby_speaker_width", HEADPHONE = "dolby_headphone_width",
+            /** 横屏环绕（开关，只在外放）：开着时不用声场宽度，也不和扬声器虚拟沉浸音频叠加 */
+            CROSSTALK = "dolby_speaker_crosstalk";
     /** 宽度 0～3，低音强度 0～3（0 是原厂） */
     public static final int WIDTHS = 4, BASS_LEVELS = 4;
     static final int VIRTUAL_BASS = 112, CARRIER = 113;
     /** 杜比服务的端口号：手机扬声器；耳机（有线、蓝牙、USB 共用一份） */
     static final int PORT_SPEAKER = 0, PORT_HEADPHONE = 3;
-    static final int CODE_SPEAKER = 100, CODE_HEADPHONE = 120;
+    static final int CODE_SPEAKER = 100, CODE_HEADPHONE = 120, CODE_CROSSTALK = 132;
     /** 调音文件里扬声器默认开着虚拟低音的场景：动态、视频、音乐。测试会和文件核对 */
     static final int BASS_SCENES = 3;
 
@@ -50,8 +52,9 @@ public final class SoundField {
             fx.setDapPort(VIRTUAL_BASS, bass ? 1 : 0, profile, PORT_SPEAKER);
             w.append(" vbass");
         }
-        if (s.contains(SPEAKER) || s.contains(BASS_LEVEL)) {
-            fx.setDapPort(CARRIER, CODE_SPEAKER + level(s, SPEAKER) * 4 + (bass ? level(s, BASS_LEVEL) : 0), profile, PORT_SPEAKER);
+        if (s.contains(SPEAKER) || s.contains(BASS_LEVEL) || s.contains(CROSSTALK)) {
+            int width = s.getBoolean(CROSSTALK, false) ? CODE_CROSSTALK : CODE_SPEAKER + level(s, SPEAKER) * 4;
+            fx.setDapPort(CARRIER, width + (bass ? level(s, BASS_LEVEL) : 0), profile, PORT_SPEAKER);
             w.append(" spkfield");
         }
         if (s.contains(HEADPHONE)) {

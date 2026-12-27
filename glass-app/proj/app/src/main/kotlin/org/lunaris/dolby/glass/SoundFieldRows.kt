@@ -32,6 +32,7 @@ class SoundFieldState(val profile: Int, private val context: Context, private va
     private var version by mutableIntStateOf(0)
     private val prefs get() = context.getSharedPreferences("profile_$profile", Context.MODE_PRIVATE)
     val bass: Boolean get() { version; return SoundField.bassOn(prefs, profile) }
+    val crosstalk: Boolean get() { version; return prefs.getBoolean(SoundField.CROSSTALK, false) }
     fun level(key: String): Int { version; return SoundField.level(prefs, key) }
     fun refresh() { version++ }
     fun set(key: String, value: Any) = write(key, value)
@@ -80,7 +81,17 @@ fun ColumnScope.VirtualBassRows(state: SoundFieldState, enabled: Boolean) {
 
 /** 外放：单独的一项；“扬声器虚拟沉浸音频”开着时效果更大 */
 @Composable
-fun SpeakerWidthRows(state: SoundFieldState, enabled: Boolean) {
+fun ColumnScope.SpeakerWidthRows(state: SoundFieldState, enabled: Boolean, onCrosstalk: (Boolean) -> Unit) {
+    // 横屏环绕自己就在处理左右声道，开着时不用宽度
+    SwitchRow(
+        stringResource(R.string.crosstalk_title), stringResource(R.string.crosstalk_summary),
+        "arrow.left.and.right", TileColors.surround, state.crosstalk, onCrosstalk, enabled = enabled, resetKey = state.profile,
+    )
+    Reveal(!state.crosstalk) { SpeakerWidth(state, enabled) }
+}
+
+@Composable
+private fun ColumnScope.SpeakerWidth(state: SoundFieldState, enabled: Boolean) {
     GlasmioListRow(
         title = stringResource(R.string.field_title),
         subtitle = stringResource(R.string.field_speaker_summary),

@@ -193,6 +193,12 @@ public class SceneFixTest {
         fx.calls.clear();
         SoundField.apply(fx, new FakePrefs().put("dolby_bass", false).put(SoundField.BASS_LEVEL, 2), 2);
         eq("以前只选过强度的：算开着，会明确写一次开", fx.calls, List.of("set 2 #112@0=1", "set 2 #113@0=102"));
+        fx.calls.clear();
+        SoundField.apply(fx, new FakePrefs().put("dolby_bass", true).put(SoundField.BASS_LEVEL, 2).put(SoundField.SPEAKER, 3).put(SoundField.CROSSTALK, true), 2);
+        eq("横屏环绕开着：不用宽度，低音强度照旧", fx.calls, List.of("set 2 #112@0=1", "set 2 #113@0=134"));
+        fx.calls.clear();
+        SoundField.apply(fx, new FakePrefs().put(SoundField.SPEAKER, 3).put(SoundField.CROSSTALK, false), 2);
+        eq("横屏环绕关掉：回到原来的宽度", fx.calls, List.of("set 2 #113@0=112"));
         FakePrefs pick = new FakePrefs().put("dolby_bass", false);
         SoundField.save(pick, SoundField.BASS_LEVEL, 0);
         eq("选强度等于单独打开", SoundField.bassOn(pick, 5) && SoundField.level(pick, SoundField.BASS_LEVEL) == 0, true);

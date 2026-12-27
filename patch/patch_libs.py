@@ -283,15 +283,15 @@ SWDAP_FIX = [  # 位置、原指令、新指令
 # （persist.vendor.dolby.loglevel 调高时才用；setParam 里那处补丁 3 已经占掉，getParam 里那处这里跳过），
 # 以及 dap_cpdp_clear：库里没有任何地方调用它，也没有指针指向它（tests/test_swdap.py 会核对）。
 # 没用过新档位时：参数和声音都和原来逐位相同（tests/test_wide.py）。
-WIDE_CODE_SHA = '7a934cafac854788444e85831f06cc21da4583673d78f1dc7b947679cb39a166'
+WIDE_CODE_SHA = 'f0c040e735374e6078df581417b54752e11b35cb0d2fb179f885cefa8bc39885'
 WIDE_AT, PARAM_AT, FIELD_AT = 0x142970, 0x144e9c, 0x1bb8c4
 WIDE_END, PARAM_END, FIELD_END = 0x142a90, 0x144fd0, 0x1bc5c0
 WIDE_FIX = [
-    (0x135b08, '005f8052', '00748052'),   # mov w0, #0x2f8 -> #0x3a0：Dap2Process 加长 168 字节
+    (0x135b08, '005f8052', '00a08052'),   # mov w0, #0x2f8 -> #0x500：Dap2Process 加长 520 字节
     (0x141540, '7f2a01b9', '7f9600f9'),   # str wzr, [x19, #0x128] -> str xzr：顺带把 0x12c 清零
     (0x1430d4, '882d8c52', '72070014'),   # setParam：mov w8, #0x616c -> b hook_param
     (0x1453b4, 'c80240f9', '14000014'),   # getParam：打日志那段 -> b 0x145404
-    (0x142cd8, '72740494', 'fbe20194'),   # process：bl dap_cpdp_prepare@plt -> bl hook_pre
+    (0x142cd8, '72740494', '7b080094'),   # process：bl dap_cpdp_prepare@plt -> bl hook_pre
 ]
 
 def patch_wide(b, code):

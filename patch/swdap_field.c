@@ -10,6 +10,7 @@
  *   100 + 宽度*4 + 低音   扬声器：宽度 0～3 对应前方扬声器夹角 原值 / 14 / 10 / 7 度（夹角越小，越往外推），
  *                          同时和耳机一样压低中间声道（swdap_wide.S），所以不开虚拟环绕也有效；低音 0～3 见下面
  *   120 + 宽度     耳机：只压低中间声道
+ *   132 + 低音     扬声器：横屏环绕（xtc）。核心里记成 100 + 低音，另记一个开关，所以宽度的两种做法都不起作用
  *
  * 二、低音谐波（bass_pre）：低音 1～3
  *
@@ -24,7 +25,10 @@
  *   谐波的量跟着歌走：喇叭放得出的范围（300 Hz 以上）里，谐波平均最多是歌本身的 0.4 / 0.57 / 0.8 倍，低音再重也不会盖过歌。
  * 幅度都是按比例算的，音量大小不影响效果。
  *
- * 三、诊断：系统日志里标签 DolbyField。收到设置时写一行 set；播放时写 play，是核心正在用的档位和刚过去约半秒的音量
+ * 三、横屏环绕（xtc）：串扰消除。只给左右声道的差加一条 FIR（xtc_design.py 算出来的），中间声道只延时，人声音色不变。
+ * 也加在杜比之前，后面照常经过杜比给两个喇叭做的均衡和限幅。只处理 48 kHz 双声道；杜比自己的虚拟环绕开着时让开，不叠加。
+ *
+ * 四、诊断：系统日志里标签 DolbyField。收到设置时写一行 set；播放时写 play，是核心正在用的档位和刚过去约半秒的音量
  * （low 低音，add 加上的谐波，song 歌本身；后两个只算喇叭放得出的 300 Hz 以上）：
  * 改设置或换声音格式后满 2 秒一行，之后 10 秒一行；属性 debug.mio.dolby.field 变了（模块页面打开时会改它）就马上写。
  * 没在播放、声音没经过杜比、没设过档位时都不写。
@@ -37,6 +41,7 @@ typedef float f32;
 /* dolby::BufferProvider + 8，就是杜比的 dlb_buffer */
 struct buf { u32 ch; long stride; u32 type; f32 **data; u32 frames; };
 
+#include "xtc_taps.h"
 struct svf { f32 a, b; };
 #define BANDS 5
 struct bass {                       /* 第一次用时清零 */
@@ -47,6 +52,9 @@ struct bass {                       /* 第一次用时清零 */
     f32 low, harm, song;            /* 最近约半秒的平均功率：低音；没乘 gain 的谐波、歌本身在喇叭放得出的范围里的部分 */
     struct svf hs, hh;              /* 量 song、harm 用的高通 */
     f32 z[BANDS][4];                /* 各段的两级谐振器：实部、虚部 */
+    f32 mix;                        /* 横屏环绕：0 关，1 开，中间是在过渡 */
+    f32 mid[XTC_DELAY], side[XTC_TAPS];
+    u32 pos;
 };
 #define FIELD(p, off, T) (*(T *)((char *)(p) + (off)))
 #define OBJ_INST   0x30             /* 杜比处理实例 */
@@ -57,8 +65,10 @@ struct bass {                       /* 第一次用时清零 */
 #define OBJ_TMP    0x308            /* 换掉的值 */
 #define OBJ_VBM    0x30c            /* 杜比自己的虚拟低音：0 关，3 开 */
 #define OBJ_OUT    0x310            /* 输出：0 扬声器，1 耳机 */
-#define OBJ_BASS   0x314
-#define OBJ_SIZE   0x3a0
+#define OBJ_XTC    0x314            /* 横屏环绕：1 开 */
+#define OBJ_VIRT   0x318            /* 杜比自己的虚拟环绕：1 开 */
+#define OBJ_BASS   0x31c
+#define OBJ_SIZE   0x500
 #define MAGIC      0x42415353u
 #define ASK        "debug.mio.dolby.field"
 _Static_assert(OBJ_BASS + sizeof(struct bass) <= OBJ_SIZE, "实例加长得不够");
@@ -96,6 +106,7 @@ const int *field_param(void *t, u32 tag, const int *v)
         return v;
     }
     if (tag == 0x6d6f64) {                      /* dom：[虚拟环绕, 输出, …]，至少 3 个数 */
+        FIELD(t, OBJ_VIRT, int) = v[0];
         FIELD(t, OBJ_OUT, int) = v[1];
         return v;
     }
@@ -103,9 +114,12 @@ const int *field_param(void *t, u32 tag, const int *v)
     if (*v < 100 && !*code) return v;           /* 没用过新档位，照原来的走 */
     u32 now = *v < 100 ? 100 : *v;
     if (!*code) FIELD(t, OBJ_LP, unsigned long) = 0;
+    const int xtc = now - 132 < 4;
+    FIELD(t, OBJ_XTC, int) = xtc;
+    if (xtc) now -= 32;
     *code = now;
     set_angle(FIELD(t, OBJ_INST, void *), angle_for(now, FIELD(t, OBJ_ANGLE, int)));
-    android_log(4, "DolbyField", "set code=%u", now);
+    android_log(4, "DolbyField", "set code=%u", now + (xtc << 5));
     return 0;
 }
 
@@ -152,6 +166,39 @@ static int decibel(f32 power)
 #else
     return power > 1e-12f ? (int)(10 * log10f(power) - .5f) : -120;
 #endif
+}
+
+/* 横屏环绕。code 设过才会来；没开、也没在退出时马上返回，声音不变 */
+static inline void surround(void *t, struct bass *s, struct buf *in)
+{
+    const f32 to = FIELD(t, OBJ_XTC, int) == 1 && FIELD(t, OBJ_VIRT, int) != 1 && in->ch == 2 && in->type == 7 && s->fs == 48000;
+    if (to == 0 && s->mix == 0) return;
+    if (in->ch != 2 || in->type != 7) { s->mix = 0; return; }
+    if (s->mix == 0) {
+        for (u32 i = 0; i < XTC_DELAY; i++) ((volatile f32 *)s->mid)[i] = 0;
+        for (u32 i = 0; i < XTC_TAPS; i++) ((volatile f32 *)s->side)[i] = 0;
+        s->pos = 0;
+        s->mix = 1e-6f;                         /* 缓冲填满之后才淡入，不然会有咔哒声 */
+    }
+    const long st = in->stride;
+    f32 *l = in->data[0], *r = in->data[1], mix = s->mix;
+    u32 pos = s->pos;
+    for (u32 n = in->frames; n; n--, l += st, r += st) {
+        f32 m = .5f * (*l + *r), y = 0;
+        s->side[pos & (XTC_TAPS - 1)] = .5f * (*l - *r);
+        for (u32 k = 0; k < XTC_TAPS; k++) y += xtc_taps[k] * s->side[(pos - k) & (XTC_TAPS - 1)];
+        y *= 1 / 8192.f;
+        f32 *d = &s->mid[pos & (XTC_DELAY - 1)], c = *d;
+        *d = m;
+        pos++;
+        if (pos > XTC_TAPS) mix += (to - mix) * (1 / 800.f);
+        *l += (c + y - *l) * mix;
+        *r += (c - y - *r) * mix;
+    }
+    if (to == 0 && mix < 1e-4f) mix = 0;
+    if (!(mix >= 0 && mix <= 1)) mix = 0;
+    s->mix = mix;
+    s->pos = pos;
 }
 
 /* 每段声音进杜比之前（代替 process 里的 dap_cpdp_prepare，见 swdap_wide.S 的 hook_pre）。没设过档位时马上返回，声音不变 */
@@ -228,7 +275,7 @@ void bass_pre(void *t, struct buf *in)
         s->gain = gain; s->low = low; s->harm = harm; s->song = song; s->hs = hs; s->hh = hh;
         /* 静音时把极小的数清掉；送来的声音里有坏数据时从头来 */
         f32 *p = &s->gain, bad = 0;
-        const u32 count = (sizeof *s - __builtin_offsetof(struct bass, gain)) / 4;
+        const u32 count = (__builtin_offsetof(struct bass, mix) - __builtin_offsetof(struct bass, gain)) / 4;
         for (u32 i = 0; i < count; i++) {
             f32 a = p[i] < 0 ? -p[i] : p[i];
             if (a < 1e-15f) p[i] = 0;
@@ -238,12 +285,13 @@ void bass_pre(void *t, struct buf *in)
     } else {
         s->low = s->harm = s->song = 0;
     }
+    surround(t, s, in);
     int ask = property_get_int32(ASK, 0);
     s->left = s->left > n ? s->left - n : 0;
     if (ask != s->asked || !s->left) {
         s->asked = ask;
         s->left = 10 * fs;
-        android_log(4, "DolbyField", "play code=%u out=%d fs=%u ch=%u vbm=%d low=%d add=%d song=%d", code, FIELD(t, OBJ_OUT, int), fs, ch,
+        android_log(4, "DolbyField", "play code=%u out=%d fs=%u ch=%u vbm=%d low=%d add=%d song=%d", code + (s->mix != 0 ? 32 : 0), FIELD(t, OBJ_OUT, int), fs, ch,
                     FIELD(t, OBJ_VBM, int), decibel(s->low), decibel(s->harm * s->gain * s->gain), decibel(s->song));
     }
 }

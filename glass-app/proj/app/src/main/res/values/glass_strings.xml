@@ -139,6 +139,8 @@
     <string name="field_wide">Wide</string>
     <string name="field_wider">Wider</string>
     <string name="field_widest">Widest</string>
+    <string name="crosstalk_title">Landscape surround (beta)</string>
+    <string name="crosstalk_summary">Wider when you hold the phone sideways and face it. Turns off virtual surround</string>
     <string name="field_failed">The Dolby service did not answer. Saved; it applies with the next scene change</string>
     <string name="field_speaker_hint">Virtual surround on the speakers</string>
 </resources>

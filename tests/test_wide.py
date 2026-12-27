@@ -28,6 +28,7 @@ MIX = [0,2,16384,16384, 1,4,16384,0,0,16384, 10,12,16384,0,0,16384,11583,11583,8
 DOM = {'扬声器': lambda on: [on, 0, 1] + MIX, '耳机': lambda on: [on, 1, 2]}
 SPK = lambda width, bass=0: 100 + width * 4 + bass
 HP = lambda width: 120 + width
+XTC = lambda bass=0: 132 + bass
 
 def make(new, out, virt, over=(), scene=2):
     f = Effect(NEW if new else OLD, 'packed'); f.config(STEREO, FS); f.device(OUTPUTS[out][2]); d = dict(Tuning(XML).params(scene, out)); d.update(dom=DOM[out](virt), vssd=[4]); d.update(over)
@@ -78,6 +79,18 @@ def song(line, loudness=-14, sec=5):
     return np.clip(y * 10 ** ((loudness - lufs(y)) / 20), -1, 1).astype(np.float32)
 def band(y, a=150, b=450): f, p = welch(y[-3 * FS:].mean(1), FS, nperseg=8192); return 10 * np.log10(p[(f >= a) & (f < b)].sum())
 QUIET = 10 ** (-20 / 20)
+def noise(sec=4): return (np.random.default_rng(1).standard_normal((int(sec * FS), 2)) * .02).astype(np.float32)
+FLAT = {k: [0] for k in ('dvle', 'aron', 'beon', 'deon', 'ieon', 'geon', 'vbm', 'aoon', 'vmb', 'rsse', 'bmde', 'arde')}
+def ears(y, x):
+    """横拿、正对着听时，左喇叭这一路的声音到左耳比到右耳响多少（300 Hz～6 kHz），还有居中的声音音色变了多少（1/3 倍频程起伏）。
+    用 patch/xtc_design.py 的几何模型，不是真人数据；真人数据的验收见 CHANGELOG"""
+    import xtc_design as xd
+    from scipy.signal import csd
+    x, y = x[:len(y)].astype(float), y.astype(float); c = np.fft.irfft(np.fft.rfft(x.sum(1)).conj() * np.fft.rfft(y.sum(1))); d = int(np.argmax(abs(c[:9600]))); a, b = x[9600:-d], y[9600 + d:]
+    k = dict(fs=FS, nperseg=2048, noverlap=1024); H = np.array([[csd(a[:, i], b[:, o], **k)[1] / csd(a[:, i], a[:, i], **k)[1] for i in (0, 1)] for o in (0, 1)]).transpose(2, 0, 1)
+    C = xd.plant(); E = C @ H; w = (xd.W >= 300) & (xd.W < 6000); p = lambda v: (abs(v[w]) ** 2 / xd.W[w]).sum(); e, z = E[:, 0].sum(1), C[:, 0].sum(1)
+    q = [10 * np.log10((abs(e[k]) ** 2).mean() / (abs(z[k]) ** 2).mean()) for k in ((xd.W >= f / 1.12) & (xd.W <= f * 1.12) for f in np.geomspace(300, 8000, 24))]
+    return 10 * np.log10(p(E[:, 0, 0]) / p(E[:, 1, 0])), np.std(q)
 PAIRS = ((39, 65.5), (41, 73.5), (50, 82))                # 鼓和贝斯同时响
 
 ok = bad = 0
@@ -110,6 +123,11 @@ def main():
         for b in (1, 3): J(('一起', q, b), (1, '扬声器', 0, {'vssd': [SPK(0, b)]}, tone(q[0]) + tone(q[1]), [None]))
     J('低音先后', (1, '扬声器', 0, {}, tone(60), [None, SPK(0, 3)])); J('低音改回', (1, '扬声器', 0, {}, tone(60, 6), [SPK(0, 3), SPK(0, 0)])); J('低音不改', (0, '扬声器', 0, {}, tone(60, 6), [None, None]))
     J('低音换档', (1, '扬声器', 0, {}, tone(60), [SPK(0, 1), SPK(0, 3), SPK(0, 1)])); J('低音关着', (1, '扬声器', 0, {'vbm': [0], 'vssd': [SPK(0)]}, tone(60), [None])); J('低音关着原', (0, '扬声器', 0, {'vbm': [0]}, tone(60), [None]))
+    for k, v, c in (('不处理', 0, 100), ('宽', 1, SPK(2)), ('横屏', 0, XTC()), ('让开', 1, XTC()), ('环绕', 1, 100)): J(('分离', k), (1, '扬声器', v, {**FLAT, 'vssd': [c]}, noise(), [None]))
+    side1 = tone(700); side1[:, 1] = 0
+    J('横屏换', (1, '扬声器', 0, {}, side1, [100, XTC(), 100])); J('横屏稳', (1, '扬声器', 0, {'vssd': [XTC()]}, side1, [None]))
+    J('横屏退', (1, '扬声器', 0, {}, music(6, -14), [XTC(), 100])); J('横屏没开', (1, '扬声器', 0, {'vssd': [100]}, music(6, -14), [None]))
+    for c in (100, XTC(), XTC(3), SPK(0, 3)): J(('横屏响', c), (1, '扬声器', 0, {'vssd': [c]}, song(list(LINES)[0], -9), [None]))
     J('耳机低音', (1, '耳机', 0, {'vssd': [HP(0)]}, tone(60), [None])); J('耳机低音原', (0, '耳机', 0, {}, tone(60), [None]))
     J('单声道', (1, '耳机', 0, {'vssd': [HP(3)]}, tone(1000), [None])); J('切换', (1, '耳机', 0, {}, tone(1000), [HP(0), HP(3), HP(0)]))
     with ProcessPoolExecutor(2) as ex: r = dict(zip(L, ex.map(play, L.values())))
@@ -149,6 +167,15 @@ def main():
     d = np.abs(r['低音改回'][-FS:] - r['低音不改'][-FS:]).max(); check('改回原厂：回到原样', d < 1e-4, '最大差 %.6f' % d)
     x = r['低音换档'][FS // 2:, 0]; j = np.abs(np.diff(x, 2)); k = np.abs(np.diff(r['低音', 3, 60][FS:, 0], 2)); check('播放中换档没有咔哒声', j.max() < 1.3 * k.max(), '%.5f，最强档平时 %.5f' % (j.max(), k.max()))
     check('开关关着、耳机：和原来逐位相同', (r['低音关着'] == r['低音关着原']).all() and (r['耳机低音'] == r['耳机低音原']).all())
+    print('   横屏环绕（串扰消除）')
+    x = noise(); q = {k: ears(r['分离', k], x) for k in ('不处理', '宽', '横屏', '环绕')}; n = lambda k: '%.1f' % q[k][0]
+    check('左右耳分离比虚拟环绕“宽”高 1.5 dB 以上', q['横屏'][0] > q['宽'][0] + 1.5, '不处理 %s，虚拟环绕标准 %s，宽 %s，横屏环绕 %s' % tuple(map(n, ('不处理', '环绕', '宽', '横屏'))))
+    check('居中的声音音色不变', q['横屏'][1] < .5, '起伏 %.1f dB，虚拟环绕“宽” %.1f dB' % (q['横屏'][1], q['宽'][1]))
+    check('杜比虚拟环绕开着时让开，逐位相同', (r['分离', '让开'] == r['分离', '环绕']).all())
+    a, b = [np.abs(np.diff(r[k][FS // 4:], 2, axis=0)).max() for k in ('横屏换', '横屏稳')]; check('播放中开关没有咔哒声', a < 1.6 * b, '%.5f，平时 %.5f' % (a, b))
+    d = np.abs(r['横屏退'][-FS:] - r['横屏没开'][-FS:]).max(); check('关掉：回到原样', d < 1e-3, '最大差 %.6f' % d)
+    a, b = r['横屏响', 100], r['横屏响', XTC()]; check('很响的歌：响度差不到 1 dB，不超过满幅', abs(lufs(b) - lufs(a)) < 1 and np.abs(b).max() <= 1, '%+.1f dB' % (lufs(b) - lufs(a)))
+    a, b = [band(r['横屏响', c + 3]) - band(r['横屏响', c]) for c in (100, XTC())]; check('和虚拟低音一起开，低音效果不变', abs(a - b) < .5, '%.1f / %.1f' % (a, b))
     print('5. 多声道、换声道、换采样率')
     for mask in (S51, S714):
         f = Effect(NEW, 'packed'); f.config(mask); f.device(SPEAKER); f.callback([('vssd', [HP(3)]), ('vbm', [3])]); f.on(); f.play(4); f.config(STEREO); f.play(4); later(f, SPK(3, 3)); f.config(mask); f.play(4)

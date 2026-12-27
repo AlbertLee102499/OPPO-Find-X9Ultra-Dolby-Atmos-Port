@@ -51,6 +51,7 @@ import io.github.neoruaa.glasmio.ui.GlasmioListRow
 import io.github.neoruaa.glasmio.ui.GlasmioSwitch
 import kotlinx.coroutines.flow.StateFlow
 import org.lunaris.dolby.R
+import org.lunaris.dolby.fix.SoundField
 import org.lunaris.dolby.domain.models.DolbyUiState
 import org.lunaris.dolby.ui.OldUi
 import org.lunaris.dolby.ui.viewmodel.DolbyViewModel
@@ -241,9 +242,12 @@ fun HomePage(
                         SwitchRow(
                             stringResource(R.string.dolby_spk_virtualizer), stringResource(R.string.field_speaker_hint),
                             "hifispeaker.2.fill", TileColors.surround, ps.speakerVirtualizerEnabled,
-                            { vm.setSpeakerVirtualizer(it) }, enabled = on,
+                            { vm.setSpeakerVirtualizer(it); if (it && field.crosstalk) field.set(SoundField.CROSSTALK, false) }, enabled = on,
                         )
-                        SpeakerWidthRows(field, on)
+                        SpeakerWidthRows(field, on) {
+                            if (it && ps.speakerVirtualizerEnabled) vm.setSpeakerVirtualizer(false)   // 两个都是虚拟环绕，只留一个
+                            field.set(SoundField.CROSSTALK, it)
+                        }
                     } else {
                         SwitchRow(
                             stringResource(R.string.dolby_hp_virtualizer), stringResource(R.string.dolby_hp_virtualizer_summary),
