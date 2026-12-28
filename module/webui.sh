@@ -108,6 +108,72 @@ field_live() {
     echo "$line"
 }
 
+# 正在放的每一路声音走了哪条路，一行一路，没在放就没有输出。各栏见 sound.awk
+sound_now() {
+    {
+        echo '@pkg'; cat /data/system/packages.list 2>/dev/null
+        echo '@policy'; "$BB" timeout 5 dumpsys media.audio_policy 2>/dev/null
+        echo '@flinger'; "$BB" timeout 5 dumpsys media.audio_flinger 2>/dev/null
+    } | awk -f "$M/sound.awk"
+}
+
+sound_item() { # sound_now 的结果：挑出在放的歌（或游戏），说清经没经过杜比和空间音频
+    local app use ch rate out type outrate dap spat holo flag level=good d s
+    flag=$(getprop debug.mio.dolby.spat)
+    app=$(printf '%s\n' "$1" | awk -F'\t' '
+        $3 == 1 || $3 == 14 || $3 == 0 {
+            score = ($3 == 1 ? 8 : $3 == 14 ? 4 : 2) + ($14 ? 0 : 16) + ($7 == 7 ? 2 : 0) + ($4 > 2 ? 2 : 0)
+            if (score > best) { best = score; line = $2 "|" $3 "|" $4 "|" $5 "|" $6 "|" $7 "|" $8 "|" $9 "|" $11 "|" $12 }
+        }
+        END { print line }')
+    if [ -z "$app" ]; then item feature off 正在放的声音 '没有。放着歌再打开这一页，能看到它有没有经过杜比和空间音频'; return; fi
+    IFS='|' read -r app use ch rate out type outrate dap spat holo <<EOF
+$app
+EOF
+    case "$type" in
+        1|4|8) item feature good 正在放的声音 "$app：$ch 声道 $rate Hz，直通或硬件解码，不经过杜比和空间音频（$out，$outrate Hz）"; return ;;
+    esac
+    if [ "$(pref dolby_prefs dolby_enable)" = false ]; then d='杜比在 App 里关着'
+    else
+        case "$dap" in
+            on) d='经过杜比' ;;
+            held) d='杜比被系统停着'; level=bad ;;
+            off) d='杜比没打开'; level=bad ;;
+            *) d='没经过杜比'; level=bad ;;
+        esac
+    fi
+    if [ "$type" = 7 ] && [ "$spat" = 1 ]; then s='经过空间音频'
+    elif [ "${flag:-0}" = 0 ]; then s='空间音频没开'
+    elif [ "$holo" = 1 ]; then s='被系统的全息音频接走，没进空间音频'; level=bad
+    elif [ "$ch" -le 2 ] && [ "$(getprop ro.audio.stereo_spatialization_enabled)" != true ]; then s='没进空间音频（双声道歌曲默认不进，见 config.conf 的 STEREO_SPAT）'
+    else s='没进空间音频，手动切一首试试'; [ "$use" != 1 ] || level=bad; fi
+    item feature "$level" 正在放的声音 "$app：$ch 声道 $rate Hz，$d，$s（$out，$outrate Hz）"
+}
+
+sound_log() { # 日志里的那一节
+    local v f id
+    v=$(sound_now)
+    if [ -z "$v" ]; then echo '没有声音在放'
+    else
+        printf '%s\n' "$v" | awk -F'\t' '{
+            printf "%s 用途 %s：%d 声道 %d Hz → %s 类型 %s %d Hz，杜比 %s，空间音频效果 %s，进空间音频 %s，全息音频 %s 场景 %s%s\n",
+                $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14 ? "，静音" : "" }'
+    fi
+    "$BB" timeout 5 dumpsys media.audio_policy 2>/dev/null | sed -n '/^ *Spatializer:/,/EffectHandle/p' |
+        grep -E 'mLevel|Desired|Num Active|OutputStreamHandle|HeadSensorHandle|Stereo Spatialization' | sed 's/^ *//'
+    # 系统选输出时的记录：歌是进了空间音频（canBeSpatializedInt）还是被全息音频接走（forceMeta），打开空间音频时切了哪几路（invalidate for）
+    "$BB" timeout 5 logcat -d -v time -s APM_AudioPolicyManager:D AudioPolicyManagerExtImpl:D 2>/dev/null |
+        grep -E 'canBeSpatializedInt=|invalidate for|spatializer_invalidate_check|mSpatialheadphoneState changed|imcompatible spatializer' | tail -n 15
+    [ -d "$EN" ] || return 0
+    echo "音效名单：$(grep -vE '^[[:space:]]*(#|$)' "$EN/packages.txt" 2>/dev/null | tr -d '\r' | tr '\n' ' ')"
+    grep -E '^(STEREO_SPATIAL|STEREO_SPATIAL_OFF|DIRECT_88K)=' "$EN/config.conf" 2>/dev/null | tr '\n' ' '; echo
+    for f in "$EN/.policy_state/"meta_audio_*.source.xml; do
+        [ -f "$f" ] || continue
+        id=${f##*/}; id=${id%.source.xml}
+        echo "全息音频名单 $id：系统原有 $(grep -o '<MetaAudioItem>' "$f" | wc -l) 个应用，现在 $(grep -o '<MetaAudioItem>' "$EN/policy/$id.xml" 2>/dev/null | wc -l) 个"
+    done
+}
+
 # 读出 App 里当前场景的设置：scene f on lv sw hw hs ct（虚拟低音的规则和 SoundField.bassOn 一致）
 field_set() {
     scene=$(pref dolby_prefs dolby_profile)
@@ -130,7 +196,7 @@ field_set() {
 }
 
 field_items() { # 核心的回应
-    local scene f lv sw hw hs ct on real st code= out= low= add= song= k n bass width level why
+    local scene f lv sw hw hs ct on real st code= out= chn= low= add= song= k n bass width level why
     field_set
     n="“$(scene_name "$scene")”场景"
     if [ "$(pref dolby_prefs dolby_enable)" = false ]; then
@@ -140,9 +206,10 @@ field_items() { # 核心的回应
         return
     fi
     for k in $1; do
-        case "$k" in code=*) code=${k#*=} ;; out=*) out=${k#*=} ;; low=*) low=${k#*=} ;; add=*) add=${k#*=} ;; song=*) song=${k#*=} ;; esac
+        case "$k" in code=*) code=${k#*=} ;; out=*) out=${k#*=} ;; ch=*) chn=${k#*=} ;; low=*) low=${k#*=} ;; add=*) add=${k#*=} ;; song=*) song=${k#*=} ;; esac
     done
     case "$code" in *[!0-9]*) code= ;; esac
+    case "$chn" in ''|*[!0-9]*) chn=2 ;; esac
     real=$code      # 132～135 是横屏环绕，低音强度的算法和 100～103 一样
     if [ -n "$code" ] && [ "$code" -ge 132 ] && [ "$code" -le 135 ]; then code=$((code - 32)); fi
     st=0            # 120～131 是耳机：120 + 空间风格 × 4 + 宽度
@@ -169,6 +236,7 @@ field_items() { # 核心的回应
     elif [ "$(pref "$f" dolby_virtualizer)" = false ]; then item feature bad 耳机空间风格 "$k，但耳机虚拟沉浸音频关着，所以没有效果。在杜比 App 里打开它"
     elif [ -z "$code" ]; then item feature good 耳机空间风格 "$k。$why"
     elif [ "$out" != 1 ]; then item feature good 耳机空间风格 "$k。现在是外放，接上耳机才起作用"
+    elif [ "$chn" -gt 2 ]; then item feature good 耳机空间风格 "$k。现在空间音频开着，声场由它渲染，这一项不起作用"
     elif [ "$st" = "$hs" ]; then item feature good 耳机空间风格 "$k，核心正在用"
     else item feature bad 耳机空间风格 "$k，但核心用的是“$(style_name "$st")”。在杜比 App 里重新选一次"; fi
 
@@ -179,7 +247,8 @@ field_items() { # 核心的回应
     elif [ -z "$code" ]; then width="$width。$why"
     elif [ "$out" = 1 ]; then
         k=0; [ "$code" -lt 120 ] || k=$((code - 120))
-        if [ "$k" = "$hw" ]; then width="$width。现在接着耳机，核心正在用“$(width_name "$k" 关闭)”"
+        if [ "$chn" -gt 2 ]; then width="$width。现在空间音频开着，声场由它渲染，这一项不起作用"
+        elif [ "$k" = "$hw" ]; then width="$width。现在接着耳机，核心正在用“$(width_name "$k" 关闭)”"
         else level=bad; width="$width，但核心给耳机用的是“$(width_name "$k" 关闭)”。在杜比 App 里重新选一次"; fi
     else
         k=0; [ "$code" -lt 100 ] || [ "$code" -gt 115 ] || k=$(((code - 100) / 4))
@@ -231,7 +300,9 @@ features() {
     if ! grep -q '/libOplusSpatializerAidl\.so	' "$M/files.tsv"; then item feature off 双声道头部追踪 '没有安装（STEREO_SPAT=0，或系统库的版本不同）'
     elif [ "$(conf STEREO_SPAT)" = 0 ]; then item feature off 双声道头部追踪 '设置为不进空间音频'
     elif [ "$(getprop ro.audio.stereo_spatialization_enabled)" != true ]; then item feature bad 双声道头部追踪 '本次开机没打开'
-    elif [ "$(svc_state mio-dolby-spkwatch)" = running ]; then item feature good 双声道头部追踪 '已打开，只在耳机上；外放时自动让开，换到耳机时恢复'
+    elif [ "$(svc_state mio-dolby-spkwatch)" = running ]; then
+        if enhance_on; then item feature good 双声道头部追踪 '已打开，只在耳机上；外放时自动让开，换到耳机时恢复'
+        else item feature good 双声道头部追踪 '已打开，只在耳机上。音乐增强关着，QQ音乐这类系统全息音频名单里的应用，双声道歌曲会被它接走，不经过杜比'; fi
     else item feature bad 双声道头部追踪 "已打开，但外放保护没在运行，外放可能卡顿。$(tail -n 1 "$R/spkwatch.log" 2>/dev/null)"; fi
 
     if [ "$(conf AC4_MC)" = 0 ]; then item feature off AC4 '设置为一直双声道'
@@ -257,6 +328,7 @@ features() {
     elif [ -e "$R/info-full" ]; then item feature good 音频信息 '后台小程序在运行'
     else item feature off 音频信息 '等杜比确认稳定后开放（“音乐”页已可用）'; fi
 
+    sound_item "$(cat "$FIELD.sound" 2>/dev/null)"
     field_items "$(cat "$FIELD" 2>/dev/null)"
 
     v=$(sed -n 's/^description=.*状态: //p' "$EN/module.prop" 2>/dev/null)
@@ -322,12 +394,13 @@ state() {
         # 等核心回应要 1 秒左右，和校验文件同时进行
         FIELD="$R/field.$$"
         field_live > "$FIELD" &
+        sound_now > "$FIELD.sound" &
         services
         files
         vintf
         wait
         features
-        rm -f "$FIELD"
+        rm -f "$FIELD" "$FIELD.sound"
     else
         # 没生效时系统是原样，逐项检查没有意义
         last=$(cat "$P/skip" 2>/dev/null)
@@ -349,6 +422,7 @@ logs() {
     log 外放保护 "$R/spkwatch.log"
     log 游戏杜比自检 "$R/atmoscheck.log"
     log 音频信息 "$R/audioinfo.log"
+    echo; echo '—— 正在放的声音'; sound_log
     echo; echo '—— 虚拟低音和声场扩展'; field_log
     log '杜比 App 安装' "$R/app-install.log"
     echo; echo '—— 出错存档'; echo "存放在 $LOGS"

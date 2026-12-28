@@ -31,6 +31,8 @@ public final class AudioDump {
         public double system;       // 系统给这路声音的音量（dB）
         public boolean systemMuted; // 系统把这路声音静音了
         public int hardRate;        // 输出硬件固定的采样率，不知道是 0（状态文字里没有，由调用方填）
+        public int spatialized = -1;    // 系统把这路声音交给空间音频了没有：1 是 0 不是 -1 系统没写
+        public int holo = -1;           // 这路声音归不归系统的“全息音频”管，同上
     }
 
     private static final Pattern THREAD = Pattern.compile("^\\S[^\\n]*thread 0x[0-9a-f]+, name ([^,]+), tid \\d+, type (\\d+) \\((\\w+)\\)");
@@ -39,6 +41,9 @@ public final class AudioDump {
     private static final String DB = "\\s+(-?(?:inf|[0-9][0-9.e+-]*))";
     /** 接在总音量后面的几列：播放器左、右，淡入淡出，系统音量，系统静音。后两列新系统才有，认不全就都不要。 */
     private static final Pattern VOLUMES = Pattern.compile("^" + DB + DB + DB + DB + "\\s+(true|false)\\s");
+
+    /** ColorOS 在每路声音的最后加了几列：Spat 交给空间音频、Meta 归全息音频管、Sce 场景、Silent、Top。前面是延迟那一列。 */
+    private static final Pattern TAIL = Pattern.compile("\\s(?:[a-z]|new|unavail)\\s+([01])\\s+([01])\\s+-?\\d+\\s+[01]\\s+[01]\\s*$");
 
     public static List<Playing> parse(String dump) {
         List<Playing> out = new ArrayList<>();
@@ -88,6 +93,11 @@ public final class AudioDump {
                     p.usage = Integer.parseInt(m.group(13));
                     p.muted = m.group(15).equals("-inf");
                     volumes(p, line.substring(m.end()));
+                    Matcher tail = TAIL.matcher(line);
+                    if (tail.find()) {
+                        p.spatialized = Integer.parseInt(tail.group(1));
+                        p.holo = Integer.parseInt(tail.group(2));
+                    }
                     here.add(p);
                 }
             }

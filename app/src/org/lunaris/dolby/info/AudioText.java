@@ -83,8 +83,10 @@ public final class AudioText {
         if ((objs || imsUp) && ch != null && ch.indexOf('（') > 0 && ch.endsWith("）")) c.append(ch, ch.indexOf('（') + 1, ch.length() - 1);
         else c.append(ch != null ? ch : "未知");
         int out = AudioDump.channels(p.halMask);
-        // 走空间音频的输出不等于被处理：双声道可能只是从那里经过，要看标记
-        boolean spatial = p.threadType == 7 && (chN > 2 || "2".equals(spat) || "3".equals(spat));
+        // 走空间音频的输出不等于被处理：双声道可能只是从那里经过，要看标记；系统写明没交给空间音频的以它为准
+        boolean spatial = p.threadType == 7 && p.spatialized != 0 && (chN > 2 || "2".equals(spat) || "3".equals(spat));
+        // 戴着耳机、空间音频开着，这首歌却归系统的“全息音频”管：由它渲染，不进空间音频，系统同时停住杜比
+        boolean holo = !spatial && p.holo == 1 && "1".equals(spat);
         if (spatial) c.append(" → 空间音频 → ").append(out > 0 ? out : 2);
         else if (out > 0 && chN > out) c.append(" → 混成 ").append(out);
         t.lines.add(c.toString());
@@ -119,8 +121,9 @@ public final class AudioText {
         if (p.volumes) t.lines.add("音量：播放器" + (p.left == p.right ? db(p.left) : "左" + db(p.left) + "、右" + db(p.right)) + " · 系统" + (p.systemMuted ? "静音" : db(p.system)));
 
         String sp = null;
-        if (spatial) sp = "处理中";
-        else if (p.threadType == 7 || "1".equals(spat)) sp = "未处理";
+        if (spatial) sp = "空间音频处理中";
+        else if (holo) sp = "被系统的全息音频接走";
+        else if (p.threadType == 7 || "1".equals(spat)) sp = "空间音频未处理";
         String path;
         switch (p.threadType) {
             case 0: path = "混音"; break;
@@ -135,7 +138,7 @@ public final class AudioText {
         if ((p.threadType == 1 || p.threadType == 8) && !p.dap && !p.oplus) fx.add("不经过杜比和系统音效");
         else {
             fx.add(!dolbyOn ? "杜比关" : p.dap ? (profile != null ? "杜比（" + profile + "）" : "杜比开") : "杜比未作用");
-            if (sp != null && (path == null || p.threadType == 0)) fx.add("空间音频" + sp);   // 直通、硬件解码等不经过空间音频
+            if (sp != null && (path == null || p.threadType == 0)) fx.add(sp);   // 直通、硬件解码等不经过空间音频
             if (p.oplus) fx.add("OPLUS 音效");
         }
         t.lines.add("处理：" + join(fx, " · "));

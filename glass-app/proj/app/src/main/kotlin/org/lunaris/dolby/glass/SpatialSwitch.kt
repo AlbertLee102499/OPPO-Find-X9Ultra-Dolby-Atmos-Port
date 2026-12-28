@@ -1,6 +1,8 @@
 package org.lunaris.dolby.glass
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.Spatializer
 import androidx.compose.runtime.Composable
@@ -12,7 +14,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.lunaris.dolby.R
 
 /**
@@ -30,6 +34,20 @@ object SpatialControl {
         spatializer(c)?.immersiveAudioLevel != Spatializer.SPATIALIZER_IMMERSIVE_LEVEL_NONE
     } catch (_: Throwable) { false }
 
+    /**
+     * 普通双声道歌曲现在会不会进空间音频（模块打开了“双声道头部追踪”、而且空间音频开着）。
+     * 进的话声场由它渲染，杜比的耳机虚拟环绕、声场扩展、空间风格都不起作用；响度平衡和均衡器照常。
+     */
+    fun takesStereo(c: Context): Boolean = try {
+        spatializer(c)?.let {
+            it.isEnabled && it.isAvailable && it.canBeSpatialized(
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build(),
+                AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(48000)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build(),
+            )
+        } == true
+    } catch (_: Throwable) { false }
+
     /** 成功返回 null，失败返回原因。 */
     fun setEnabled(c: Context, on: Boolean): String? = try {
         val s = spatializer(c) ?: return "no spatializer"
@@ -41,6 +59,27 @@ object SpatialControl {
         DbgLog.w("DolbyGlass", "spatializer setEnabled($on) failed: $e")
         e.javaClass.simpleName
     }
+}
+
+/**
+ * 戴着耳机时，普通双声道歌曲现在是不是由手机的空间音频渲染声场，见 [SpatialControl.takesStereo]。
+ * 页面看得见时每秒看一次；要一路问到系统的音频服务，放在后台线程里，不占界面。
+ */
+@Composable
+fun rememberTakesStereo(headphones: Boolean): Boolean {
+    val c = LocalContext.current
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var takes by remember { mutableStateOf(false) }
+    LaunchedEffect(lifecycle, headphones) {
+        if (!headphones) { takes = false; return@LaunchedEffect }
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                takes = withContext(Dispatchers.IO) { SpatialControl.takesStereo(c) }
+                delay(1000)
+            }
+        }
+    }
+    return takes
 }
 
 /** 主页上的“空间音频”开关行；状态每秒跟一次（外放保护、系统设置都可能改它）。 */

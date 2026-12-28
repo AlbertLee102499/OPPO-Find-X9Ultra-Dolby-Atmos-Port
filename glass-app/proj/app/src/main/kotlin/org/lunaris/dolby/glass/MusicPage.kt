@@ -330,14 +330,16 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
                             )
                             SwitchRow(
                                 title = stringResource(R.string.music_stereo),
-                                subtitle = when (s.own[name]) {
-                                    "spatial" -> stringResource(R.string.music_stereo_system)
-                                    "holo" -> stringResource(R.string.music_stereo_holo)
+                                subtitle = when {
+                                    s.stereoAll -> stringResource(R.string.music_stereo_all)
+                                    s.own[name] == "spatial" -> stringResource(R.string.music_stereo_system)
+                                    s.own[name] == "holo" -> stringResource(R.string.music_stereo_holo)
                                     else -> null
                                 },
                                 symbol = "dot.radiowaves.left.and.right",
                                 tint = TileColors.surround,
-                                checked = stereo == "1",
+                                checked = s.stereoAll || stereo == "1",
+                                enabled = !s.stereoAll,
                                 resetKey = revert,
                                 onCheckedChange = { on ->
                                     change("stereo", name, if (on) "1" else "0",
@@ -353,7 +355,7 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
                         )
                     }
                 }
-                item { GlasmioGroupedTableFooter(stringResource(R.string.music_stereo_note)) }
+                item { GlasmioGroupedTableFooter(stringResource(if (s.stereoAll) R.string.music_stereo_note_all else R.string.music_stereo_note)) }
 
                 item { SectionHeader(stringResource(R.string.music_template)) }
                 item { GlasmioGroupedTableFooter(stringResource(R.string.music_template_lead)) }

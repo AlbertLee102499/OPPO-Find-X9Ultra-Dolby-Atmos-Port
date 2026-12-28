@@ -110,6 +110,7 @@ fun HomePage(
     val context = LocalContext.current
     val dark = GlasmioTheme.colors.isDark
     var confirmReset by remember { mutableStateOf(false) }
+    val spatialRenders = rememberTakesStereo(headphones = (state as? DolbyUiState.Success)?.isOnSpeaker == false)
     val bottom = pageBottomPadding()
     val profileNames = Profiles.associate { it.id to stringResource(it.name) }
     val curveNames = stringArrayResource(R.array.dolby_bass_curve_entries)
@@ -228,7 +229,9 @@ fun HomePage(
                     }
                     if (ui.isOnSpeaker) VirtualBassRows(field, on)
                     SwitchRow(
-                        stringResource(R.string.dolby_dialogue_enhancer), stringResource(R.string.dolby_dialogue_enhancer_summary),
+                        stringResource(R.string.dolby_dialogue_enhancer),
+                        // 多声道里核心只处理中置；双声道歌曲进了空间音频，中置是空的
+                        stringResource(if (!ui.isOnSpeaker && spatialRenders) R.string.dialogue_spatial_on else R.string.dolby_dialogue_enhancer_summary),
                         "bubble.left.and.bubble.right.fill", TileColors.dialogue, ps.dialogueEnhancerEnabled,
                         { vm.setDialogueEnhancer(it) }, enabled = on,
                     )
@@ -250,13 +253,14 @@ fun HomePage(
                         }
                     } else {
                         SwitchRow(
-                            stringResource(R.string.dolby_hp_virtualizer), stringResource(R.string.dolby_hp_virtualizer_summary),
+                            stringResource(R.string.dolby_hp_virtualizer),
+                            stringResource(if (spatialRenders) R.string.field_spatial_on else R.string.dolby_hp_virtualizer_summary),
                             "airpods.gen3", TileColors.surround, ps.headphoneVirtualizerEnabled,
                             { vm.setHeadphoneVirtualizer(it) }, enabled = on,
                         )
-                        Reveal(ps.headphoneVirtualizerEnabled) { HeadphoneStyleRows(field, on) }
+                        Reveal(ps.headphoneVirtualizerEnabled) { HeadphoneStyleRows(field, on, spatialRenders) }
                         // 原来的“强度”滑块去掉了：用这份调音文件时，核心里改它没有任何变化（见 patch/swdap_wide.S）
-                        HeadphoneWidthRows(field, on)
+                        HeadphoneWidthRows(field, on, spatialRenders)
                     }
                     GlasmioListRow(
                         title = stringResource(R.string.more_tuning),

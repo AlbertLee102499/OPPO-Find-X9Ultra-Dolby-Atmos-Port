@@ -2,7 +2,7 @@
 
 把 [Andrea-lyz/dolby-pjz110-fix](https://github.com/Andrea-lyz/dolby-pjz110-fix)（一加 13 / PJZ110 的杜比全景声 + 解码器模块）移植到 **OPPO Find X9 Ultra（PMA110 / PMA120）· ColorOS 17 · KernelSU + NoMount**，并附带一套液态玻璃风格的杜比 App 界面。
 
-当前版本：`1.7.0-pma120.7`（同步上游 `1.7.0`，并入 ColorOS 音乐增强 `4.3.0`）。上游原有功能和技术说明见 [README.upstream.md](README.upstream.md)，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：`1.7.0-pma120.8`（同步上游 `1.7.0`，并入 ColorOS 音乐增强 `4.3.0`）。上游原有功能和技术说明见 [README.upstream.md](README.upstream.md)，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > 原模块作者：科比；PJZ110 修复与增强：Andrea-lyz；Find X9 Ultra 移植与液态玻璃界面：本仓库。
 
@@ -10,6 +10,7 @@
 
 **杜比解码和全景声**
 - AC4、E-AC3（DD+）全景声解码；耳机空间音频打开时输出 7.1.4，支持头部追踪
+- 双声道头部追踪（默认关，在 `config.conf` 里打开后重刷模块）：普通歌曲戴耳机也进空间音频，先经过杜比音效再渲染
 - 游戏杜比全景声：按名单放行，扬声器和耳机分别渲染（临时 root 下不生效）
 - 可换耳机空间音频的头部模型（HRIR）
 
@@ -27,7 +28,7 @@
 
 **使用和维护**
 - 液态玻璃界面，可随时切回原版界面
-- 模块页面（WebUI）：运行状态、游戏名单、日志，能看到核心正在用哪一档
+- 模块页面（WebUI）：运行状态、游戏名单、日志，能看到正在放的声音有没有经过杜比和空间音频、核心正在用哪一档
 - 在 KernelSU 里检查更新；临时 root 开机后自动生效
 
 ## 针对 Find X9 Ultra 的适配和修复
@@ -36,11 +37,12 @@
 - 修复放 7.1.4 时音频服务随机崩溃（原厂 `libswdap.so` 的内存错误）
 - 修复 Apple Music、TIDAL 外放全景声没有杜比效果
 - 修复游戏外放按耳机方式渲染
+- 修复双声道头部追踪开着时，歌曲被系统的全息音频接走，杜比和空间音频都不起作用
 - 修复打电话时自动打开空间音频，以及重连耳机后头部追踪失效
 - 修复系统更新后杜比 App 闪退
 - 缩短开机时间，降低后台耗电
 
-核心补丁的说明在 `patch/patch_libs.py` 和 `patch/swdap_field.c`。调音功能都在电脑上用真实的杜比核心逐档测过，没设过的项目和原厂逐位相同；**虚拟低音的最新改法、横屏环绕、耳机空间风格还没有真机听感确认**。
+核心补丁的说明在 `patch/patch_libs.py` 和 `patch/swdap_field.c`。调音功能都在电脑上用真实的杜比核心逐档测过，没设过的项目和原厂逐位相同；**虚拟低音的最新改法、横屏环绕、1.7.0-pma120.8 对空间音频的修复还没有真机确认**。
 
 ## 液态玻璃界面（glass-app/）
 
@@ -61,6 +63,8 @@ bash tests/simulate.sh      # 安装流程模拟测试
 python3 tests/test_swdap.py # 杜比音效核心的内存检查（需要 pip install unicorn）
 python3 tests/test_leveler.py # 响度平衡五档的实测（另需 numpy、scipy）
 python3 tests/test_wide.py    # 声场扩展、虚拟低音、横屏环绕、空间风格的实测
+python3 tests/test_spatial.py # 耳机空间音频开着时，各项调音还起不起作用
+python3 tests/test_reroute.py # 打开空间音频时，正在放的歌会不会切过去
 ```
 
 液态玻璃 App（需要 JDK 21、Android SDK 37、Gradle 9）：

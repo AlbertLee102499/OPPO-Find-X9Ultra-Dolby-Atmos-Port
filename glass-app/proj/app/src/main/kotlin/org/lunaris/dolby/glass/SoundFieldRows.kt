@@ -103,12 +103,12 @@ private fun ColumnScope.SpeakerWidth(state: SoundFieldState, enabled: Boolean) {
     Steps(state, SoundField.SPEAKER, Widths, enabled)
 }
 
-/** 耳机空间风格：改的是虚拟沉浸音频的房间，关着时不显示 */
+/** 耳机空间风格：改的是虚拟沉浸音频的房间，关着时不显示。[spatial] 手机的空间音频在渲染声场，这一项不起作用 */
 @Composable
-fun ColumnScope.HeadphoneStyleRows(state: SoundFieldState, enabled: Boolean) {
+fun ColumnScope.HeadphoneStyleRows(state: SoundFieldState, enabled: Boolean, spatial: Boolean) {
     GlasmioListRow(
         title = stringResource(R.string.style_title),
-        subtitle = stringResource(R.string.style_summary),
+        subtitle = stringResource(if (spatial) R.string.field_spatial_on else R.string.style_summary),
         leading = { IconTile("airpods.gen3", TileColors.surround) },
         enabled = enabled,
     )
@@ -122,12 +122,12 @@ fun ColumnScope.HeadphoneStyleRows(state: SoundFieldState, enabled: Boolean) {
     )
 }
 
-/** 耳机：单独的一项，不需要开虚拟沉浸音频 */
+/** 耳机：单独的一项，不需要开虚拟沉浸音频。[spatial] 同上 */
 @Composable
-fun HeadphoneWidthRows(state: SoundFieldState, enabled: Boolean) {
+fun HeadphoneWidthRows(state: SoundFieldState, enabled: Boolean, spatial: Boolean) {
     GlasmioListRow(
         title = stringResource(R.string.field_title),
-        subtitle = stringResource(R.string.field_headphone_summary),
+        subtitle = stringResource(if (spatial) R.string.field_spatial_on else R.string.field_headphone_summary),
         leading = { IconTile("arrow.left.and.right", TileColors.surround) },
         enabled = enabled,
     )

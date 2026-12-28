@@ -10,7 +10,10 @@ DIRECT_EXT=/system_ext/lib64/libaudiopolicyextimpl.so
 DIRECT_APM=/system/lib64/libaudiopolicymanagerdefault.so
 # PJZ110 ColorOS 17.0.2.300: stock file and patched result
 DIRECT_EXT_STOCK=a7fb4dbdbb173668d2962ddc2b9223441e164aeafd0a89dc670c17d61f15c2d0
-DIRECT_EXT_OUT=b1297128187a15cd361a3e5b859d4b0e6cede362b99f3d844facc2c8e38c1352
+DIRECT_EXT_V43=b1297128187a15cd361a3e5b859d4b0e6cede362b99f3d844facc2c8e38c1352
+# Dolby port: with the changes for stereo songs in the spatializer, see direct_patch_ext
+DIRECT_EXT_SPAT=06d9f6f00749b2bd4ddd29b20b2b42942df0cee9ec76735ad6e21996b398302a
+if policy_stereo_all; then DIRECT_EXT_OUT=$DIRECT_EXT_SPAT; else DIRECT_EXT_OUT=$DIRECT_EXT_V43; fi
 DIRECT_APM_STOCK=dd5f4c206c9a4f128485ea2178214791b9fe5ad73d4620e9bd725a80a54023f8
 DIRECT_APM_OUT=214f5cc04117b553eaff7b8e429a11f255bd57a866133910e99e870c81c2c2ff
 # What Dolby module 1.5.6 delivers: the same without the added code (volume, apps)
@@ -59,7 +62,8 @@ direct_volume_apply() (
 direct_copy_path() { printf '%s/direct/%s\n' "$MODDIR" "${1##*/}"; }
 
 direct_visible() (
-    [ "$(policy_hash "$1$DIRECT_EXT")" = "$DIRECT_EXT_OUT" ] || return 1
+    ext=$(policy_hash "$1$DIRECT_EXT")
+    [ "$ext" = "$DIRECT_EXT_OUT" ] || [ "$ext" = "$DIRECT_EXT_V43" ] || [ "$ext" = "$DIRECT_EXT_SPAT" ] || return 1
     apm=$(policy_hash "$1$DIRECT_APM")
     [ "$apm" = "$DIRECT_APM_OUT" ] || [ "$apm" = "$DIRECT_APM_V156" ]
 )
@@ -71,7 +75,7 @@ direct_supported() (
         policy_nomount_matches "$DIRECT_APM" "$1/direct/${DIRECT_APM##*/}"; then return 0; fi
     ext=$(policy_hash "$DIRECT_EXT")
     apm=$(policy_hash "$DIRECT_APM")
-    [ "$ext" = "$DIRECT_EXT_STOCK" ] || [ "$ext" = "$DIRECT_EXT_OUT" ] || return 1
+    [ "$ext" = "$DIRECT_EXT_STOCK" ] || [ "$ext" = "$DIRECT_EXT_OUT" ] || [ "$ext" = "$DIRECT_EXT_V43" ] || [ "$ext" = "$DIRECT_EXT_SPAT" ] || return 1
     [ "$apm" = "$DIRECT_APM_STOCK" ] || [ "$apm" = "$DIRECT_APM_OUT" ] || [ "$apm" = "$DIRECT_APM_V156" ]
 )
 
@@ -100,7 +104,23 @@ direct_put() (
 
 direct_patch_ext() {
     # 0x4c9a4: cmp w8,#0x176 -> #0x157
-    direct_put "$1" 313764 4 '\037\135\005\161'
+    direct_put "$1" 313764 4 '\037\135\005\161' || return 1
+    policy_stereo_all || return 0
+    # Dolby port, only while the stereo songs of every app go to the spatializer. All four become nop.
+    # When spatial audio is switched on, the system moves the playing songs there (checkVirtualizerClientRoutes). It
+    # misses players that use OpenSL ES, such as Poweramp: their attributes say source 0 instead of none, so it looks up
+    # a microphone for them. They stay where they are until the next song starts. The vendor has a second pass, which
+    # does not look at that; these three open it up.
+    # 0x49584 in checkInvalidateForSpatializerOutput: cbz w21. Skips the pass while holographic audio is on.
+    direct_put "$1" 300420 4 '\037\040\003\325' &&
+    # 0x54ea0 in setClientInvalidate: and w8,w8,w0. Only for the apps on the system's list.
+    direct_put "$1" 347808 4 '\037\040\003\325' &&
+    # 0x54e28 there: tbz w4,#18. Songs of apps that are not on the list count as not moved yet although they are.
+    direct_put "$1" 347688 4 '\037\040\003\325' &&
+    # 0x4b3c0 in oplusSelectOutputForMusicEffects: tbnz w8,#2. With spatial audio on, LHDC (Hi-Res mode) is encoded by
+    # the phone's processor and the songs go through "a2dp output". The system keeps the global effects, and so Dolby,
+    # off that one, although it lets them onto the usual spatializer output.
+    direct_put "$1" 308160 4 '\037\040\003\325'
 }
 
 direct_patch_apm() {

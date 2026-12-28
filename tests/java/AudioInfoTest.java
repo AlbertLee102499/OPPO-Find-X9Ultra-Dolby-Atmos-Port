@@ -192,6 +192,27 @@ public class AudioInfoTest {
         eq("没处理：摘要", t.summary, "蓝牙耳机 · 输出 24bit");
         t = AudioText.of(p, "c2.dolby.ac4.decoder", null, "蓝牙耳机", null, "2", true, "播放器");
         eq("双声道在处理：声道行", t.lines.get(2), "声道：2（立体声） → 空间音频 → 2");
+        // 1c. ColorOS 17 每路声音最后的几列（真机 2026-12-23）：Poweramp 双声道、Apple Music 7.1.4 都进了空间音频
+        String pre = "            %d    yes   %d/  %d    1665     486 A  0x000 00000001 %s  48000  3   1  0    -2     0     0     0           -2      false 00001E00   1924    1924 A         0        0      false        false  198.37 t    %s";
+        p = one(thread("AudioOut_2FD", 7, "SPATIALIZER", "48000", "0x6", "0x00000003", "0x80", true, String.format(pre, 220, 17892, 10475, "00000003", "1    0   0      1    1")));
+        eq("进了空间音频、不归全息音频管", p.spatialized + "/" + p.holo, "1/0");
+        t = AudioText.of(p, null, null, "蓝牙耳机", null, "2", true, "播放器");
+        eq("双声道进空间音频：处理行", t.lines.get(7), "处理：杜比开 · 空间音频处理中");
+        p = one(thread("AudioOut_345", 7, "SPATIALIZER", "48000", "0x6", "0x00000003", "0x80", true, String.format(pre, 223, 29677, 10515, "0002D63F", "1    1   2      0    1")));
+        eq("7.1.4：归全息音频管的应用，多声道照样进空间音频", p.spatialized + "/" + p.holo, "1/1");
+        eq("7.1.4：处理行", AudioText.of(p, null, null, "蓝牙耳机", null, "2", true, "播放器").lines.get(7), "处理：杜比开 · 空间音频处理中");
+        // 双声道被全息音频接走：声音在普通输出上，杜比被系统停着
+        String held = thread("AudioOut_25", 0, "MIXER", "48000", "0x6", "0x00000003", "0x80", false, String.format(pre, 224, 29677, 10515, "00000003", "0    1   2      0    1"))
+                + "  1 Effect Chains\n\t\tSession State Registered Internal Enabled Suspended:\n\t\t00000   003   y          n        y       y\n\t\t- name: DAP\n";
+        p = one(held);
+        eq("全息音频：没进空间音频，杜比停着", p.spatialized + "/" + p.holo + "/" + p.dap, "0/1/false");
+        eq("全息音频：处理行", AudioText.of(p, null, null, "蓝牙耳机", null, "1", true, "播放器").lines.get(7), "处理：混音 · 杜比未作用 · 被系统的全息音频接走");
+        eq("空间音频没开时不提全息音频", AudioText.of(p, null, null, "蓝牙耳机", null, "0", true, "播放器").lines.get(7), "处理：混音 · 杜比未作用");
+        // 从空间音频的输出经过、但系统写明没交给它：别的歌正在处理也不算
+        p = one(thread("AudioOut_2FD", 7, "SPATIALIZER", "48000", "0x6", "0x00000003", "0x80", true, String.format(pre, 220, 17892, 10475, "00000003", "0    0   0      1    1")));
+        eq("系统写明没交给空间音频", AudioText.of(p, null, null, "蓝牙耳机", null, "2", true, "播放器").lines.get(7), "处理：杜比开 · 空间音频未处理");
+        // 没有这几列的系统
+        eq("旧系统没有这几列", one(thread("AudioOut_25", 0, "MIXER", "48000", "0x6", "0x00000003", "0x2", true, track(1, 10390, "00000001", "00000003", 48000, 1, "-26"))).holo, -1);
         // 2. 本地 AC4：系统解码器 + 文件信息
         p = one(thread("AudioOut_25", 0, "MIXER", "48000", "0x6", "0x00000003", "0x2", true, track(20632, 10390, "00000001", "00000003", 48000, 1, "-26")));
         AudioText.Source s = src("AC4", 2, 48000, 256000);

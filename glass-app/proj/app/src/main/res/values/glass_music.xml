@@ -102,6 +102,8 @@
     <string name="music_common_player">Player</string>
     <string name="music_remove_app">Remove %1$s</string>
     <string name="music_starting">The phone has just started and the module is still loading. This page will connect by itself</string>
+    <string name="music_stereo_all">Already on for every app by stereo head tracking</string>
+    <string name="music_stereo_note_all">Stereo head tracking is on: on headphones with spatial audio, the stereo songs of every app pass through Dolby first and then spatial audio, so there is nothing to set per app. Music apps no longer take part in the system’s holographic audio, which would take their songs away from both.</string>
     <string name="music_stereo_holo">Still takes part in the system’s holographic audio while off</string>
     <string name="music_stock_full">Supported</string>
     <string name="music_stock_part">Partly</string>

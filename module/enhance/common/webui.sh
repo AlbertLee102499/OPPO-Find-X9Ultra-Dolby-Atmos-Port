@@ -74,6 +74,8 @@ policy_state() {
     printf 'policy=%s\n' "$(sed -n 's/^description=.*状态: \([^；]*\).*/\1/p' "$MODDIR/module.prop")"
     applied=$(cat "$MODDIR/.policy_state/applied" 2>/dev/null)
     if [ -z "$applied" ] || { [ "$applied" = "$(policy_config_hash)" ] && stereo_applied; }; then printf 'policypending=0\n'; else printf 'policypending=1\n'; fi
+    # Dolby port: 1 when the phone does it for every app, whatever is chosen below
+    if policy_stereo_all; then printf 'stereoall=1\n'; else printf 'stereoall=0\n'; fi
     stock=" $(policy_stereo_stock | tr '\n' ' ') "
     on=" $(policy_stereo | tr '\n' ' ') "
     policy_packages "$MODDIR/packages.txt" 2>/dev/null | while IFS= read -r name; do

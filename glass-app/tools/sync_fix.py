@@ -28,13 +28,15 @@ run('java', '-cp', TOOLS, 'com.android.tools.smali.baksmali.Main', 'd', w / 'dex
 
 plain = lambda f: re.sub(r'^\s*\.line \d+\n', '', f.read_text(encoding='utf-8'), flags=re.M) if f.exists() else None
 stale = []
-for f in sorted((w / 'smali/org/lunaris/dolby/fix').glob('*.smali')):
-    dst = base / 'org/lunaris/dolby/fix' / f.name
-    if plain(f) != plain(dst):
-        stale.append(f.name)
-        if not check: dst.write_text(f.read_text(encoding='utf-8'), encoding='utf-8', newline='\n')
+# fix/ 整个换；info/ 里只换读音频状态、写通知文字的这两组（底包里的和源码逐行一样，没有别的补丁）
+for d, names in (('fix', '*.smali'), ('info', 'AudioDump*.smali'), ('info', 'AudioText*.smali')):
+    for f in sorted((w / 'smali/org/lunaris/dolby' / d).glob(names)):
+        dst = base / 'org/lunaris/dolby' / d / f.name
+        if plain(f) != plain(dst):
+            stale.append(f.name)
+            if not check: dst.write_text(f.read_text(encoding='utf-8'), encoding='utf-8', newline='\n')
 
-# info/、headtrack/ 的类不自动换（底包里的可能带别的补丁），只核对文字：源码里有、底包里没有的要手工改底包
+# info/、headtrack/ 其余的类不自动换（底包里的可能带别的补丁），只核对文字：源码里有、底包里没有的要手工改底包
 strings = lambda f: set(re.findall(r'const-string(?:/jumbo)? \w+, (".*")', f.read_text(encoding='utf-8')))
 for d in ('info', 'headtrack'):
     for f in sorted((w / 'smali/org/lunaris/dolby' / d).glob('*.smali')):

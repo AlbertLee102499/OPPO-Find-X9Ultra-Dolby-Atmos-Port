@@ -79,6 +79,8 @@ data class MusicState(
     val template: String = "qqmusic",
     val policyStatus: String = "",
     val policyPending: Boolean = false,
+    /** 模块的“双声道头部追踪”打开着：所有应用的双声道歌曲都会进空间音频，不看每个应用的开关 */
+    val stereoAll: Boolean = false,
     val apps: List<MusicApp> = emptyList(),
     /** 音效名单：包名 → 双声道空间音频（"0" / "1"） */
     val policy: List<Pair<String, String>> = emptyList(),
@@ -129,6 +131,7 @@ data class MusicState(
                 template = kv["template"] ?: "qqmusic",
                 policyStatus = kv["policy"].orEmpty(),
                 policyPending = kv["policypending"] == "1",
+                stereoAll = kv["stereoall"] == "1",
                 apps = apps,
                 policy = policy,
                 own = own,

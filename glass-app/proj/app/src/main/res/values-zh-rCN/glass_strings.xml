@@ -141,6 +141,8 @@
     <string name="field_widest">最宽</string>
     <string name="crosstalk_title">横屏环绕（试验）</string>
     <string name="crosstalk_summary">横拿手机、正对着听时声场更宽，人声不变；会关掉虚拟沉浸音频</string>
+    <string name="dialogue_spatial_on">空间音频开着，双声道歌曲不受此项影响</string>
+    <string name="field_spatial_on">空间音频开着，声场由它渲染，此项无效</string>
     <string name="style_title">空间风格</string>
     <string name="style_summary">清澈：回声少、人声干净；房间：空间感更强，会糊一些</string>
     <string name="style_clear">清澈</string>

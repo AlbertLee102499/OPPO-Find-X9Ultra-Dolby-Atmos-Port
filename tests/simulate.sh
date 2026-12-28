@@ -592,7 +592,7 @@ echo 测试原因 > "$P/blocked"; : > "$P/rebooted"; start_boot; early; snap
 ok 'WebUI：没启用时说明原因，不逐项报错' 'grep -q "^active.no.保护已触发：测试原因" "$W/st" && grep -q "^blocked.测试原因" "$W/st" && ! grep -q "^item.feature" "$W/st"'
 ui unblock; start_boot; early
 ok 'WebUI：解除保护后下次开机恢复' 'bound && [ ! -e "$P/blocked" ] && [ ! -e "$P/rebooted" ]'
-ok 'WebUI：日志各节都在' '[ "$(ui logs | grep -c "^—— ")" = 14 ]'
+ok 'WebUI：日志各节都在' '[ "$(ui logs | grep -c "^—— ")" = 15 ]'
 # 问核心用的那个属性不算
 sums() { (cd "$ROOT" && find . -type f ! -name calls ! -name logcat.args ! -name pmlog ! -name props ! -name setprops -exec sha256sum {} + | sort; grep -v '^debug.mio.dolby.field=' props); }
 ok 'WebUI：看状态、看日志都不改任何文件' 'sums > "$W/before"; ui state > /dev/null; ui logs > /dev/null; sums | cmp - "$W/before"'
@@ -604,7 +604,7 @@ prefs() { # 文件，后面每个参数一行
   local f="$app/$1.xml"; shift
   { echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>"; echo '<map>'; printf '    %s\n' "$@"; echo '</map>'; } > "$f"
 }
-core() { sed -i '/^debug.mio.dolby.field=/d' "$ROOT/props"; rm -f "$ROOT/field.play" "$ROOT/field.old"; [ -z "$1" ] || echo "play $1 fs=48000 ch=2 vbm=3 $2" > "$ROOT/field.play"; snap; }
+core() { sed -i '/^debug.mio.dolby.field=/d' "$ROOT/props"; rm -f "$ROOT/field.play" "$ROOT/field.old"; [ -z "$1" ] || echo "play $1 fs=48000 ch=${CH:-2} vbm=3 $2" > "$ROOT/field.play"; snap; }
 core
 ok '诊断：什么都没设过，按场景默认，不算出错' 'it feature good 虚拟低音 "“动态”场景：外放“原厂”" && it feature off 声场扩展 "“动态”场景：外放“标准”，耳机“关闭”$"'
 prefs dolby_prefs '<boolean name="dolby_enable" value="true" />' '<string name="dolby_profile">2</string>'
@@ -638,6 +638,57 @@ core 'code=100 out=0' 'low=-28 add=-120 song=-35'
 ok '诊断：外放时说明空间风格接上耳机才起作用' 'it feature good 耳机空间风格 ".*现在是外放，接上耳机才起作用"'
 prefs profile_2 '<int name="dolby_headphone_style" value="2" />' '<boolean name="dolby_virtualizer" value="false" />'; core 'code=128 out=1' 'low=-28 add=-120 song=-35'
 ok '诊断：虚拟沉浸音频关着，说明空间风格没效果' 'it feature bad 耳机空间风格 ".*“房间”，但耳机虚拟沉浸音频关着"'
+prefs profile_2 '<int name="dolby_headphone_style" value="2" />' '<int name="dolby_headphone_width" value="3" />'; CH=12 core 'code=131 out=1' 'low=-28 add=-120 song=-35'
+ok '诊断：空间音频在渲染时，说明空间风格、声场扩展不起作用' 'it feature good 耳机空间风格 "“音乐”场景：“房间”。现在空间音频开着，声场由它渲染，这一项不起作用$" && it feature good 声场扩展 ".*耳机“最宽”。现在空间音频开着，声场由它渲染，这一项不起作用$"'
+
+# 正在放的声音走了哪条路。每路声音、杜比那几行的写法照真机 2026-12-23 的 dumpsys
+mkdir -p "$ROOT/data/system"; printf 'com.maxmpz.audioplayer 10475 0 /data/user/0/com.maxmpz.audioplayer x\ncom.apple.android.music 10515 0 /data/user/0/com.apple.android.music x\n' > "$ROOT/data/system/packages.list"
+cat > "$ROOT/dump.media.audio_policy" <<'EOF'
+  1. Port ID: 1; I/O handle: 13; IOProfile name:low_latency_out; Latency: 61; 0x0006 (AUDIO_OUTPUT_FLAG_PRIMARY|AUDIO_OUTPUT_FLAG_FAST)
+  4. Port ID: 10; I/O handle: 37; IOProfile name:deep_buffer_out; Latency: 129; 0x0008 (AUDIO_OUTPUT_FLAG_DEEP_BUFFER)
+  7. Port ID: 40; I/O handle: 765; IOProfile name:spatializer; Latency: 129; 0x40000 (AUDIO_OUTPUT_FLAG_SPATIALIZER)
+ Spatializer:
+  Supported levels: [ NONE MULTICHANNEL BED_PLUS_OBJECTS], mLevel: MULTICHANNEL
+  Num Active Tracks: 1
+  EffectHandle: 0x0
+EOF
+track() { # 编号 进程/UID 声道 采样率 用途 音量 最后几栏
+  printf '            %s    yes   %s    1665     486 A  0x000 00000001 %s  %s  3   %s  0    %s     0     0     0           -2      false 00001E00   1924    1924 A         0        0      false        false  %s\n' "$@"
+}
+fx() { printf '    1 effects for session 0\n\tEffect ID 35:\n\t\tSession State Registered Internal Enabled Suspended:\n\t\t00000   003   y          n        y       %s\n\t\t- name: %s\n' "$1" "$2"; }
+thread() { # 输出（十六进制） 类型 类型名 采样率，后面是这个输出里的内容
+  printf 'Output thread 0xb4000079ec84ef80, name AudioOut_%s, tid 11795, type %s (%s):\n  Standby: no\n  Sample rate: %s Hz\n' "$1" "$2" "$3" "$4"; cat
+  printf '  Local log:\n   12-23 13:54:45.871 removeTrack_l (0xb400007849b7b138)          72    yes   17246/  10515     513     146 T  0x004 00000005 00000003  48000  3   1  0    -2\n'
+}
+now() { cat > "$ROOT/dump.media.audio_flinger"; sed -i '/^debug.mio.dolby.spat=/d' "$ROOT/props"; echo "debug.mio.dolby.spat=$1" >> "$ROOT/props"; snap; }
+rm -f "$ROOT/dump.media.audio_flinger"; snap
+ok '诊断：没有声音在放' 'it feature off 正在放的声音 "没有。放着歌再打开这一页"'
+{ thread 25 0 MIXER 48000 < /dev/null; { track 220 '17892/  10475' 00000003 48000 1 -2 '198.37 t    1    0   0      1    1'; fx n DAP; fx n 'Oplus Spatializer Effect'; } | thread 2FD 7 SPATIALIZER 48000; } | now 2
+ok '诊断：双声道歌曲进了空间音频，也经过杜比' 'it feature good 正在放的声音 "com.maxmpz.audioplayer：2 声道 48000 Hz，经过杜比，经过空间音频（spatializer，48000 Hz）$"'
+{ track 224 '29677/  10515' 00000003 48000 1 -2 '198.37 t    0    1   2      0    1'; fx y DAP; } | thread 25 0 MIXER 48000 | now 1
+ok '诊断：双声道歌曲被全息音频接走，会指出来' 'it feature bad 正在放的声音 "com.apple.android.music：2 声道 48000 Hz，杜比被系统停着，被系统的全息音频接走，没进空间音频（deep_buffer_out，48000 Hz）$"'
+{ track 224 '29677/  10515' 00000003 44100 1 -2 '198.37 t    0    0   0      0    0'; fx n DAP; } | thread 25 0 MIXER 48000 | now 0
+ok '诊断：空间音频关着时只看杜比' 'it feature good 正在放的声音 "com.apple.android.music：2 声道 44100 Hz，经过杜比，空间音频没开（deep_buffer_out，48000 Hz）$"'
+{ track 224 '29677/  10515' 00000003 44100 1 -2 '198.37 t    0    0   0      0    0'; fx n DAP; } | thread 25 0 MIXER 48000 | now 1
+ok '诊断：没开双声道头部追踪时，双声道歌曲不进空间音频是正常的' 'it feature good 正在放的声音 ".*经过杜比，没进空间音频（双声道歌曲默认不进，见 config.conf 的 STEREO_SPAT）"'
+echo ro.audio.stereo_spatialization_enabled=true >> "$ROOT/props"; snap
+ok '诊断：开了双声道头部追踪，歌却没进空间音频，会指出来' 'it feature bad 正在放的声音 ".*经过杜比，没进空间音频，手动切一首试试（deep_buffer_out"'
+{ track 225 '29677/  10515' 00000003 48000 14 -2 '198.37 t    0    0   0      0    0'; fx n DAP; } | thread D 0 MIXER 48000 | now 1
+ok '诊断：游戏的低延迟声音本来就不进空间音频，不算出错' 'it feature good 正在放的声音 ".*经过杜比，没进空间音频"'
+sed -i '/^ro.audio.stereo_spatialization_enabled=/d' "$ROOT/props"
+track 230 '29677/  10515' 0002D63F 48000 1 -2 '1058.53 t    0    0   0      0    0' | thread D 0 MIXER 48000 | now 0
+ok '诊断：没经过杜比会指出来' 'it feature bad 正在放的声音 "com.apple.android.music：12 声道 48000 Hz，没经过杜比，空间音频没开（low_latency_out，48000 Hz）$"'
+prefs dolby_prefs '<boolean name="dolby_enable" value="false" />' '<string name="dolby_profile">2</string>'; snap
+ok '诊断：杜比在 App 里关着就不算出错' 'it feature good 正在放的声音 ".*12 声道 48000 Hz，杜比在 App 里关着，空间音频没开"'
+prefs dolby_prefs '<boolean name="dolby_enable" value="true" />' '<string name="dolby_profile">2</string>'
+track 231 '900/  10999' 00000003 192000 1 -2 'new' | thread 165 1 DIRECT 192000 | now 1
+ok '诊断：直通的歌说明不经过杜比，不算出错；不认识的应用写 UID' 'it feature good 正在放的声音 "UID 10999：2 声道 192000 Hz，直通或硬件解码，不经过杜比和空间音频"'
+{ track 1 '29677/  10515' 00000003 48000 1 -inf '198.37 t    0    0   0      1    0'; track 2 '17892/  10475' 00000003 48000 1 -2 '198.37 t    1    0   0      1    1'; fx n DAP; } | thread 2FD 7 SPATIALIZER 48000 | now 2
+ok '诊断：几路声音同时在时，挑没静音的那一路' 'it feature good 正在放的声音 "com.maxmpz.audioplayer：.*经过空间音频"'
+ui logs > "$W/st"
+ok '诊断：日志里每一路声音一行，带系统的空间音频状态' 'grep -q "^—— 正在放的声音$" "$W/st" && grep -q "^com.maxmpz.audioplayer 用途 1：2 声道 48000 Hz → spatializer 类型 7 48000 Hz，杜比 on，空间音频效果 no，进空间音频 1，全息音频 0 场景 0$" "$W/st" && grep -q "^com.apple.android.music .*，静音$" "$W/st" && grep -q "mLevel: MULTICHANNEL" "$W/st" && grep -q "^Num Active Tracks: 1" "$W/st"'
+rm -f "$ROOT/dump.media.audio_flinger" "$ROOT/dump.media.audio_policy"; sed -i '/^debug.mio.dolby.spat=/d' "$ROOT/props"
+prefs profile_2 '<int name="dolby_headphone_style" value="2" />' '<boolean name="dolby_virtualizer" value="false" />'
 prefs profile_2 '<boolean name="dolby_bass" value="false" />'; core
 ok '诊断：没单独设过虚拟低音时跟着低音增强' 'it feature off 虚拟低音 "“音乐”场景：外放没开"'
 prefs profile_2 '<boolean name="dolby_bass" value="false" />' '<int name="dolby_virtual_bass_level" value="2" />'; core 'code=102 out=0' 'low=-28 add=-40 song=-35'
@@ -1300,6 +1351,54 @@ ok "音乐增强：20 万字节的系统策略几秒内处理完（这次 $bms �
   sed -i 's/20260805/20260901/' "$X"; policy_prepare multimedia m1 "$X" > "$ROOT/pc3" ) > /dev/null 2>&1
 ok '音乐增强：系统策略没变就直接用上次的结果，不重新解析' 'grep -q "|20260805$" "$ROOT/pc1" && cmp -s "$ROOT/pc1" "$ROOT/pc2" && grep -q "m1 cached" "$ROOT/pc.log" && [ ! -e "$ROOT/pc.again" ]'
 ok '音乐增强：系统策略变了就重新解析，解析不过不交付' 'grep -q CALLED "$ROOT/pc.called" && [ ! -s "$ROOT/pc3" ] && [ ! -e "$ROOT/pc/.policy_state/m1.fingerprint" ]'
+# 双声道头部追踪开着（STEREO_SPAT=1）：音乐应用的双声道歌曲不能让全息音频接走，否则既没有杜比也没有空间音频
+mkdir -p "$ROOT/sa/etc"
+python3 - "$ROOT/sa/etc" <<'PY'
+import sys
+d=sys.argv[1]
+app=lambda n,s:'  <MetaAudioItem>\n    <name>%s</name>\n    <scene>%s</scene>\n    <denyFast>false</denyFast>\n  </MetaAudioItem>\n'%(n,s)
+open(d+'/Meta_Audio_Policy.xml','w').write('<?xml version="1.0" encoding="UTF-8" ?>\n<filter-conf>\n  <version>20260805</version>\n'
+  +app('com.heytap.music',1)+app('com.tencent.qqmusic',2)+app('com.netease.cloudmusic',2)+app('com.kugou.android',2)+app('com.ximalaya.ting.android',3)+app('tv.danmaku.bili',4)+app('com.example.zero',0)
+  +'  <MetaAudioSceParam>\n    <scene>2</scene>\n    <pos>1.0</pos>\n  </MetaAudioSceParam>\n</filter-conf>\n')
+open(d+'/Multimedia_Daemon_List.xml','w').write('<?xml version="1.0" encoding="UTF-8" ?>\n<filter-conf>\n  <version>20260805</version>\n  <hires>\n    <name>com.tencent.qqmusic</name>\n    <attribute>q</attribute>\n  </hires>\n'
+  '  <spatializer-whitelist>\n    <name>com.tencent.qqmusic</name>\n    <attribute>2,3</attribute>\n    <name>com.system.only</name>\n    <attribute>2</attribute>\n  </spatializer-whitelist>\n</filter-conf>\n')
+PY
+holo() { # 双声道头部追踪 true/空，结果放在 $ROOT/sa.$2.*
+  ( MODDIR="$ROOT/sa/m$2"; mkdir -p "$MODDIR"; cp -R "$D/enhance/common" "$MODDIR/common"; LOG="$ROOT/sa.$2.log"; : > "$LOG"
+    printf 'com.apple.android.music\ncom.example.plain\n' > "$MODDIR/packages.txt"; printf 'POLICY_TEMPLATE=qqmusic\nSTEREO_SPATIAL=com.apple.android.music\nSTEREO_SPATIAL_OFF=\n' > "$MODDIR/config.conf"
+    sed -i '/^ro.audio.stereo_spatialization_enabled=/d' "$ROOT/props"; [ -z "$1" ] || echo "ro.audio.stereo_spatialization_enabled=$1" >> "$ROOT/props"
+    sh() { command bash "$@"; }
+    . "$MODDIR/common/policy.sh"; policy_nomount_active() { return 1; }; policy_is_mounted() { return 1; }
+    policy_prepare multimedia multimedia_x "$ROOT/sa/etc/Multimedia_Daemon_List.xml" && policy_prepare meta_audio meta_audio_x "$ROOT/sa/etc/Meta_Audio_Policy.xml" ) > "$ROOT/sa.$2" 2>&1
+}
+names() { sed -n "/<$2>/,/<\/$2>/s/.*<name>\(.*\)<\/name>.*/\1/p" "$1" | sort -u | tr '\n' ' '; }
+holo '' off; holo true on; A="$ROOT/sa/moff/policy"; B="$ROOT/sa/mon/policy"
+ok '全息音频名单：双声道头部追踪关着时照原模块的规则' '[ "$(names "$A/meta_audio_x.xml" MetaAudioItem)" = "com.apple.android.music com.example.zero com.heytap.music com.kugou.android com.netease.cloudmusic com.tencent.qqmusic com.ximalaya.ting.android tv.danmaku.bili " ] && names "$A/multimedia_x.xml" spatializer-whitelist | grep -q com.apple.android.music'
+ok '全息音频名单：双声道头部追踪开着时，音乐应用都不在里面，听书、视频不动' '[ "$(names "$B/meta_audio_x.xml" MetaAudioItem)" = "com.example.zero com.ximalaya.ting.android tv.danmaku.bili " ] && [ "$(grep -c "<MetaAudioSceParam>" "$B/meta_audio_x.xml")" = 1 ]'
+ok '全息音频名单：开着时系统的空间音频名单不用再加应用' '[ "$(names "$B/multimedia_x.xml" spatializer-whitelist)" = "com.system.only com.tencent.qqmusic " ] && grep -q "com.apple.android.music" "$B/multimedia_x.xml"'
+ok '全息音频名单：两份都是完整的 XML' 'python3 -c "import sys,xml.dom.minidom as m; [m.parse(f) for f in sys.argv[1:]]" "$A/meta_audio_x.xml" "$B/meta_audio_x.xml" "$A/multimedia_x.xml" "$B/multimedia_x.xml"'
+for a in mawk original-awk "busybox awk"; do
+  command -v ${a%% *} >/dev/null || continue
+  $a -v packages="com.apple.android.music " -v models=" com.heytap.music com.tencent.qqmusic com.netease.cloudmusic" -f "$D/enhance/common/meta_drop.awk" "$ROOT/sa/mon/.policy_state/meta_audio_x.base.xml" "$ROOT/sa/mon/.policy_state/meta_audio_x.base.xml" > "$ROOT/sa.awk"
+  ok "全息音频名单：$a 的结果一样" 'cmp -s "$ROOT/sa.awk" "$B/meta_audio_x.xml"'
+done
+sed -i '/^ro.audio.stereo_spatialization_enabled=/d' "$ROOT/props"
+# 直通用的两个系统库：拿手机原文件打补丁，结果要和登记的校验值一致。双声道头部追踪开着时，音频策略扩展库多改四处（见 test_reroute.py）
+libs() { # 双声道头部追踪 true/空，后面是另外要跑的命令
+  cp "$HERE/stock/libaudiopolicyextimpl.so" "$ROOT/ext.so"; cp "$HERE/stock/libaudiopolicymanagerdefault.so" "$ROOT/apm.so"; /usr/bin/chmod u+w "$ROOT/ext.so" "$ROOT/apm.so"
+  sed -i '/^ro.audio.stereo_spatialization_enabled=/d' "$ROOT/props"; [ -z "$1" ] || echo "ro.audio.stereo_spatialization_enabled=$1" >> "$ROOT/props"
+  ( MODDIR="$D/enhance"; LOG="$ROOT/ext.log"; . "$MODDIR/common/policy.sh"; . "$MODDIR/common/direct.sh"
+    echo "$(policy_hash "$ROOT/ext.so") $DIRECT_EXT_STOCK"; echo "$(policy_hash "$ROOT/apm.so") $DIRECT_APM_STOCK"
+    direct_patch_ext "$ROOT/ext.so"; direct_patch_apm "$ROOT/apm.so"
+    echo "$(policy_hash "$ROOT/ext.so") $DIRECT_EXT_OUT"; echo "$(policy_hash "$ROOT/apm.so") $DIRECT_APM_OUT" ) > "$ROOT/lib.hash" 2>/dev/null
+  same=$(awk 'length($1) == 64 && $1 == $2' "$ROOT/lib.hash" | wc -l)
+  where=$(cmp -l "$HERE/stock/libaudiopolicyextimpl.so" "$ROOT/ext.so" | awk '{ a[int(($1 - 1) / 4) * 4] = 1 } END { for (k in a) print k }' | sort -n | tr '\n' ' ')
+  sed -i '/^ro.audio.stereo_spatialization_enabled=/d' "$ROOT/props"
+}
+libs ''
+ok '直通：手机原来的两个系统库打完补丁，和登记的校验值一致；没开双声道头部追踪时和原模块的结果相同' '[ "$same" = 4 ] && [ "$where" = "313764 " ] && grep -q "^b1297128187a15cd361a3e5b859d4b0e6cede362b99f3d844facc2c8e38c1352 " "$ROOT/lib.hash"'
+libs true
+ok '直通：开了双声道头部追踪，多改的四处都在，校验值也一致' '[ "$same" = 4 ] && [ "$where" = "300420 308160 313764 347688 347808 " ]'
 # 开机等待有上限
 cp "$D/enhance/post-mount.sh" "$ROOT/pm.keep"; mkdir -p "$ROOT/realbin"; ln -sf /usr/bin/sleep "$ROOT/realbin/sleep"; printf 'sleep 11\n' > "$D/enhance/post-mount.sh"
 t0=$(date +%s); PATH="$ROOT/realbin:$PATH" bash "$D/post-mount.sh"; pmt=$(( $(date +%s) - t0 ))
@@ -1318,6 +1417,9 @@ ok '音乐页：不认得的命令和参数一律拒绝' '[ "$(grep -c "^exit=2$
 start_boot; pfd; bash "$D/enhance_ui.sh" state > "$ROOT/ui1.log"; bash "$D/enhance_ui.sh" master 0 >/dev/null; bash "$D/enhance_ui.sh" state > "$ROOT/ui2.log"; bash "$D/enhance_ui.sh" master 1 >/dev/null; bash "$D/enhance_ui.sh" state > "$ROOT/ui3.log"
 ok '音乐页：总开关改了报告待重启，改回来就不报' 'grep -qx masterpending=0 "$ROOT/ui1.log" && grep -qx masterpending=1 "$ROOT/ui2.log" && grep -qx masterpending=0 "$ROOT/ui3.log"'
 bash "$D/enhance_ui.sh" state > "$ROOT/ui.log"
+ok '音乐页：双声道头部追踪没开时写明' 'grep -qx stereoall=0 "$ROOT/ui.log"'
+echo ro.audio.stereo_spatialization_enabled=true >> "$ROOT/props"; bash "$D/enhance_ui.sh" state > "$ROOT/ui4.log"; sed -i '/^ro.audio.stereo_spatialization_enabled=/d' "$ROOT/props"
+ok '音乐页：双声道头部追踪开着时写明' 'grep -qx stereoall=1 "$ROOT/ui4.log" && tail -n 1 "$ROOT/ui4.log" | grep -qx exit=0'
 ok '音乐页：读状态带上总开关和 NoMount' 'grep -qx master=1 "$ROOT/ui.log" && grep -qx running=1 "$ROOT/ui.log" && grep -q "^nomount=" "$ROOT/ui.log" && grep -q "^template=" "$ROOT/ui.log" && tail -n 1 "$ROOT/ui.log" | grep -q "^exit="'
 echo
 echo "合计：通过 $pass，失败 $fail，用时 $SECONDS 秒"

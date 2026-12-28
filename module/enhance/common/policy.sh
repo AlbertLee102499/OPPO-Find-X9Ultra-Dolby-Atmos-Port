@@ -74,8 +74,25 @@ policy_stereo_stock() {
         sed -n '/<spatializer-whitelist>/,/<\/spatializer-whitelist>/s/.*<name>[[:space:]]*\([^<[:space:]]*\).*/\1/p'
 }
 
+# Dolby port: whether the phone turns the stereo songs of every app into spatial audio on headphones. The Dolby module
+# sets this property at boot for STEREO_SPAT=1.
+policy_stereo_all() { [ "$(getprop ro.audio.stereo_spatialization_enabled 2>/dev/null)" = true ]; }
+
 # kind base source output: the finished policy, from the one without the user's choice about stereo songs
 policy_stereo_build() (
+    if [ "$1" = meta_audio ] && policy_stereo_all; then
+        # Dolby port: holographic audio takes the stereo songs of the apps in its policy before the spatializer can get
+        # them, renders them itself and holds back the global effects meanwhile: neither Dolby nor the head model of the
+        # Dolby module is heard. Songs of apps that are not in it go to the spatializer with Dolby in front, so no music
+        # app is in it: those of the list, those the system itself has stereo spatial audio for, and all with the
+        # same scene as the model apps. Other kinds (video, audiobooks, navigation ...) stay as they are.
+        models=''
+        for name in heytap qqmusic netease; do models="$models $(policy_model "$name")"; done
+        drop=$({ policy_packages "$MODDIR/packages.txt" 2>/dev/null; policy_stereo_stock; } | sort -u | tr '\n' ' ')
+        # Read twice: first for the scenes of the model apps, then to write.
+        awk -v packages="$drop" -v models="$models" -f "$MODDIR/common/meta_drop.awk" "$2" "$2" > "$4" && [ -s "$4" ] && chmod 0644 "$4"
+        exit
+    fi
     if [ "$1" = meta_audio ]; then
         # Holographic audio lets the stereo songs of the other apps pass untouched.
         keep=" $(policy_stereo | tr '\n' ' ') "
@@ -90,7 +107,9 @@ policy_stereo_build() (
     fi
     models=''
     for name in "$(policy_template)" heytap qqmusic netease; do models="$models $(policy_model "$name")"; done
-    awk -v packages="$(policy_stereo | tr '\n' ' ')" -v drop="$(policy_chosen STEREO_SPATIAL_OFF | tr '\n' ' ')" -v models="$models" -f "$MODDIR/common/stereo_spatial.awk" "$2" > "$4" &&
+    # Dolby port: with stereo songs of every app in the spatializer there is nothing to add.
+    if policy_stereo_all; then add=''; else add=$(policy_stereo | tr '\n' ' '); fi
+    awk -v packages="$add" -v drop="$(policy_chosen STEREO_SPATIAL_OFF | tr '\n' ' ')" -v models="$models" -f "$MODDIR/common/stereo_spatial.awk" "$2" > "$4" &&
         [ -s "$4" ] && chmod 0644 "$4"
 )
 

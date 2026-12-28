@@ -102,6 +102,8 @@
     <string name="music_common_player">播放器</string>
     <string name="music_remove_app">移除 %1$s</string>
     <string name="music_starting">刚开机，模块还在启动，稍等会自动连上</string>
+    <string name="music_stereo_all">已由“双声道头部追踪”统一打开</string>
+    <string name="music_stereo_note_all">“双声道头部追踪”已打开：戴耳机开着空间音频时，所有应用的双声道歌曲都会先经过杜比，再进空间音频，不用按应用设置。音乐应用不再参与系统的全息音频，否则歌曲会被它接走，杜比和空间音频都不起作用。</string>
     <string name="music_stereo_holo">关闭时仍参与系统的全息音频</string>
     <string name="music_stock_full">系统已支持</string>
     <string name="music_stock_part">部分支持</string>

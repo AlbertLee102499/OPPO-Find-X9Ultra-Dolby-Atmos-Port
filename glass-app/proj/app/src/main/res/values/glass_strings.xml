@@ -141,6 +141,8 @@
     <string name="field_widest">Widest</string>
     <string name="crosstalk_title">Landscape surround (beta)</string>
     <string name="crosstalk_summary">Wider when you hold the phone sideways and face it. Turns off virtual surround</string>
+    <string name="dialogue_spatial_on">Spatial audio is on, so this only acts on content with a center channel, not on stereo songs</string>
+    <string name="field_spatial_on">Spatial audio is on and renders the soundstage, so this has no effect</string>
     <string name="style_title">Space style</string>
     <string name="style_summary">Clear: less echo, clean vocals. Room: more space, a bit softer</string>
     <string name="style_clear">Clear</string>
