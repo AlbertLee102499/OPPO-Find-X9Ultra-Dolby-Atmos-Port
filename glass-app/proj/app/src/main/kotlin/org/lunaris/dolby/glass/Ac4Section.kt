@@ -12,7 +12,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import io.github.neoruaa.glasmio.ui.GlasmioGroupedTableFooter
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -62,34 +61,36 @@ fun Ac4Section() {
         },
     )
 
-    SectionHeader(stringResource(R.string.ac4_section))
-    GlassGroup {
-        SwitchRow(
-            stringResource(R.string.ac4_ims_title),
-            stringResource(if (ims) R.string.ac4_ims_on else R.string.ac4_ims_off),
-            "headphones", TileColors.surround, ims,
-            { on -> send(if (on) "set_ac4ims 1" else "set_ac4ims 0") { it[0] = if (on) 1 else 0 } },
-            first = true, enabled = avail,
-        )
-        GlasmioListRow(
-            title = stringResource(R.string.ac4_tune_title),
-            subtitle = tuneDesc,
-            leading = { IconTile("slider.horizontal.3", TileColors.bass) },
-            enabled = avail,
-        )
-        PickSegmented(
-            items = tuneNames.mapIndexed { i, n -> i to n },
-            value = tune,
-            onPick = { t -> send("set_ac4tune $t") { it[1] = t } },
-            enabled = avail,
-            modifier = Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 12.dp),
-        )
+    SectionBlock {
+        SectionHeader(stringResource(R.string.ac4_section))
+        GlassGroup {
+            SwitchRow(
+                stringResource(R.string.ac4_ims_title),
+                stringResource(if (ims) R.string.ac4_ims_on else R.string.ac4_ims_off),
+                "headphones", TileColors.surround, ims,
+                { on -> send(if (on) "set_ac4ims 1" else "set_ac4ims 0") { it[0] = if (on) 1 else 0 } },
+                first = true, enabled = avail,
+            )
+            GlasmioListRow(
+                title = stringResource(R.string.ac4_tune_title),
+                subtitle = tuneDesc,
+                leading = { IconTile("slider.horizontal.3", TileColors.bass) },
+                enabled = avail,
+            )
+            PickSegmented(
+                items = tuneNames.mapIndexed { i, n -> i to n },
+                value = tune,
+                onPick = { t -> send("set_ac4tune $t") { it[1] = t } },
+                enabled = avail,
+                modifier = Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 14.dp),
+            )
+        }
+        val foot = when {
+            loaded && !avail -> stringResource(R.string.ac4_unavailable)
+            failed -> stringResource(R.string.ac4_send_failed)
+            c != null && c[2] == 0 -> stringResource(R.string.ac4_mc_off)
+            else -> stringResource(R.string.ac4_footer)
+        }
+        Footer(foot)
     }
-    val foot = when {
-        loaded && !avail -> stringResource(R.string.ac4_unavailable)
-        failed -> stringResource(R.string.ac4_send_failed)
-        c != null && c[2] == 0 -> stringResource(R.string.ac4_mc_off)
-        else -> stringResource(R.string.ac4_footer)
-    }
-    GlasmioGroupedTableFooter(foot)
 }

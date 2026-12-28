@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -430,7 +429,9 @@ private fun <T> androidx.compose.foundation.layout.RowScope.DockTabItem(t: DockT
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         SfIcon(t.symbol, null, tint = color, size = 23.dp)
-        Text(t.label, style = IosTypography.caption2.copy(fontSize = 11.sp, lineHeight = 13.sp), color = color, maxLines = 1, overflow = TextOverflow.Clip)
+        // 系统字号很大时，标签最多放大到 1.2 倍，不然会顶到图标；系统的标签栏也不跟着无限放大
+        val k = LocalDensity.current.fontScale.let { if (it > 1.2f) 1.2f / it else 1f }
+        Text(t.label, style = IosTypography.caption2.copy(fontSize = 11.sp * k, lineHeight = 13.sp * k), color = color, maxLines = 1, overflow = TextOverflow.Clip)
     }
 }
 

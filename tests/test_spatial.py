@@ -15,7 +15,7 @@ import effect
 from arm64 import Fault
 
 RATES = (48000, 96000, 192000)
-ON = DOM['耳机'](1)                                   # 虚拟沉浸音频开着：最容易改坏多声道的情况
+ON = DOM['耳机'](1)                                   # 虚拟环绕开着：最容易改坏多声道的情况
 
 
 def core(mask, rate, over=(), mode='packed'):
@@ -132,7 +132,7 @@ def main():
         s, w, *mid = [tn[k] for k in W if k[2] == n]; near = max(abs(p - q) for p, q in zip(s, w)) < .5
         if mid: check(n + '：7.1.4 里只管中置声道，双声道歌曲不受影响（App 里有提示）', max(map(abs, w)) < .05 and max(s) > 2 and max(mid[0]) > 2, '左右 %s；中置 %s；双声道 %s' % (show(w), show(mid[0]), show(s)))
         else: check(n + '：和双声道一样', near and max(map(abs, s)) > 2, '五个频段 %s；双声道 %s' % (show(w), show(s)))
-    print('2. 7.1.4 的歌：虚拟沉浸音频、声场扩展、空间风格不会改坏各个声道')
+    print('2. 7.1.4 的歌：虚拟环绕、声场扩展、空间风格不会改坏各个声道')
     for (r, code), (own, leak, rs) in sp.items(): check('%d kHz，编号 %d：各声道音量变化不到 1.5 dB，互相不串' % (r // 1000, code), own < 1.5 and leak < -80 and rs == {0}, '%.1f dB；串音 %.0f dB' % (own, leak))
     print('3. 空间音频打开再关掉'); (s0, r0, _), (s1, r1, asked) = bk
     check('回到双声道后，声场扩展重新起作用，和没切换过一样', abs(s0[0] - s1[0]) < .3 and r0 == r1 == {0}, '侧边 %.1f dB，没切换过 %.1f dB' % (s1[0], s0[0]))

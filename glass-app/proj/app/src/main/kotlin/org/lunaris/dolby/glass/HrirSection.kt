@@ -13,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import io.github.neoruaa.glasmio.ui.GlasmioGroupedTableFooter
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -60,31 +59,33 @@ fun HrirSection() {
         else -> stringResource(R.string.hrir_footer)
     }
 
-    SectionHeader(stringResource(R.string.hrir_section))
-    GlassGroup {
-        GlasmioListRow(
-            title = stringResource(R.string.hrir_title),
-            subtitle = desc,
-            leading = { IconTile("person.wave.2.fill", TileColors.dialogue) },
-            enabled = c != null,
-        )
-        PickSegmented(
-            items = names.mapIndexed { i, n -> i to n },
-            value = want,
-            onPick = { v ->
-                cfg = intArrayOf(v, now)
-                scope.launch {
-                    val ans = withContext(Dispatchers.IO) {
-                        try { InfoClient.ask("set_hrir $v").text?.trim() } catch (_: Throwable) { null }
+    SectionBlock {
+        SectionHeader(stringResource(R.string.hrir_section))
+        GlassGroup {
+            GlasmioListRow(
+                title = stringResource(R.string.hrir_title),
+                subtitle = desc,
+                leading = { IconTile("person.wave.2.fill", TileColors.dialogue) },
+                enabled = c != null,
+            )
+            PickSegmented(
+                items = names.mapIndexed { i, n -> i to n },
+                value = want,
+                onPick = { v ->
+                    cfg = intArrayOf(v, now)
+                    scope.launch {
+                        val ans = withContext(Dispatchers.IO) {
+                            try { InfoClient.ask("set_hrir $v").text?.trim() } catch (_: Throwable) { null }
+                        }
+                        err = when (ans) { null -> 1; "ok" -> 0; else -> 2 }
+                        changed = ans == "ok"
+                        cfg = read() ?: cfg
                     }
-                    err = when (ans) { null -> 1; "ok" -> 0; else -> 2 }
-                    changed = ans == "ok"
-                    cfg = read() ?: cfg
-                }
-            },
-            enabled = c != null,
-            modifier = Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 12.dp),
-        )
+                },
+                enabled = c != null,
+                modifier = Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 14.dp),
+            )
+        }
+        Footer(note)
     }
-    GlasmioGroupedTableFooter(note)
 }

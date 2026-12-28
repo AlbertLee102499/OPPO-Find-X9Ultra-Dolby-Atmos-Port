@@ -2,21 +2,21 @@ package org.lunaris.dolby.glass
 
 import android.os.SystemClock
 import android.widget.Toast
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -32,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -41,7 +40,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
@@ -52,12 +50,8 @@ import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.icons.SfIcon
-import io.github.neoruaa.glasmio.scaffold.GlasmioPinnedListPage
-import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
 import io.github.neoruaa.glasmio.ui.GlasmioButton
-import io.github.neoruaa.glasmio.ui.GlasmioGroupedTableFooter
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
-import io.github.neoruaa.glasmio.ui.GlasmioTextField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -66,7 +60,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.lunaris.dolby.R
 
-private enum class MusicSection { Direct, Effect, About }
+private enum class MusicSection { Direct, Effect }
 private enum class PickerFor { Player, Effect }
 
 /** 开机后这段时间内连不上，当作模块还在启动 */
@@ -76,14 +70,13 @@ private val MusicTint = Color(0xFFFF375F)
 
 /**
  * “ColorOS 音乐”页：并入模块的“ColorOS 音乐增强”的设置，内容和它原来的 KernelSU 网页一致，界面换成液态玻璃。
- * 上面一个分段切“直通 / 音效 / 关于”，和网页底部的三页对应。
+ * 上面一个分段切“直通 / 音效”；网页“关于”里的实验室开关并进了直通的通用设置，版本和作者在页尾。
  */
 @Composable
 fun MusicPage(listState: LazyListState = rememberLazyListState()) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptic = rememberHaptics()
-    val bottom = pageBottomPadding()
 
     var state by remember { mutableStateOf<MusicState?>(null) }
     // 连不上小程序：null 还没试过；刚开机时它要等系统起来，和真的没在跑分开说
@@ -152,24 +145,11 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
 
     val now = state?.let { nowPlaying(it) }
 
-    GlasmioPinnedListPage(
-        title = stringResource(R.string.music_tab_title),
-        listState = listState,
-        bottomPadding = bottom,
-        backgroundColor = Color.Transparent,
-    ) {
+    DolbyPage(title = stringResource(R.string.music_tab), listState = listState) {
         val s = state
         if (s == null) {
-            item {
-                Text(
-                    stringResource(offline ?: R.string.loading),
-                    style = IosTypography.body,
-                    color = GlasmioTheme.colors.secondaryContent,
-                    modifier = Modifier.fillMaxWidth().padding(24.dp),
-                    textAlign = TextAlign.Center,
-                )
-            }
-            return@GlasmioPinnedListPage
+            item { LoadingText(stringResource(offline ?: R.string.loading)) }
+            return@DolbyPage
         }
 
         // ---- 总开关和状态 ----
@@ -194,91 +174,61 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
             }
         }
         if (s.restartNeeded) item(key = "restart") { RestartRow() }
+        now?.let { (name, p) -> item(key = "now") { NowPlayingCard(name, p) } }
 
         item {
             PickSegmented(
                 items = listOf(
                     MusicSection.Direct to stringResource(R.string.music_section_direct),
                     MusicSection.Effect to stringResource(R.string.music_section_effect),
-                    MusicSection.About to stringResource(R.string.music_section_about),
                 ),
                 value = section,
                 onPick = { section = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             )
         }
 
         when (section) {
             MusicSection.Direct -> {
-                now?.let { (name, p) -> item { NowPlayingCard(name, p) } }
                 item { SectionHeader(stringResource(R.string.music_players)) }
-                item { GlasmioGroupedTableFooter(stringResource(R.string.music_players_lead)) }
-                val ordered = s.apps.sortedBy { if (it.name == pinned) 0 else 1 }
-                if (ordered.isEmpty()) {
-                    item {
-                        GlassGroup {
-                            GlasmioListRow(
-                                title = stringResource(R.string.music_add_player),
-                                subtitle = stringResource(R.string.music_no_players),
-                                leading = { IconTile("plus", TileColors.accent) },
-                                onClick = { picker = PickerFor.Player },
-                                showTopSeparator = false,
+                item {
+                    // 打开页面时正在放的那个排第一
+                    val ordered = s.apps.sortedBy { if (it.name == pinned) 0 else 1 }
+                    GlassGroup {
+                        ordered.forEachIndexed { i, app ->
+                            PlayerRows(
+                                app = app,
+                                first = i == 0,
+                                lab = s.lab,
+                                tidal = s.tidal,
+                                open = app.name in unfolded.value,
+                                revert = revert,
+                                onToggle = {
+                                    unfolded.value = if (app.name in unfolded.value) unfolded.value - app.name else unfolded.value + app.name
+                                },
+                                onRoute = { route -> change("app", app.name, route, app.volume, done = routeSaved) },
+                                onVolume = { v -> change("app", app.name, app.route, v) },
+                                onTidal = { on ->
+                                    change("tidal", if (on) "on" else "off",
+                                        done = context.getString(if (on) R.string.music_tidal_on else R.string.music_tidal_off))
+                                },
+                                onRemove = {
+                                    unfolded.value = unfolded.value - app.name
+                                    change("remove", app.name, done = context.getString(R.string.music_player_removed, appLabel(context, app.name)))
+                                },
                             )
                         }
-                    }
-                }
-                for (app in ordered) {
-                    item(key = "app:" + app.name) {
-                        PlayerCard(
-                            app = app,
-                            lab = s.lab,
-                            tidal = s.tidal,
-                            open = app.name in unfolded.value,
-                            revert = revert,
-                            onToggle = {
-                                unfolded.value = if (app.name in unfolded.value) unfolded.value - app.name else unfolded.value + app.name
-                            },
-                            onRoute = { route -> change("app", app.name, route, app.volume, done = routeSaved) },
-                            onVolume = { v -> change("app", app.name, app.route, v) },
-                            onTidal = { on ->
-                                change("tidal", if (on) "on" else "off",
-                                    done = context.getString(if (on) R.string.music_tidal_on else R.string.music_tidal_off))
-                            },
-                            onRemove = {
-                                unfolded.value = unfolded.value - app.name
-                                change("remove", app.name, done = context.getString(R.string.music_player_removed, appLabel(context, app.name)))
-                            },
+                        ActionRow(
+                            stringResource(R.string.music_add_player), "plus", { picker = PickerFor.Player }, first = ordered.isEmpty(),
+                            subtitle = if (ordered.isEmpty()) stringResource(R.string.music_no_players) else null,
                         )
                     }
                 }
-                if (ordered.isNotEmpty()) {
-                    item {
-                        GlassGroup {
-                            GlasmioListRow(
-                                title = stringResource(R.string.music_add_player),
-                                leading = { IconTile("plus", TileColors.accent) },
-                                onClick = { picker = PickerFor.Player },
-                                showTopSeparator = false,
-                            )
-                        }
-                    }
-                }
+                item { Footer(stringResource(R.string.music_players_lead)) }
 
                 item { SectionHeader(stringResource(R.string.music_common)) }
                 item {
                     GlassGroup {
-                        GlasmioListRow(
-                            title = stringResource(R.string.music_direct_volume),
-                            subtitle = stringResource(R.string.music_direct_volume_note),
-                            leading = { IconTile("speaker.wave.2.fill", TileColors.treble) },
-                            showTopSeparator = false,
-                        )
-                        VolumeControl(
-                            modes = listOf("number" to stringResource(R.string.music_volume_auto), "off" to stringResource(R.string.music_volume_off)),
-                            value = s.volume,
-                            revert = revert,
-                            onCommit = { change("volume", it) },
-                        )
                         SwitchRow(
                             title = stringResource(R.string.music_direct_switch),
                             subtitle = stringResource(R.string.music_direct_switch_note),
@@ -287,6 +237,18 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
                             checked = s.direct,
                             resetKey = revert,
                             onCheckedChange = { change("direct", if (it) "1" else "0", done = restartText) },
+                            first = true,
+                        )
+                        GlasmioListRow(
+                            title = stringResource(R.string.music_direct_volume),
+                            subtitle = stringResource(R.string.music_direct_volume_note),
+                            leading = { IconTile("speaker.wave.2.fill", TileColors.treble) },
+                        )
+                        VolumeControl(
+                            modes = listOf("number" to stringResource(R.string.music_volume_auto), "off" to stringResource(R.string.music_volume_off)),
+                            value = s.volume,
+                            revert = revert,
+                            onCommit = { change("volume", it) },
                         )
                         SwitchRow(
                             title = stringResource(R.string.music_resampler),
@@ -297,101 +259,6 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
                             resetKey = revert,
                             onCheckedChange = { change("resampler", if (it) "1" else "0", done = context.getString(R.string.music_next_song)) },
                         )
-                    }
-                }
-                item {
-                    GlasmioGroupedTableFooter(stringResource(if (s.lab) R.string.music_scope_lab else R.string.music_scope))
-                }
-            }
-
-            MusicSection.Effect -> {
-                item { SectionHeader(stringResource(R.string.music_effect_apps)) }
-                item { GlasmioGroupedTableFooter(stringResource(R.string.music_effect_lead)) }
-                item {
-                    GlassGroup {
-                        s.policy.forEachIndexed { i, (name, stereo) ->
-                            GlasmioListRow(
-                                title = appLabel(context, name),
-                                subtitle = name,
-                                leading = { AppIcon(name) },
-                                trailing = {
-                                    // 只有垃圾桶能点，整行不能点，免得手滑删掉
-                                    Box(
-                                        Modifier.size(40.dp).clip(CapsuleShape).clickable {
-                                            if (s.policy.size == 1) toast(context.getString(R.string.music_keep_one))
-                                            else { haptic.tick(); change("policy", "remove", name, done = restartText) }
-                                        },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        SfIcon("trash", stringResource(R.string.music_remove_app, appLabel(context, name)), tint = GlasmioTheme.colors.destructive, size = 18.dp)
-                                    }
-                                },
-                                showTopSeparator = i > 0,
-                            )
-                            SwitchRow(
-                                title = stringResource(R.string.music_stereo),
-                                subtitle = when {
-                                    s.stereoAll -> stringResource(R.string.music_stereo_all)
-                                    s.own[name] == "spatial" -> stringResource(R.string.music_stereo_system)
-                                    s.own[name] == "holo" -> stringResource(R.string.music_stereo_holo)
-                                    else -> null
-                                },
-                                symbol = "dot.radiowaves.left.and.right",
-                                tint = TileColors.surround,
-                                checked = s.stereoAll || stereo == "1",
-                                enabled = !s.stereoAll,
-                                resetKey = revert,
-                                onCheckedChange = { on ->
-                                    change("stereo", name, if (on) "1" else "0",
-                                        done = context.getString(if (on) R.string.music_stereo_on else R.string.music_stereo_off))
-                                },
-                            )
-                        }
-                        GlasmioListRow(
-                            title = stringResource(R.string.music_add_app),
-                            leading = { IconTile("plus", TileColors.accent) },
-                            onClick = { picker = PickerFor.Effect },
-                            showTopSeparator = s.policy.isNotEmpty(),
-                        )
-                    }
-                }
-                item { GlasmioGroupedTableFooter(stringResource(if (s.stereoAll) R.string.music_stereo_note_all else R.string.music_stereo_note)) }
-
-                item { SectionHeader(stringResource(R.string.music_template)) }
-                item { GlasmioGroupedTableFooter(stringResource(R.string.music_template_lead)) }
-                item {
-                    GlassGroup {
-                        val models = listOf(
-                            Triple("qqmusic", "com.tencent.qqmusic", R.string.music_template_qq to R.string.music_template_qq_note),
-                            Triple("heytap", "com.heytap.music", R.string.music_template_heytap to R.string.music_template_heytap_note),
-                            Triple("netease", "com.netease.cloudmusic", R.string.music_template_netease to R.string.music_template_netease_note),
-                        )
-                        models.forEachIndexed { i, (key, pkg, text) ->
-                            GlasmioListRow(
-                                title = stringResource(text.first),
-                                subtitle = stringResource(text.second),
-                                leading = { AppIcon(pkg) },
-                                trailing = if (s.template == key) {
-                                    { SfIcon("checkmark", null, tint = GlasmioTheme.colors.accent, size = 18.dp) }
-                                } else null,
-                                onClick = {
-                                    if (s.template != key) {
-                                        haptic.tick()
-                                        change("template", key, done = restartText)
-                                    }
-                                },
-                                showTopSeparator = i > 0,
-                            )
-                        }
-                    }
-                }
-                if (s.policyStatus.isNotBlank()) item { GlasmioGroupedTableFooter(stringResource(R.string.music_policy_status, s.policyStatus)) }
-            }
-
-            MusicSection.About -> {
-                item { SectionHeader(stringResource(R.string.music_lab)) }
-                item {
-                    GlassGroup {
                         SwitchRow(
                             title = stringResource(R.string.music_lab_all),
                             subtitle = stringResource(R.string.music_lab_all_note),
@@ -403,22 +270,87 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
                                 change("lab", if (on) "1" else "0",
                                     done = context.getString(if (on) R.string.music_lab_on else R.string.music_next_song))
                             },
-                            first = true,
                         )
                     }
                 }
-                item { GlasmioGroupedTableFooter(stringResource(R.string.music_lab_footer)) }
-                item { SectionHeader(stringResource(R.string.music_info)) }
+                item { Footer(stringResource(if (s.lab) R.string.music_scope_lab else R.string.music_scope)) }
+            }
+
+            MusicSection.Effect -> {
+                item { SectionHeader(stringResource(R.string.music_effect_apps)) }
                 item {
                     GlassGroup {
-                        GlasmioListRow(title = stringResource(R.string.music_info_version), detail = s.version.ifBlank { "—" }, showTopSeparator = false)
-                        GlasmioListRow(title = stringResource(R.string.music_info_supported), detail = stringResource(R.string.music_info_supported_value))
-                        GlasmioListRow(title = stringResource(R.string.music_info_system), detail = s.system.replace('_', ' ').ifBlank { "—" })
-                        GlasmioListRow(title = stringResource(R.string.music_info_author), detail = "Andrea-lyz · Apache-2.0")
+                        s.policy.forEachIndexed { i, (name, stereo) ->
+                            val label = appLabel(context, name)
+                            GlasmioListRow(
+                                title = label,
+                                leading = { AppIcon(name) },
+                                trailing = {
+                                    RemoveButton(label) {
+                                        if (s.policy.size == 1) toast(context.getString(R.string.music_keep_one))
+                                        else { haptic.tick(); change("policy", "remove", name, done = restartText) }
+                                    }
+                                },
+                                showTopSeparator = i > 0,
+                            )
+                            // “双声道头部追踪”统一打开时，每个应用自己的开关不起作用，不再一行行重复，下面的说明里写一次
+                            if (!s.stereoAll) StereoRow(
+                                app = label,
+                                subtitle = when (s.own[name]) {
+                                    "spatial" -> stringResource(R.string.music_stereo_system)
+                                    "holo" -> stringResource(R.string.music_stereo_holo)
+                                    else -> null
+                                },
+                                checked = stereo == "1",
+                                resetKey = revert,
+                            ) { on ->
+                                change("stereo", name, if (on) "1" else "0",
+                                    done = context.getString(if (on) R.string.music_stereo_on else R.string.music_stereo_off))
+                            }
+                        }
+                        ActionRow(stringResource(R.string.music_add_app), "plus", { picker = PickerFor.Effect }, first = s.policy.isEmpty())
                     }
                 }
-                item { GlasmioGroupedTableFooter(stringResource(R.string.music_info_footer)) }
+                item { Footer(stringResource(R.string.music_effect_lead) + "\n\n" + stringResource(if (s.stereoAll) R.string.music_stereo_note_all else R.string.music_stereo_note)) }
+
+                item { SectionHeader(stringResource(R.string.music_template)) }
+                item {
+                    GlassGroup {
+                        val models = listOf(
+                            Triple("qqmusic", "com.tencent.qqmusic", R.string.music_template_qq to R.string.music_template_qq_note),
+                            Triple("heytap", "com.heytap.music", R.string.music_template_heytap to R.string.music_template_heytap_note),
+                            Triple("netease", "com.netease.cloudmusic", R.string.music_template_netease to R.string.music_template_netease_note),
+                        )
+                        models.forEachIndexed { i, (key, pkg, text) ->
+                            val picked = s.template == key
+                            GlasmioListRow(
+                                title = stringResource(text.first),
+                                subtitle = stringResource(text.second),
+                                leading = { AppIcon(pkg) },
+                                trailing = if (picked) {
+                                    { SfIcon("checkmark", null, tint = GlasmioTheme.colors.accent, size = 18.dp) }
+                                } else null,
+                                onClick = {
+                                    if (!picked) {
+                                        haptic.tick()
+                                        change("template", key, done = restartText)
+                                    }
+                                },
+                                // 这是三选一，不是进下一页，不能有箭头
+                                showDisclosure = false,
+                                showTopSeparator = i > 0,
+                                modifier = Modifier.semantics { selected = picked; role = Role.RadioButton },
+                            )
+                        }
+                    }
+                }
+                item { Footer(stringResource(R.string.music_template_lead)) }
             }
+        }
+
+        // 版本、适配和出处
+        item {
+            Footer(stringResource(R.string.music_credit, s.version.ifBlank { "—" }, stringResource(R.string.music_info_supported_value), s.system.replace('_', ' ').ifBlank { "—" }))
         }
     }
 
@@ -503,9 +435,11 @@ private fun NowPlayingCard(name: String, p: MusicPlaying) {
 
 private fun Modifier.glassTint(color: Color): Modifier = this.then(Modifier.background(color))
 
+/** 一个播放器：一行，点开在下面展开走法、音量补偿和移除 */
 @Composable
-private fun PlayerCard(
+private fun ColumnScope.PlayerRows(
     app: MusicApp,
+    first: Boolean,
     lab: Boolean,
     tidal: String,
     open: Boolean,
@@ -527,80 +461,93 @@ private fun PlayerCard(
         "off" -> stringResource(R.string.music_volume_off_short)
         else -> stringResource(R.string.music_volume_value, decibel(app.volume.toIntOrNull() ?: 0))
     }
-    val turn by animateFloatAsState(if (open) 90f else 0f, label = "fold")
-    GlassGroup {
-        GlasmioListRow(
-            title = appLabel(context, app.name),
-            subtitle = "$routeText · $volumeText",
-            leading = { AppIcon(app.name) },
-            trailing = { SfIcon("chevron.right", null, tint = GlasmioTheme.colors.secondaryContent, size = 16.dp, modifier = Modifier.rotate(turn)) },
-            onClick = onToggle,
-            showTopSeparator = false,
-        )
-        Reveal(open) {
-            Field(stringResource(R.string.music_route)) {
+    val turn by animateFloatAsState(if (open) 180f else 0f, label = "fold")
+    GlasmioListRow(
+        title = appLabel(context, app.name),
+        subtitle = "$routeText · $volumeText",
+        leading = { AppIcon(app.name) },
+        // 在原地展开，用朝下的箭头；朝右的留给进下一页
+        trailing = { SfIcon("chevron.down", null, tint = GlasmioTheme.colors.tertiaryContent, size = 15.dp, modifier = Modifier.rotate(turn)) },
+        onClick = onToggle,
+        showTopSeparator = !first,
+    )
+    Reveal(open) {
+        Field(stringResource(R.string.music_route)) {
+            PickSegmented(
+                items = listOf("default" to stringResource(R.string.music_route_default), "direct" to stringResource(R.string.music_route_direct)),
+                value = if (app.route == "default") "default" else "direct",
+                resetKey = revert,
+                onPick = { onRoute(if (it == "direct" && app.route == "all") "all" else it) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            val note = when {
+                app.uid == null -> stringResource(R.string.music_not_installed)
+                app.route == "default" -> stringResource(R.string.music_route_default_note)
+                else -> null
+            }
+            if (note != null) FieldNote(note)
+        }
+        if (lab && app.route != "default") {
+            Field(stringResource(R.string.music_rates)) {
                 PickSegmented(
-                    items = listOf("default" to stringResource(R.string.music_route_default), "direct" to stringResource(R.string.music_route_direct)),
-                    value = if (app.route == "default") "default" else "direct",
+                    items = listOf("direct" to stringResource(R.string.music_rates_88), "all" to stringResource(R.string.music_rates_all)),
+                    value = app.route,
                     resetKey = revert,
-                    onPick = { onRoute(if (it == "direct" && app.route == "all") "all" else it) },
+                    onPick = onRoute,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                val note = when {
-                    app.uid == null -> stringResource(R.string.music_not_installed)
-                    app.route == "default" -> stringResource(R.string.music_route_default_note)
-                    else -> null
-                }
-                if (note != null) FieldNote(note)
             }
-            if (lab && app.route != "default") {
-                Field(stringResource(R.string.music_rates)) {
-                    PickSegmented(
-                        items = listOf("direct" to stringResource(R.string.music_rates_88), "all" to stringResource(R.string.music_rates_all)),
-                        value = app.route,
-                        resetKey = revert,
-                        onPick = onRoute,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-            Field(stringResource(R.string.music_volume_comp)) {}
-            VolumeControl(
-                modes = listOf(
-                    "global" to stringResource(R.string.music_volume_follow),
-                    "number" to stringResource(R.string.music_volume_own),
-                    "off" to stringResource(R.string.music_volume_off),
-                ),
-                value = app.volume,
-                revert = revert,
-                onCommit = onVolume,
-            )
-            if (app.name == TIDAL && tidal != "none") {
-                SwitchRow(
-                    title = stringResource(R.string.music_tidal_24),
-                    subtitle = stringResource(if (tidal == "other") R.string.music_tidal_other else R.string.music_tidal_note),
-                    symbol = "waveform",
-                    tint = TileColors.device,
-                    checked = tidal == "on",
-                    resetKey = revert,
-                    enabled = tidal != "other",
-                    onCheckedChange = onTidal,
-                )
-            }
-            GlasmioListRow(
-                title = stringResource(R.string.music_remove_player),
-                titleColor = GlasmioTheme.colors.destructive,
-                leading = { SfIcon("trash", null, tint = GlasmioTheme.colors.destructive, size = 20.dp) },
-                onClick = onRemove,
-                showDisclosure = false,
+        }
+        Field(stringResource(R.string.music_volume_comp)) {}
+        VolumeControl(
+            modes = listOf(
+                "global" to stringResource(R.string.music_volume_follow),
+                "number" to stringResource(R.string.music_volume_own),
+                "off" to stringResource(R.string.music_volume_off),
+            ),
+            value = app.volume,
+            revert = revert,
+            onCommit = onVolume,
+        )
+        if (app.name == TIDAL && tidal != "none") {
+            SwitchRow(
+                title = stringResource(R.string.music_tidal_24),
+                subtitle = stringResource(if (tidal == "other") R.string.music_tidal_other else R.string.music_tidal_note),
+                symbol = "waveform",
+                tint = TileColors.device,
+                checked = tidal == "on",
+                resetKey = revert,
+                enabled = tidal != "other",
+                onCheckedChange = onTidal,
             )
         }
+        GlasmioListRow(
+            title = stringResource(R.string.music_remove_player),
+            titleColor = GlasmioTheme.colors.destructive,
+            leading = { Spacer(Modifier.width(30.dp)) },
+            onClick = onRemove,
+            showDisclosure = false,
+        )
     }
+}
+
+/** 应用下面属于它的开关：不带图标、不加分隔线，缩进在应用名下面；读屏时连应用名一起念 */
+@Composable
+private fun StereoRow(app: String, subtitle: String?, checked: Boolean, resetKey: Any?, onChange: (Boolean) -> Unit) {
+    var shown by remember(checked, resetKey) { mutableStateOf(checked) }
+    val title = stringResource(R.string.music_stereo)
+    GlasmioListRow(
+        title = title,
+        subtitle = subtitle,
+        leading = { Spacer(Modifier.width(30.dp)) },
+        trailing = { RowSwitch("$app $title", shown, { shown = it; onChange(it) }) },
+        showTopSeparator = false,
+    )
 }
 
 @Composable
 private fun Field(label: String, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, top = 8.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = IosTypography.footnote, color = GlasmioTheme.colors.secondaryContent)
         content()
     }
@@ -626,7 +573,7 @@ private fun VolumeControl(modes: List<Pair<String, String>>, value: String, reve
         value = mode,
         resetKey = revert,
         onPick = { m -> mode = m; onCommit(if (m == "number") number else m) },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 12.dp),
     )
     if (mode == "number") {
         LevelSlider(
@@ -710,46 +657,33 @@ fun AppPickerSheet(
         if (visible && value == null) value = withContext(Dispatchers.IO) { installedApps(context) }
     }
     LaunchedEffect(visible) { if (visible) query = "" }
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val winH = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
-    val sysTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val sysBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val listHeight = (winH - sysTop - sysBottom - 132.dp).coerceAtLeast(240.dp)
-
-    GlasmioBottomSheet(onDismissRequest = onDismiss, visible = visible, title = title, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            GlasmioTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = stringResource(R.string.music_search_hint),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            val list = installed
-            val q = query.trim().lowercase()
-            val found = list?.filter { !has(it.name) && (it.label.lowercase().contains(q) || it.name.lowercase().contains(q)) }?.sortedBy { !first(it) }
-            Text(
-                when {
-                    list == null -> stringResource(R.string.music_reading_apps)
-                    found.isNullOrEmpty() -> stringResource(R.string.music_none_found)
-                    else -> stringResource(R.string.music_found, found.size)
-                },
-                style = IosTypography.footnote,
-                color = GlasmioTheme.colors.secondaryContent,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            )
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = listHeight)) {
-                itemsIndexed(found.orEmpty(), key = { _, a -> a.name }) { i, a ->
-                    GlasmioListRow(
-                        title = a.label,
-                        subtitle = a.name,
-                        leading = { AppIcon(a.name) },
-                        trailing = tag(a)?.let { text ->
-                            { Text(text, style = IosTypography.caption1, color = GlasmioTheme.colors.secondaryContent) }
-                        },
-                        onClick = { onPick(a.name) },
-                        showTopSeparator = i > 0,
-                    )
-                }
+    GlassSheet(title = title, visible = visible, onDismiss = onDismiss) {
+        SearchField(query, { query = it }, stringResource(R.string.music_search_hint), Modifier.padding(horizontal = 16.dp).padding(top = 6.dp))
+        val list = installed
+        val q = query.trim().lowercase()
+        val found = list?.filter { !has(it.name) && (it.label.lowercase().contains(q) || it.name.lowercase().contains(q)) }?.sortedBy { !first(it) }
+        SheetCount(
+            when {
+                list == null -> stringResource(R.string.music_reading_apps)
+                found.isNullOrEmpty() -> stringResource(R.string.music_none_found)
+                else -> stringResource(R.string.music_found, found.size)
+            },
+        )
+        val listState = rememberLazyListState()
+        LaunchedEffect(q) { listState.scrollToItem(0) }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState) {
+            itemsIndexed(found.orEmpty(), key = { _, a -> a.name }) { i, a ->
+                GlasmioListRow(
+                    title = a.label,
+                    subtitle = a.name,
+                    leading = { AppIcon(a.name) },
+                    trailing = tag(a)?.let { text ->
+                        { Text(text, style = IosTypography.caption1, color = GlasmioTheme.colors.secondaryContent) }
+                    },
+                    onClick = { onPick(a.name) },
+                    showDisclosure = false,
+                    showTopSeparator = i > 0,
+                )
             }
         }
     }

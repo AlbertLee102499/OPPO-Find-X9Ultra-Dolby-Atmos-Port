@@ -10,8 +10,8 @@ android {
         applicationId = "org.lunaris.dolby"
         minSdk = 35
         targetSdk = 36
-        versionCode = 62
-        versionName = "AlphaDroid-port-3.1.3-glass-20261228a"
+        versionCode = 20000   // 和模块的 versionCode 一样：2.0.0 → 20000，2.1.3 → 20103
+        versionName = "2.0.0"
         ndk { abiFilters += "arm64-v8a" }   // 模块只支持 64 位 ARM 的机型
     }
     buildTypes {

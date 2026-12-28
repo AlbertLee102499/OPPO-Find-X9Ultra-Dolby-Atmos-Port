@@ -36,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.NavHost
@@ -48,11 +49,10 @@ import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
 import io.github.neoruaa.glasmio.glass.glassBackdropSource
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.glass.trackBackdropPosition
-import io.github.neoruaa.glasmio.icons.SfSymbol
 import kotlinx.coroutines.launch
 import org.lunaris.dolby.R
+import org.lunaris.dolby.domain.models.DolbyUiState
 import org.lunaris.dolby.ui.OldUi
-import org.lunaris.dolby.ui.viewmodel.AppProfileViewModel
 import org.lunaris.dolby.ui.viewmodel.DolbyViewModel
 import org.lunaris.dolby.ui.viewmodel.EqualizerViewModel
 
@@ -62,8 +62,14 @@ private const val ROUTE_APP_PROFILES = "app_profiles"
 const val ROUTE_IMPORT_EXPORT = "import_export"
 private const val ROUTE_APPEARANCE = "appearance"
 
-/** 底栏的页面。 */
-enum class Tab { Home, Equalizer, Music, Advanced, Tracking }
+/** 底栏的页面和图标；底栏和“外观”里的预览共用。图标用实心的，和系统标签栏一致 */
+enum class Tab(val symbol: String) {
+    Home("waveform"),
+    Equalizer("slider.vertical.3"),
+    Music("music.note"),
+    Advanced("gearshape.fill"),
+    Tracking("rotate.3d"),
+}
 
 @Composable
 fun DolbyGlassApp(dolbyVm: DolbyViewModel, eqVm: EqualizerViewModel, dark: Boolean) {
@@ -78,7 +84,10 @@ fun DolbyGlassApp(dolbyVm: DolbyViewModel, eqVm: EqualizerViewModel, dark: Boole
         colorScheme = remember(dark, accent) { glasmioColorScheme(dark, accent) },
         appearance = GlassAppearance(glassDiffusion = GlassPrefs.diffusion(transparency)),
     ) {
-        CompositionLocalProvider(LocalGlow provides glow) {
+        // 环境光跟着当前场景走；杜比关着时是中性的灰
+        val ui = dolbyVm.uiState.collectAsStateWithLifecycle().value as? DolbyUiState.Success
+        val tint = rememberAmbientTint(ui?.settings?.currentProfile ?: 0, ui?.settings?.enabled ?: true)
+        CompositionLocalProvider(LocalGlow provides glow, LocalAmbientTint provides tint) {
             val nav = rememberNavController()
             AmbientClockDriver(UiStyle.music)   // 放在各页外面：推入“外观”页时背景接着流动
             // 进子页面像 iOS 的推入：新页从右边滑进来，底下那页往左让开三分之一并稍微变暗；返回时反过来。
@@ -108,11 +117,10 @@ fun DolbyGlassApp(dolbyVm: DolbyViewModel, eqVm: EqualizerViewModel, dark: Boole
                     )
                 }
                 composable(ROUTE_APP_PROFILES) {
-                    val vm: AppProfileViewModel = viewModel()
-                    OldTheme(dark) { OldUi.appProfileScreen(vm, nav, currentComposer) }
+                    AppProfilesPage(vm = viewModel(), onBack = { nav.popBackStack() })
                 }
                 composable(ROUTE_IMPORT_EXPORT) {
-                    OldTheme(dark) { OldUi.importExportScreen(eqVm, nav, currentComposer) }
+                    PresetsPage(vm = eqVm, onBack = { nav.popBackStack() })
                 }
             }
         }
@@ -186,11 +194,12 @@ private fun MainShell(
     OldUi.headTrackSelected(tab == Tab.Tracking, currentComposer)
 
     val items = buildList {
-        add(DockTab(Tab.Home, stringResource(R.string.home_tab), SfSymbol.Waveform.systemName))
-        add(DockTab(Tab.Equalizer, stringResource(R.string.equalizer), SfSymbol.MusicNoteList.systemName))
-        add(DockTab(Tab.Music, stringResource(R.string.music_tab), SfSymbol.MusicNote.systemName))
-        add(DockTab(Tab.Advanced, stringResource(R.string.advanced), SfSymbol.Gearshape.systemName))
-        if (trackingVisible) add(DockTab(Tab.Tracking, stringResource(R.string.tracking_tab), SfSymbol.RadioWaves.systemName))
+        fun tab(t: Tab, label: String) = add(DockTab(t, label, t.symbol))
+        tab(Tab.Home, stringResource(R.string.home_tab))
+        tab(Tab.Equalizer, stringResource(R.string.equalizer))
+        tab(Tab.Music, stringResource(R.string.music_tab))
+        tab(Tab.Advanced, stringResource(R.string.advanced))
+        if (trackingVisible) tab(Tab.Tracking, stringResource(R.string.tracking_tab))
     }
 
     // 每页各自记住滚动位置（iOS 切标签再回来还在原处）；再点一次当前标签滚回顶部
@@ -238,34 +247,35 @@ private fun MainShell(
                         .trackBackdropPosition(pageBackdrop)
                         .nestedScroll(minimizer),
                 ) {
-                    // 页面层自己也画一遍背景：页面没内容的地方（页尾、空白页）底栏折射到的是背景，不是透明黑
-                    AmbientBackground(GlasmioTheme.colors.isDark)
                     // iOS 切标签不做过场：内容直接换（各页状态保留），标签栏里的玻璃选中块自己滑过去
                     pages.SaveableStateProvider(tab.name) {
                         when (tab) {
                             Tab.Home -> HomePage(
                                 vm = dolbyVm,
                                 onOpenAppearance = { nav.navigate(ROUTE_APPEARANCE) { launchSingleTop = true } },
-                                onOpenAppProfiles = { nav.navigate(ROUTE_APP_PROFILES) },
-                                onOpenAdvanced = { select(Tab.Advanced) },
+                                onOpenAppProfiles = { nav.navigate(ROUTE_APP_PROFILES) { launchSingleTop = true } },
                                 listState = homeList,
                             )
                             Tab.Equalizer -> EqualizerPage(
                                 vm = eqVm,
-                                onImportExport = { nav.navigate(ROUTE_IMPORT_EXPORT) },
+                                onImportExport = { nav.navigate(ROUTE_IMPORT_EXPORT) { launchSingleTop = true } },
                                 listState = eqList,
                             )
                             Tab.Music -> MusicPage(listState = musicList)
                             Tab.Advanced -> AdvancedPage(
-                                vm = dolbyVm,
                                 onHeadTrackTabChanged = { headTrackVersion++ },
                                 listState = advList,
                             )
-                            Tab.Tracking -> TrackingPage(
-                                selected = true,
-                                scrollToTop = trackingTop,
-                                onScrolled = { minimizer.onViewScrolled(it) },
-                            )
+                            // 原 App 的页面，不在 DolbyPage 里：背景和底栏后面的渐隐在这里补上
+                            Tab.Tracking -> Box(Modifier.fillMaxSize()) {
+                                AmbientBackground(GlasmioTheme.colors.isDark)
+                                TrackingPage(
+                                    selected = true,
+                                    scrollToTop = trackingTop,
+                                    onScrolled = { minimizer.onViewScrolled(it) },
+                                )
+                                DockVeil()
+                            }
                         }
                     }
                 }

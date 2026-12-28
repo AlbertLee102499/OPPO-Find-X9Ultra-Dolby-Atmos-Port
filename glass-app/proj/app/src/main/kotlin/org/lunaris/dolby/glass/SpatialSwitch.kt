@@ -106,7 +106,7 @@ fun SpatialSwitchRow(onSpeaker: Boolean, first: Boolean = false) {
     }
     SwitchRow(
         stringResource(R.string.spatial_switch_title), subtitle,
-        "airpods.gen3", TileColors.surround, on,
+        "person.spatialaudio.fill", TileColors.surround, on,
         { want ->
             // 外放时手动打开：告诉模块的外放保护别再自动关（换到耳机后它会删掉这个标记）
             val manual = java.io.File(c.filesDir, "spatial_speaker_manual")

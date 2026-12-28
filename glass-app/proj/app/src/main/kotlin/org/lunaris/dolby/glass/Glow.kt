@@ -71,7 +71,7 @@ fun Modifier.glassGlow(shape: Shape, tint: Color? = null, enabled: Boolean = tru
             val haloColor = when {
                 tint != null -> tint.copy(alpha = ((if (dark) 0.90f else 0.65f) * k).coerceAtMost(1f))
                 dark -> Color.White.copy(alpha = (0.38f * k).coerceAtMost(1f))
-                else -> Color.Black.copy(alpha = (0.26f * k).coerceAtMost(1f))
+                else -> Color(0xFF1E1E46).copy(alpha = (0.17f * k).coerceAtMost(1f))
             }
             val dy = if (tint == null && !dark) 5.dp.toPx() * k else 0f
             val pad = kotlin.math.ceil(radius * 1.5f + dy).toInt()

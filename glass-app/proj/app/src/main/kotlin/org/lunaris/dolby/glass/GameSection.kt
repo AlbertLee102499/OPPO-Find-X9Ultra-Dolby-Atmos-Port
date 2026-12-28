@@ -1,8 +1,6 @@
 package org.lunaris.dolby.glass
 
 import android.widget.Toast
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,18 +9,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import io.github.neoruaa.glasmio.core.GlasmioTheme
-import io.github.neoruaa.glasmio.icons.SfIcon
-import io.github.neoruaa.glasmio.ui.GlasmioGroupedTableFooter
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -115,78 +106,70 @@ fun GameSection() {
     }
 
     val s = state
-    SectionHeader(stringResource(R.string.game_section))
-    GlassGroup {
-        GlasmioListRow(
-            title = stringResource(R.string.game_title),
-            subtitle = when {
-                s == null -> stringResource(if (offline) R.string.hrir_no_helper else R.string.loading)
-                s.want == "0" -> stringResource(R.string.game_off)
-                s.want != s.now -> stringResource(R.string.game_not_active, s.why.replace(Regex("^ATMOS_GAME \\d fail "), "")).trim()
-                s.listed -> stringResource(R.string.game_on)
-                s.want == "3" -> stringResource(R.string.game_on_all)
-                else -> stringResource(R.string.game_on_other)
-            },
-            leading = { IconTile("gamecontroller", TileColors.surround) },
-            showTopSeparator = false,
-        )
-        if (s != null && s.want == "3") {
-            for ((name, status) in s.games) {
-                GlasmioListRow(
-                    title = appLabel(context, name),
-                    subtitle = stringResource(
-                        when {
-                            status == "missing" -> R.string.game_missing
-                            status == "excluded" -> R.string.game_excluded
-                            status == "ok" -> R.string.game_ok
-                            s.listed -> R.string.game_closed
-                            else -> R.string.game_saved
-                        },
-                    ),
-                    leading = { AppIcon(name) },
-                    trailing = {
-                        Box(
-                            Modifier.size(40.dp).clip(CapsuleShape).clickable {
+    SectionBlock {
+        SectionHeader(stringResource(R.string.game_section))
+        GlassGroup {
+            GlasmioListRow(
+                title = stringResource(R.string.game_title),
+                subtitle = when {
+                    s == null -> stringResource(if (offline) R.string.hrir_no_helper else R.string.loading)
+                    s.want == "0" -> stringResource(R.string.game_off)
+                    s.want != s.now -> stringResource(R.string.game_not_active, s.why.replace(Regex("^ATMOS_GAME \\d fail "), "")).trim()
+                    s.listed -> stringResource(R.string.game_on)
+                    s.want == "3" -> stringResource(R.string.game_on_all)
+                    else -> stringResource(R.string.game_on_other)
+                },
+                leading = { IconTile("gamecontroller.fill", TileColors.surround) },
+                showTopSeparator = false,
+            )
+            if (s != null && s.want == "3") {
+                for ((name, status) in s.games) {
+                    GlasmioListRow(
+                        title = appLabel(context, name),
+                        subtitle = stringResource(
+                            when {
+                                status == "missing" -> R.string.game_missing
+                                status == "excluded" -> R.string.game_excluded
+                                status == "ok" -> R.string.game_ok
+                                s.listed -> R.string.game_closed
+                                else -> R.string.game_saved
+                            },
+                        ),
+                        leading = { AppIcon(name) },
+                        trailing = {
+                            RemoveButton(appLabel(context, name)) {
                                 haptic.tick()
                                 change("remove", name, done = context.getString(R.string.game_removed, appLabel(context, name)))
-                            },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            SfIcon("trash", stringResource(R.string.music_remove_app, appLabel(context, name)), tint = GlasmioTheme.colors.destructive, size = 18.dp)
+                            }
+                        },
+                    )
+                }
+                ActionRow(stringResource(R.string.game_add), "plus", { picking = true })
+                ActionRow(
+                    stringResource(R.string.game_check), "arrow.triangle.2.circlepath",
+                    subtitle = when {
+                        checking -> stringResource(R.string.game_checking)
+                        s.check.isBlank() -> stringResource(R.string.game_check_none)
+                        else -> s.check
+                    },
+                    tint = TileColors.device,
+                    onClick = {
+                        if (!checking) {
+                            checking = true
+                            scope.launch {
+                                lock.withLock {
+                                    withContext(Dispatchers.IO) { EnhanceClient.ask("games", "check") }
+                                    load()
+                                }
+                                checking = false
+                            }
                         }
                     },
                 )
             }
-            GlasmioListRow(
-                title = stringResource(R.string.game_add),
-                leading = { IconTile("plus", TileColors.accent) },
-                onClick = { picking = true },
-            )
-            GlasmioListRow(
-                title = stringResource(R.string.game_check),
-                subtitle = when {
-                    checking -> stringResource(R.string.game_checking)
-                    s.check.isBlank() -> stringResource(R.string.game_check_none)
-                    else -> s.check
-                },
-                leading = { IconTile("waveform.path", TileColors.device) },
-                onClick = {
-                    if (!checking) {
-                        checking = true
-                        scope.launch {
-                            lock.withLock {
-                                withContext(Dispatchers.IO) { EnhanceClient.ask("games", "check") }
-                                load()
-                            }
-                            checking = false
-                        }
-                    }
-                },
-                showDisclosure = false,
-            )
         }
+        Footer(stringResource(if (s == null || s.listed) R.string.game_footer else R.string.game_footer_all))
     }
-    GlasmioGroupedTableFooter(stringResource(if (s == null || s.listed) R.string.game_footer else R.string.game_footer_all))
 
     val dolbyTag = stringResource(R.string.game_dolby_tag)
     AppPickerSheet(

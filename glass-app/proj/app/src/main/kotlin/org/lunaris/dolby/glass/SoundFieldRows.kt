@@ -67,7 +67,7 @@ private fun Steps(state: SoundFieldState, key: String, names: List<Int>, enabled
         onPick = { state.set(key, it) },
         enabled = enabled,
         resetKey = state.profile,
-        modifier = Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 14.dp),
     )
 }
 
@@ -81,13 +81,13 @@ fun ColumnScope.VirtualBassRows(state: SoundFieldState, enabled: Boolean) {
     Reveal(state.bass) { Steps(state, SoundField.BASS_LEVEL, BassStrengths, enabled) }
 }
 
-/** 外放：单独的一项；“扬声器虚拟沉浸音频”开着时效果更大 */
+/** 外放：单独的一项；虚拟环绕开着时效果更大 */
 @Composable
 fun ColumnScope.SpeakerWidthRows(state: SoundFieldState, enabled: Boolean, onCrosstalk: (Boolean) -> Unit) {
     // 横屏环绕自己就在处理左右声道，开着时不用宽度
     SwitchRow(
         stringResource(R.string.crosstalk_title), stringResource(R.string.crosstalk_summary),
-        "arrow.left.and.right", TileColors.surround, state.crosstalk, onCrosstalk, enabled = enabled, resetKey = state.profile,
+        "iphone.gen3.landscape", TileColors.surround, state.crosstalk, onCrosstalk, enabled = enabled, resetKey = state.profile,
     )
     Reveal(!state.crosstalk) { SpeakerWidth(state, enabled) }
 }
@@ -103,13 +103,13 @@ private fun ColumnScope.SpeakerWidth(state: SoundFieldState, enabled: Boolean) {
     Steps(state, SoundField.SPEAKER, Widths, enabled)
 }
 
-/** 耳机空间风格：改的是虚拟沉浸音频的房间，关着时不显示。[spatial] 手机的空间音频在渲染声场，这一项不起作用 */
+/** 耳机空间风格：改的是虚拟环绕的房间，虚拟环绕关着时不显示 */
 @Composable
-fun ColumnScope.HeadphoneStyleRows(state: SoundFieldState, enabled: Boolean, spatial: Boolean) {
+fun ColumnScope.HeadphoneStyleRows(state: SoundFieldState, enabled: Boolean) {
     GlasmioListRow(
         title = stringResource(R.string.style_title),
-        subtitle = stringResource(if (spatial) R.string.field_spatial_on else R.string.style_summary),
-        leading = { IconTile("airpods.gen3", TileColors.surround) },
+        subtitle = stringResource(R.string.style_summary),
+        leading = { IconTile("house.fill", TileColors.surround) },
         enabled = enabled,
     )
     PickSegmented(
@@ -118,16 +118,16 @@ fun ColumnScope.HeadphoneStyleRows(state: SoundFieldState, enabled: Boolean, spa
         onPick = { state.set(SoundField.STYLE, it) },
         enabled = enabled,
         resetKey = state.profile,
-        modifier = Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 14.dp),
     )
 }
 
-/** 耳机：单独的一项，不需要开虚拟沉浸音频。[spatial] 同上 */
+/** 耳机：单独的一项，不需要开虚拟环绕 */
 @Composable
-fun HeadphoneWidthRows(state: SoundFieldState, enabled: Boolean, spatial: Boolean) {
+fun HeadphoneWidthRows(state: SoundFieldState, enabled: Boolean) {
     GlasmioListRow(
         title = stringResource(R.string.field_title),
-        subtitle = stringResource(if (spatial) R.string.field_spatial_on else R.string.field_headphone_summary),
+        subtitle = stringResource(R.string.field_headphone_summary),
         leading = { IconTile("arrow.left.and.right", TileColors.surround) },
         enabled = enabled,
     )

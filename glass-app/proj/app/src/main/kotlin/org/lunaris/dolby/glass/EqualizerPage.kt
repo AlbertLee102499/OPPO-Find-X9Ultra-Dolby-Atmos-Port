@@ -22,7 +22,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -45,25 +44,26 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.icons.SfIcon
-import io.github.neoruaa.glasmio.scaffold.GlasmioPinnedListPage
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
 import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
 import io.github.neoruaa.glasmio.ui.GlasmioAlertTextField
 import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
-import io.github.neoruaa.glasmio.ui.GlasmioGroupedTableFooter
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
-import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
 import io.github.neoruaa.glasmio.ui.GlasmioSlider
 import java.util.Locale
 import kotlin.math.abs
@@ -79,7 +79,7 @@ import org.lunaris.dolby.ui.viewmodel.EqualizerViewModel
 /** 增益在原 App 里以 0.1 dB 为单位，范围 ±15 dB。 */
 private const val GAIN_LIMIT = 150
 
-private fun dB(gain: Int) = String.format(Locale.ROOT, "%+.1f", gain / 10f)
+private fun dB(gain: Int) = if (gain == 0) "0.0" else String.format(Locale.ROOT, "%+.1f", gain / 10f).replace('-', '−')
 
 private fun freqLabel(hz: Int) = if (hz >= 1000) {
     val k = hz / 1000f
@@ -97,81 +97,38 @@ fun EqualizerPage(vm: EqualizerViewModel, onImportExport: () -> Unit, listState:
     var presetName by remember { mutableStateOf(TextFieldValue()) }
     var confirmReset by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<EqualizerPreset?>(null) }
-    val bottom = pageBottomPadding()
 
     LaunchedEffect(Unit) { vm.initAutoEq(context) }
     var showAutoEq by remember { mutableStateOf(false) }
     var appliedName by remember { mutableStateOf<String?>(null) }
     val autoEqNames = rememberAutoEqNames(vm)
 
-    GlasmioPinnedListPage(
+    DolbyPage(
         title = stringResource(R.string.equalizer),
         listState = listState,
-        bottomPadding = bottom,
-        backgroundColor = Color.Transparent,
         actions = {
-            GlasmioIconButton(onClick = onImportExport, modifier = Modifier.glassGlow(GlowCircle)) {
-                SfIcon("square.and.arrow.up.on.square", stringResource(R.string.import_export_presets))
+            GlasmioIconButton(onClick = onImportExport) {
+                SfIcon("square.and.arrow.up.on.square", stringResource(R.string.presets_title), size = 20.dp)
             }
         },
     ) {
         val ui = state as? EqualizerUiState.Success
         if (ui == null) {
-            item {
-                Text(stringResource(R.string.loading), style = IosTypography.body, color = GlasmioTheme.colors.secondaryContent,
-                    modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center)
-            }
-            return@GlasmioPinnedListPage
+            item { LoadingText(stringResource(R.string.loading)) }
+            return@DolbyPage
         }
         val editable = vm.canEditCurrentPreset()
         val current = ui.currentPreset
 
-        // 当前预设 + 视图切换
+        // 预设：一行横向滑动，自动滚到当前那个
         item {
-            GlassGroup {
-                GlasmioListRow(
-                    title = current.name,
-                    subtitle = stringResource(R.string.dolby_geq_preset),
-                    leading = { IconTile("slider.vertical.3", TileColors.accent) },
-                    trailing = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GlasmioIconButton(onClick = { presetName = TextFieldValue(); newPreset = true }, modifier = Modifier.glassGlow(GlowCircle)) {
-                                SfIcon("plus", stringResource(R.string.dolby_geq_new_preset))
-                            }
-                            GlasmioIconButton(onClick = { confirmReset = true }, enabled = editable, modifier = Modifier.glassGlow(GlowCircle, enabled = editable)) {
-                                SfIcon("arrow.counterclockwise", stringResource(R.string.dolby_geq_reset_gains))
-                            }
-                            if (current.isUserDefined) {
-                                GlasmioIconButton(onClick = { confirmDelete = current }, modifier = Modifier.glassGlow(GlowCircle)) {
-                                    SfIcon("trash", stringResource(R.string.dolby_geq_delete_preset))
-                                }
-                            }
-                        }
-                    },
-                    showTopSeparator = false,
-                )
-            }
-        }
-        // AutoEQ：单独一张卡片，点开弹出列表（和原版一样可浏览全部配置）
-        item {
-            AutoEqCard(
-                appliedId = appliedAutoEq,
-                appliedName = appliedAutoEq?.let { appliedName ?: autoEqNames[it] },
-                onOpen = { showAutoEq = true },
-            )
-        }
-
-        // 预设
-        item { SectionHeader(stringResource(R.string.dolby_preset)) }
-        item {
-            // 一行横向滑动，曲线不会被挤到下面；自动滚到当前预设
             val rowState = rememberLazyListState()
             val sel = ui.presets.indexOfFirst { it.name == current.name }
-            LaunchedEffect(sel) { if (sel >= 0) rowState.animateScrollToItem(sel) }
+            LaunchedEffect(sel) { if (sel >= 0) rowState.animateScrollToItem((sel - 1).coerceAtLeast(0)) }
             LazyRow(
                 state = rowState,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp + GlowBleed, vertical = 12.dp + GlowBleed),   // 柔光不被裁掉
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = GlowBleed, vertical = 2.dp + GlowBleed),   // 柔光不被裁掉
                 modifier = Modifier.fillMaxWidth().glowBleed(),
             ) {
                 items(ui.presets.size) { i ->
@@ -180,7 +137,7 @@ fun EqualizerPage(vm: EqualizerViewModel, onImportExport: () -> Unit, listState:
                         onClick = { vm.setPreset(p) },
                         size = GlasmioButtonSize.Medium,
                         emphasis = if (i == sel) GlassEmphasis.Prominent else GlassEmphasis.Regular,
-                        modifier = Modifier.glassGlow(CapsuleShape, tint = if (i == sel) TileColors.accent else null),
+                        modifier = Modifier.glassGlow(CapsuleShape, tint = if (i == sel) TileColors.accent else null).semantics { selected = i == sel },
                     ) {
                         Text(p.name, maxLines = 1)
                     }
@@ -188,42 +145,59 @@ fun EqualizerPage(vm: EqualizerViewModel, onImportExport: () -> Unit, listState:
             }
         }
 
-        item {
-            GlasmioSegmentedControl(
-                items = listOf(false to stringResource(R.string.equalizer_curve), true to stringResource(R.string.equalizer_sliders)),
-                selected = sliders,
-                onSelected = { sliders = it },
-                modifier = Modifier.fillMaxWidth().glassGlow(CapsuleShape),
-            )
-        }
-
         // 当前预设是别的段数存的：原 App 这时只读，给出原因和切换按钮
         if (!editable) {
             item {
                 GlassGroup {
                     GlasmioListRow(
-                        title = stringResource(R.string.eq_readonly_title, current.bandMode.displayName),
-                        subtitle = stringResource(R.string.eq_readonly_summary, ui.bandMode.displayName),
+                        title = stringResource(R.string.eq_readonly_title, stringResource(R.string.eq_bands, current.bandMode.bandCount)),
+                        subtitle = stringResource(R.string.eq_readonly_summary, stringResource(R.string.eq_bands, ui.bandMode.bandCount)),
                         leading = { IconTile("lock.fill", TileColors.treble) },
                         showTopSeparator = false,
                     )
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                        GlasmioButton(
-                            onClick = { vm.setBandMode(current.bandMode) },
-                            size = GlasmioButtonSize.Medium,
-                            emphasis = GlassEmphasis.Prominent,
-                            modifier = Modifier.fillMaxWidth().glassGlow(CapsuleShape, tint = TileColors.accent),
-                        ) {
-                            Text(stringResource(R.string.eq_switch_bands, current.bandMode.displayName))
-                        }
+                    GlasmioButton(
+                        onClick = { vm.setBandMode(current.bandMode) },
+                        size = GlasmioButtonSize.Medium,
+                        emphasis = GlassEmphasis.Prominent,
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                    ) {
+                        Text(stringResource(R.string.eq_switch_bands, stringResource(R.string.eq_bands, current.bandMode.bandCount)))
                     }
                 }
             }
         }
 
-        // 曲线或滑杆
+        // 这一页的主角：预设名和正在调的数值、曲线（或滑杆）、切换
         item {
             GlassGroup {
+                var reading by remember { mutableStateOf<String?>(null) }
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(current.name, style = IosTypography.headline, color = GlasmioTheme.colors.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // 拖动时这一行换成频点和增益，不另外加一行，卡片高度不会跳
+                        Text(
+                            reading ?: stringResource(R.string.eq_bands, ui.bandMode.bandCount),
+                            style = IosTypography.subheadline.copy(fontFeatureSettings = "tnum"),
+                            color = if (reading != null) GlasmioTheme.colors.content else GlasmioTheme.colors.secondaryContent, maxLines = 1,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlasmioIconButton(onClick = { presetName = TextFieldValue(); newPreset = true }) {
+                            SfIcon("plus", stringResource(R.string.dolby_geq_new_preset), size = 19.dp)
+                        }
+                        GlasmioIconButton(onClick = { confirmReset = true }, enabled = editable) {
+                            SfIcon("arrow.counterclockwise", stringResource(R.string.dolby_geq_reset_gains), size = 19.dp)
+                        }
+                        if (current.isUserDefined) {
+                            GlasmioIconButton(onClick = { confirmDelete = current }) {
+                                SfIcon("trash", stringResource(R.string.dolby_geq_delete_preset), tint = GlasmioTheme.colors.destructive, size = 19.dp)
+                            }
+                        }
+                    }
+                }
                 // 曲线 ↔ 滑杆：内容交叉淡化，卡片高度用弹簧跟过去（iOS 切换视图的做法）
                 androidx.compose.animation.AnimatedContent(
                     targetState = sliders,
@@ -236,36 +210,47 @@ fun EqualizerPage(vm: EqualizerViewModel, onImportExport: () -> Unit, listState:
                     label = "eqView",
                 ) { showSliders ->
                     if (showSliders) {
-                        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
                             ui.bandGains.forEachIndexed { i, band ->
                                 BandSlider(band, editable) { vm.setBandGain(i, it) }
                             }
                         }
                     } else {
-                        ResponseCurve(ui.bandGains, editable) { index, gain -> vm.setBandGain(index, gain) }
+                        ResponseCurve(ui.bandGains, editable, { reading = it }) { index, gain -> vm.setBandGain(index, gain) }
                     }
                 }
+                GlassSegments(
+                    items = listOf(false to stringResource(R.string.equalizer_curve), true to stringResource(R.string.equalizer_sliders)),
+                    selected = sliders,
+                    onSelected = { sliders = it },
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
+                )
             }
         }
+        item { Footer(stringResource(if (!editable) R.string.eq_readonly_hint else if (sliders) R.string.eq_slider_hint else R.string.eq_curve_hint)) }
+
+        // AutoEQ：点开弹出列表（和原版一样可浏览全部配置）
         item {
-            GlasmioGroupedTableFooter(
-                if (editable) stringResource(R.string.eq_long_press_hint, ui.bandMode.displayName)
-                else stringResource(R.string.frequency_response_read_only_summary),
+            AutoEqCard(
+                appliedId = appliedAutoEq,
+                appliedName = appliedAutoEq?.let { appliedName ?: autoEqNames[it] },
+                onOpen = { showAutoEq = true },
             )
         }
 
         // 频段数
-        item { SectionHeader(stringResource(R.string.band_configuration)) }
+        item { SectionHeader(stringResource(R.string.eq_band_count)) }
         item {
-            GlasmioSegmentedControl(
-                items = BandMode.entries.map { it to it.displayName },
-                selected = ui.bandMode,
-                onSelected = { vm.setBandMode(it) },
-                modifier = Modifier.fillMaxWidth().glassGlow(CapsuleShape),
-            )
+            GlassGroup {
+                GlassSegments(
+                    items = BandMode.entries.map { it to stringResource(R.string.eq_bands, it.bandCount) },
+                    selected = ui.bandMode,
+                    onSelected = { vm.setBandMode(it) },
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                )
+            }
         }
-        item { GlasmioGroupedTableFooter(stringResource(R.string.choose_equalizer_precision)) }
-
+        item { Footer(stringResource(R.string.eq_band_hint)) }
     }
 
     GlasmioAlertDialog(
@@ -356,11 +341,11 @@ private fun BandSlider(band: BandGain, editable: Boolean, onCommit: (Int) -> Uni
 }
 
 /**
- * 频响曲线：横轴按对数频率排，纵轴 ±15 dB。
- * 按住曲线上下拖就能改最近的频点，松手才写入。
+ * 频响曲线：横轴按对数频率排，纵轴 ±15 dB；颜色填在曲线和 0 dB 之间，一眼看出哪里加了、哪里减了。
+ * 按住曲线上下拖就能改最近的频点，松手才写入；正在调的频点和数值由 [onReading] 交给卡片标题那一行显示。
  */
 @Composable
-private fun ResponseCurve(bands: List<BandGain>, editable: Boolean, onCommit: (Int, Int) -> Unit) {
+private fun ResponseCurve(bands: List<BandGain>, editable: Boolean, onReading: (String?) -> Unit, onCommit: (Int, Int) -> Unit) {
     val colors = GlasmioTheme.colors
     val accent = colors.accent
     val view = LocalView.current
@@ -369,6 +354,7 @@ private fun ResponseCurve(bands: List<BandGain>, editable: Boolean, onCommit: (I
     var active by remember { mutableStateOf(-1) }
     val currentBands by rememberUpdatedState(bands)
     val currentCommit by rememberUpdatedState(onCommit)
+    val currentReading by rememberUpdatedState(onReading)
     // 换预设、重置时曲线平滑变形到新形状（iOS 默认弹簧）；自己拖完松手的那个点直接停在新位置，不回弹
     val anims = remember(bands.size) { List(bands.size) { androidx.compose.animation.core.Animatable(bands[it].gain.toFloat()) } }
     LaunchedEffect(bands) {
@@ -382,112 +368,131 @@ private fun ResponseCurve(bands: List<BandGain>, editable: Boolean, onCommit: (I
         }
         if (active < 0) overrides.clear()
     }
-    val labelStyle = IosTypography.caption2
+    val measurer = rememberTextMeasurer()
+    val axis = IosTypography.caption2.copy(color = colors.secondaryContent, fontFeatureSettings = "tnum")
+    val grid = colors.separator
+    // 读屏：念出最高和最低的频点；要逐段调，用“滑杆”
+    val high = bands.maxByOrNull { it.gain }
+    val low = bands.minByOrNull { it.gain }
+    val spoken = if (high == null || low == null) "" else stringResource(R.string.eq_curve_spoken, "${freqLabel(high.frequency)} Hz ${dB(high.gain)} dB", "${freqLabel(low.frequency)} Hz ${dB(low.gain)} dB")
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp)) {
-        Canvas(
-            Modifier
-                .fillMaxWidth()
-                .height(200.dp)
-                .pointerInput(editable, bands.size) {
-                    if (!editable) return@pointerInput
-                    fun xOf(i: Int, w: Float): Float {
-                        val f = currentBands.map { log10(it.frequency.toFloat()) }
-                        val lo = f.first(); val hi = f.last()
-                        return if (hi == lo) w / 2 else 14f + (f[i] - lo) / (hi - lo) * (w - 28f)
-                    }
-                    fun gainAt(y: Float, h: Float): Int {
-                        val g = ((h / 2 - y) / (h / 2 - 14f) * GAIN_LIMIT).roundToInt()
-                        return (g / 5 * 5).coerceIn(-GAIN_LIMIT, GAIN_LIMIT)   // 0.5 dB 一档
-                    }
-                    // 手指按下就选中最近的频点，上下拖直接改增益；曲线区域里的拖动不再滚动页面
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        down.consume()
-                        val idx = currentBands.indices.minByOrNull { abs(xOf(it, size.width.toFloat()) - down.position.x) }
-                            ?: return@awaitEachGesture
-                        active = idx
-                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        val startY = down.position.y
-                        var moved = false
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) { change.consume(); break }
-                            if (!moved && abs(change.position.y - startY) < viewConfiguration.touchSlop / 2) continue
-                            moved = true
-                            change.consume()
-                            val g = gainAt(change.position.y, size.height.toFloat())
-                            if (overrides[idx] != g) {
-                                overrides[idx] = g
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            }
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 8.dp)
+            .height(236.dp)
+            .semantics { contentDescription = spoken }
+            .pointerInput(editable, bands.size) {
+                if (!editable) return@pointerInput
+                val plot = EqPlot(size.width.toFloat(), size.height.toFloat(), density, fontScale)
+                // 手指按下就选中最近的频点，上下拖直接改增益；曲线区域里的拖动不再滚动页面
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val idx = currentBands.indices.minByOrNull { abs(plot.x(currentBands, it) - down.position.x) } ?: return@awaitEachGesture
+                    active = idx
+                    fun read() = currentReading("${freqLabel(currentBands[idx].frequency)} Hz   ${dB(overrides[idx] ?: currentBands[idx].gain)} dB")
+                    read()
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    val startY = down.position.y
+                    var moved = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) { change.consume(); break }
+                        if (!moved && abs(change.position.y - startY) < viewConfiguration.touchSlop / 2) continue
+                        moved = true
+                        change.consume()
+                        val g = plot.gain(change.position.y)
+                        if (overrides[idx] != g) {
+                            overrides[idx] = g
+                            read()
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         }
-                        overrides[idx]?.let { currentCommit(idx, it) }
-                        active = -1
                     }
-                },
-        ) {
-            val w = size.width
-            val h = size.height
-            val mid = h / 2
-            val span = mid - 14f
-            // 网格：+15 / 0 / −15 dB
-            for (y in listOf(mid - span, mid, mid + span)) {
-                drawLine(colors.separator, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
-            }
-            if (bands.isEmpty()) return@Canvas
-            val logs = bands.map { log10(it.frequency.toFloat()) }
-            val lo = logs.first(); val hi = logs.last()
-            val pts = bands.mapIndexed { i, b ->
-                val x = if (hi == lo) w / 2 else 14f + (logs[i] - lo) / (hi - lo) * (w - 28f)
-                val g = overrides[i]?.toFloat() ?: anims.getOrNull(i)?.value ?: b.gain.toFloat()
-                Offset(x, mid - g / GAIN_LIMIT * span)
-            }
-            val line = Path().apply {
-                moveTo(pts[0].x, pts[0].y)
-                for (i in 0 until pts.size - 1) {
-                    val p0 = pts.getOrElse(i - 1) { pts[i] }
-                    val p1 = pts[i]; val p2 = pts[i + 1]
-                    val p3 = pts.getOrElse(i + 2) { p2 }
-                    cubicTo(
-                        p1.x + (p2.x - p0.x) / 6, p1.y + (p2.y - p0.y) / 6,
-                        p2.x - (p3.x - p1.x) / 6, p2.y - (p3.y - p1.y) / 6,
-                        p2.x, p2.y,
-                    )
+                    overrides[idx]?.let { currentCommit(idx, it) }
+                    active = -1
+                    currentReading(null)
                 }
-            }
-            val area = Path().apply {
-                addPath(line)
-                lineTo(pts.last().x, h)
-                lineTo(pts.first().x, h)
-                close()
-            }
-            drawPath(area, Brush.verticalGradient(listOf(accent.copy(alpha = 0.30f), accent.copy(alpha = 0f))))
-            drawPath(line, accent, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
-            pts.forEachIndexed { i, p ->
-                val big = i == active
-                drawCircle(Color.White, if (big) 9.dp.toPx() else 6.dp.toPx(), p)
-                drawCircle(accent, if (big) 9.dp.toPx() else 6.dp.toPx(), p, style = Stroke(2.5.dp.toPx()))
+            },
+    ) {
+        val plot = EqPlot(size.width, size.height, density, fontScale)
+        // 纵轴：+15 / 0 / −15 dB
+        for ((g, t) in listOf(GAIN_LIMIT to "+15", 0 to "0", -GAIN_LIMIT to "−15")) {
+            val y = plot.y(g.toFloat())
+            drawLine(grid, Offset(plot.left, y), Offset(size.width, y), strokeWidth = if (g == 0) 1.5.dp.toPx() else 1f)
+            val m = measurer.measure(t, axis)
+            drawText(m, topLeft = Offset(plot.left - 8.dp.toPx() - m.size.width, y - m.size.height / 2f))
+        }
+        if (bands.isEmpty()) return@Canvas
+        // 横轴：每个刻度都在它那个频点的正下方，挤不下的跳过
+        var edge = -1f
+        val marks = ArrayList<Int>()
+        val lastText = measurer.measure(freqLabel(bands.last().frequency), axis)
+        val lastLeft = (plot.x(bands, bands.lastIndex) - lastText.size.width / 2f).coerceAtMost(size.width - lastText.size.width)
+        bands.forEachIndexed { i, b ->
+            val m = if (i == bands.lastIndex) lastText else measurer.measure(freqLabel(b.frequency), axis)
+            val x = plot.x(bands, i)
+            val left = if (i == bands.lastIndex) lastLeft else x - m.size.width / 2f
+            val fits = left > edge + 9.dp.toPx() && (i == bands.lastIndex || left + m.size.width + 9.dp.toPx() < lastLeft)
+            if (i == 0 || i == bands.lastIndex || fits) {
+                drawText(m, topLeft = Offset(left, size.height - m.size.height))
+                edge = left + m.size.width
+                marks += i
             }
         }
-        // 频率刻度：只标几个，避免 20 段时挤在一起
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            val step = maxOf(1, bands.size / 5)
-            bands.forEachIndexed { i, b ->
-                if (i % step == 0 || i == bands.lastIndex) {
-                    Text(freqLabel(b.frequency), style = labelStyle, color = colors.secondaryContent,
-                        modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-                }
+        for (i in marks) plot.x(bands, i).let { drawLine(grid.copy(alpha = grid.alpha * 0.6f), Offset(it, plot.top), Offset(it, plot.bottom), 1f) }
+
+        val pts = bands.mapIndexed { i, b -> Offset(plot.x(bands, i), plot.y(overrides[i]?.toFloat() ?: anims.getOrNull(i)?.value ?: b.gain.toFloat())) }
+        val line = Path().apply {
+            moveTo(pts[0].x, pts[0].y)
+            for (i in 0 until pts.size - 1) {
+                val p0 = pts.getOrElse(i - 1) { pts[i] }
+                val p1 = pts[i]; val p2 = pts[i + 1]
+                val p3 = pts.getOrElse(i + 2) { p2 }
+                cubicTo(
+                    p1.x + (p2.x - p0.x) / 6, p1.y + (p2.y - p0.y) / 6,
+                    p2.x - (p3.x - p1.x) / 6, p2.y - (p3.y - p1.y) / 6,
+                    p2.x, p2.y,
+                )
             }
         }
-        if (active >= 0) {
-            val b = bands[active]
-            Text(
-                "${freqLabel(b.frequency)} Hz  ${dB(overrides[active] ?: b.gain)} dB",
-                style = IosTypography.footnote, color = colors.content,
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp), textAlign = TextAlign.Center,
-            )
+        val zero = plot.y(0f)
+        val area = Path().apply {
+            addPath(line)
+            lineTo(pts.last().x, zero)
+            lineTo(pts.first().x, zero)
+            close()
+        }
+        drawPath(area, Brush.verticalGradient(0f to accent.copy(alpha = 0.34f), 0.5f to accent.copy(alpha = 0.06f), 1f to accent.copy(alpha = 0.34f), startY = plot.top, endY = plot.bottom))
+        if (active in pts.indices) drawLine(accent.copy(alpha = 0.5f), Offset(pts[active].x, zero), pts[active], 1.5.dp.toPx())
+        drawPath(line, accent, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
+        val r = if (bands.size > 12) 4.5.dp.toPx() else 6.dp.toPx()
+        pts.forEachIndexed { i, p ->
+            val k = if (i == active) 1.6f else 1f
+            if (i == active) drawCircle(accent.copy(alpha = 0.22f), r * 3f, p)
+            drawCircle(Color.White, r * k, p)
+            drawCircle(accent, r * k, p, style = Stroke(2.5.dp.toPx()))
         }
     }
+}
+
+/** 频响图的坐标：手势和绘制用同一套换算 */
+private class EqPlot(width: Float, height: Float, density: Float, fontScale: Float) {
+    private val dp = density
+    val left = 30f * dp * fontScale.coerceAtMost(1.6f)
+    private val x0 = left + 12f * dp
+    private val x1 = width - 12f * dp
+    val top = 12f * dp
+    val bottom = height - 26f * dp * fontScale.coerceAtMost(1.6f)
+    private val mid = (top + bottom) / 2f
+    private val span = (bottom - top) / 2f
+
+    fun x(bands: List<BandGain>, i: Int): Float {
+        val lo = log10(bands.first().frequency.toFloat()); val hi = log10(bands.last().frequency.toFloat())
+        return if (hi == lo) (x0 + x1) / 2f else x0 + (log10(bands[i].frequency.toFloat()) - lo) / (hi - lo) * (x1 - x0)
+    }
+    fun y(gain: Float): Float = mid - gain / GAIN_LIMIT * span
+    /** 0.5 dB 一档 */
+    fun gain(y: Float): Int = ((mid - y) / span * GAIN_LIMIT / 5f).roundToInt().times(5).coerceIn(-GAIN_LIMIT, GAIN_LIMIT)
 }

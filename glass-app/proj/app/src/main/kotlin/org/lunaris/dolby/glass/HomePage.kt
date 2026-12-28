@@ -1,9 +1,5 @@
 package org.lunaris.dolby.glass
 
-import androidx.compose.foundation.lazy.rememberLazyListState
-
-import androidx.compose.foundation.lazy.LazyListState
-
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -16,12 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.currentComposer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,30 +28,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.capsule.ContinuousRoundedRectangle
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
+import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.icons.SfIcon
-import io.github.neoruaa.glasmio.scaffold.GlasmioPinnedListPage
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
 import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
-import io.github.neoruaa.glasmio.ui.GlasmioButton
-import io.github.neoruaa.glasmio.ui.GlasmioGroupedTableFooter
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
-import io.github.neoruaa.glasmio.ui.GlasmioSwitch
 import kotlinx.coroutines.flow.StateFlow
 import org.lunaris.dolby.R
 import org.lunaris.dolby.fix.SoundField
 import org.lunaris.dolby.domain.models.DolbyUiState
-import org.lunaris.dolby.ui.OldUi
 import org.lunaris.dolby.ui.viewmodel.DolbyViewModel
 
 internal data class Profile(val id: Int, val name: Int, val symbol: String)
@@ -61,12 +60,12 @@ internal data class Profile(val id: Int, val name: Int, val symbol: String)
 /** 场景编号和原 App 一致（dolby_profile_values）。 */
 internal val Profiles = listOf(
     Profile(0, R.string.dolby_profile_dynamic, "bolt.fill"),
-    Profile(1, R.string.dolby_profile_video, "film"),
+    Profile(1, R.string.dolby_profile_video, "film.fill"),
     Profile(2, R.string.dolby_profile_music, "music.note"),
-    Profile(3, R.string.dolby_profile_game, "gamecontroller"),
-    Profile(4, R.string.dolby_profile_work, "briefcase"),
-    Profile(5, R.string.dolby_profile_casual, "cup.and.saucer"),
-    Profile(6, R.string.dolby_profile_mood, "moon.stars"),
+    Profile(3, R.string.dolby_profile_game, "gamecontroller.fill"),
+    Profile(4, R.string.dolby_profile_work, "briefcase.fill"),
+    Profile(5, R.string.dolby_profile_casual, "cup.and.saucer.fill"),
+    Profile(6, R.string.dolby_profile_mood, "moon.stars.fill"),
 )
 
 /** 智能均衡器的取值和原 App 一致（dolby_ieq_values）。 */
@@ -80,15 +79,21 @@ private val IeqOptions = listOf(
 /** 低音曲线：0 均衡 / 1 超低音增强 / 2 冲击力（dolby_bass_curve_values）。 */
 private val BassCurves = listOf(0, 1, 2)
 
-/** “动态”场景下原 App 不显示调音项。 */
+/** 响度平衡五档的档位号（dolby_volume_leveler_strength_values）；每档的实际参数在原 App 包里的 LevelerTuning。 */
+private val LevelerAmounts = listOf(0, 1, 3, 6, 10)
+
+/** “动态”场景由杜比按内容自己调，原 App 不显示调音项。 */
 private const val DYNAMIC_PROFILE = 0
 
+/**
+ * 主页：最上面是声场图和总开关，下面选场景，再往下是这个场景的调音，按听感分成低音、声场、音色、响度四组。
+ * 调音全在这一页，“高级”页只放手机和模块的功能。
+ */
 @Composable
 fun HomePage(
     vm: DolbyViewModel,
     onOpenAppearance: () -> Unit,
     onOpenAppProfiles: () -> Unit,
-    onOpenAdvanced: () -> Unit,
     listState: LazyListState = rememberLazyListState(),
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
@@ -108,215 +113,206 @@ fun HomePage(
         DbgLog.i("DolbyGlass", "home: settings.currentProfile=" + (state as? DolbyUiState.Success)?.settings?.currentProfile)
     }
     val context = LocalContext.current
-    val dark = GlasmioTheme.colors.isDark
     var confirmReset by remember { mutableStateOf(false) }
     val spatialRenders = rememberTakesStereo(headphones = (state as? DolbyUiState.Success)?.isOnSpeaker == false)
-    val bottom = pageBottomPadding()
     val profileNames = Profiles.associate { it.id to stringResource(it.name) }
     val curveNames = stringArrayResource(R.array.dolby_bass_curve_entries)
+    val levelerNames = stringArrayResource(R.array.dolby_volume_leveler_strength_entries)
+    val levelerDescs = stringArrayResource(R.array.leveler_strength_desc)
     val unknownName = stringResource(R.string.dolby_unknown)
 
-    GlasmioPinnedListPage(
-        title = stringResource(R.string.dolby_title),
-        listState = listState,
-        bottomPadding = bottom,
-        backgroundColor = Color.Transparent,
-    ) {
+    DolbyPage(title = stringResource(R.string.dolby_title), listState = listState) {
         val ui = state as? DolbyUiState.Success
         if (ui == null) {
-            item {
-                Text(
-                    stringResource(R.string.loading),
-                    style = IosTypography.body,
-                    color = GlasmioTheme.colors.secondaryContent,
-                    modifier = Modifier.fillMaxWidth().padding(24.dp),
-                    textAlign = TextAlign.Center,
-                )
-            }
-            return@GlasmioPinnedListPage
+            item { LoadingText(stringResource(R.string.loading)) }
+            return@DolbyPage
         }
         val settings = ui.settings
         val ps = ui.profileSettings
         val profile = pickedProfile ?: settings.currentProfile
-        val profileName = profileNames[profile] ?: unknownName
+        val dynamic = profile == DYNAMIC_PROFILE
+        val on = settings.enabled
+        val speaker = ui.isOnSpeaker
 
-        // 总开关 + 当前输出设备
-        item {
+        // 总开关、声场图、空间音频
+        item(key = "stage") {
+            val field = rememberSoundField(vm, profile, ps)
             GlassGroup {
                 GlasmioListRow(
-                    title = stringResource(R.string.dolby_enable),
-                    subtitle = if (settings.enabled) stringResource(R.string.dolby_on_with_profile, profileName)
-                        else stringResource(R.string.dolby_off),
-                    leading = { IconTile("waveform", if (settings.enabled) TileColors.accent else TileColors.leveler, 40) },
-                    trailing = { val h = rememberHaptics(); GlasmioSwitch(checked = settings.enabled, onCheckedChange = { h.toggle(it); vm.setDolbyEnabled(it) }) },
+                    title = stringResource(R.string.stage_title),
+                    subtitle = stringResource(R.string.stage_subtitle, profileNames[profile] ?: unknownName, outputDeviceName(context, speaker)),
+                    trailing = { RowSwitch(stringResource(R.string.stage_title), on, { vm.setDolbyEnabled(it) }) },
                     showTopSeparator = false,
                 )
-                GlasmioListRow(
-                    title = outputDeviceName(context, ui.isOnSpeaker),
-                    leading = { IconTile(if (ui.isOnSpeaker) "speaker.wave.2.fill" else "headphones", TileColors.device) },
+                StageView(
+                    stage = stageOf(on, speaker, dynamic, spatialRenders, ps, field),
+                    caption = stageCaption(on, speaker, dynamic, spatialRenders, ps, field),
+                    color = sceneColor(profile, on).glow,
                 )
-                SpatialSwitchRow(onSpeaker = ui.isOnSpeaker)
+                SpatialSwitchRow(onSpeaker = speaker)
             }
         }
 
         // 场景
-        item { SectionHeader(stringResource(R.string.dolby_profile_title)) }
+        item { SectionHeader(stringResource(R.string.group_scene)) }
         item {
-            val haptic = rememberHaptics()
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                // 留够边距，按钮的柔光不被裁掉
-                contentPadding = PaddingValues(horizontal = 6.dp + GlowBleed, vertical = 14.dp + GlowBleed),
-                modifier = Modifier.glowBleed(),
-            ) {
-                items(Profiles, key = { it.id }) { p ->
-                    val selected = p.id == profile
-                    GlassSurface(
-                        modifier = Modifier.size(width = 92.dp, height = 96.dp)
-                            .glassGlow(ContinuousRoundedRectangle(24.dp), tint = if (selected) TileColors.accent else null, enabled = settings.enabled),
-                        shape = ContinuousRoundedRectangle(24.dp),
-                        emphasis = if (selected) GlassEmphasis.Prominent else GlassEmphasis.Regular,
-                        enabled = settings.enabled,
-                        onClick = {
-                            DbgLog.i("DolbyGlass", "home: tap profile ${p.id} (shown=$profile live=$liveProfile)")
-                            if (p.id != profile) {
-                                haptic.tick()
-                                pickedProfile = p.id
-                                vm.setProfile(p.id)
-                            }
-                        },
-                    ) {
-                        val fg = if (selected) Color.White else GlasmioTheme.colors.content
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            SfIcon(p.symbol, null, tint = fg, size = 26.dp)
-                            Spacer(Modifier.height(8.dp))
-                            Text(stringResource(p.name), style = IosTypography.subheadline, color = fg, maxLines = 1)
-                        }
-                    }
-                }
+            SceneRow(profile, on) { id ->
+                DbgLog.i("DolbyGlass", "home: tap profile $id (shown=$profile live=$liveProfile)")
+                pickedProfile = id
+                vm.setProfile(id)
             }
         }
 
-        // 常用调音：低音、对白、虚拟环绕；高音、中音、响度平衡在“高级”页，两页不重复（“动态”场景下原 App 不显示）
-        item { SectionHeader(stringResource(R.string.dolby_category_settings)) }
-        if (profile == DYNAMIC_PROFILE) {
-            item { GlasmioGroupedTableFooter(stringResource(R.string.dolby_adv_settings_footer)) }
+        if (dynamic) {
+            item { Footer(stringResource(R.string.dynamic_footer)) }
         } else {
+            // 低音
+            item { SectionHeader(stringResource(R.string.group_bass)) }
             item {
-                val on = settings.enabled
                 val field = rememberSoundField(vm, profile, ps)
                 GlassGroup {
                     SwitchRow(
-                        stringResource(R.string.dolby_bass_enhancer), stringResource(R.string.dolby_bass_enhancer_summary),
+                        stringResource(R.string.dolby_bass_enhancer), null,
                         "speaker.wave.3.fill", TileColors.bass, ps.bassLevel > 0, { vm.setBassLevel(if (it) 50 else 0) },
                         first = true, enabled = on,
                     )
                     Reveal(ps.bassLevel > 0) {
-                        LevelSlider(stringResource(R.string.dolby_bass_level), ps.bassLevel, 0..100, { vm.setBassLevel(it) }, on)
-                        GlasmioListRow(
-                            title = stringResource(R.string.dolby_bass_curve),
-                            leading = { IconTile("waveform.path.ecg", TileColors.bass) },
-                            enabled = on,
-                        )
+                        LevelSlider(stringResource(R.string.strength), ps.bassLevel, 0..100, { vm.setBassLevel(it) }, on, owner = stringResource(R.string.dolby_bass_enhancer))
                         PickSegmented(
                             items = BassCurves.mapIndexed { i, v -> v to curveNames.getOrElse(i) { v.toString() } },
                             value = ps.bassCurve,
                             onPick = { vm.setBassCurve(it) },
                             enabled = on,
                             resetKey = profile,
-                            modifier = Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 14.dp),
                         )
                     }
-                    if (ui.isOnSpeaker) VirtualBassRows(field, on)
-                    SwitchRow(
-                        stringResource(R.string.dolby_dialogue_enhancer),
-                        // 多声道里核心只处理中置；双声道歌曲进了空间音频，中置是空的
-                        stringResource(if (!ui.isOnSpeaker && spatialRenders) R.string.dialogue_spatial_on else R.string.dolby_dialogue_enhancer_summary),
-                        "bubble.left.and.bubble.right.fill", TileColors.dialogue, ps.dialogueEnhancerEnabled,
-                        { vm.setDialogueEnhancer(it) }, enabled = on,
-                    )
-                    Reveal(ps.dialogueEnhancerEnabled) {
-                        LevelSlider(
-                            stringResource(R.string.dolby_dialogue_enhancer_dolby_strength), ps.dialogueEnhancerAmount, 1..12,
-                            { vm.setDialogueEnhancerAmount(it) }, on,
-                        )
-                    }
-                    if (ui.isOnSpeaker) {
+                    if (speaker) VirtualBassRows(field, on)
+                }
+            }
+
+            // 声场：空间音频在渲染时，这几项都不起作用，换成一句说明，不留一排没用的开关
+            item { SectionHeader(stringResource(R.string.group_field)) }
+            item {
+                val field = rememberSoundField(vm, profile, ps)
+                GlassGroup {
+                    if (speaker) {
                         SwitchRow(
-                            stringResource(R.string.dolby_spk_virtualizer), stringResource(R.string.field_speaker_hint),
+                            stringResource(R.string.virtual_surround), stringResource(R.string.virtual_speaker_hint),
                             "hifispeaker.2.fill", TileColors.surround, ps.speakerVirtualizerEnabled,
-                            { vm.setSpeakerVirtualizer(it); if (it && field.crosstalk) field.set(SoundField.CROSSTALK, false) }, enabled = on,
+                            { vm.setSpeakerVirtualizer(it); if (it && field.crosstalk) field.set(SoundField.CROSSTALK, false) },
+                            first = true, enabled = on,
                         )
                         SpeakerWidthRows(field, on) {
                             if (it && ps.speakerVirtualizerEnabled) vm.setSpeakerVirtualizer(false)   // 两个都是虚拟环绕，只留一个
                             field.set(SoundField.CROSSTALK, it)
                         }
+                    } else if (spatialRenders) {
+                        GlasmioListRow(
+                            title = stringResource(R.string.field_by_spatial), subtitle = stringResource(R.string.field_by_spatial_hint),
+                            leading = { IconTile("person.spatialaudio.fill", TileColors.surround) }, showTopSeparator = false,
+                        )
                     } else {
                         SwitchRow(
-                            stringResource(R.string.dolby_hp_virtualizer),
-                            stringResource(if (spatialRenders) R.string.field_spatial_on else R.string.dolby_hp_virtualizer_summary),
+                            stringResource(R.string.virtual_surround), stringResource(R.string.virtual_headphone_hint),
                             "airpods.gen3", TileColors.surround, ps.headphoneVirtualizerEnabled,
-                            { vm.setHeadphoneVirtualizer(it) }, enabled = on,
+                            { vm.setHeadphoneVirtualizer(it) }, first = true, enabled = on,
                         )
-                        Reveal(ps.headphoneVirtualizerEnabled) { HeadphoneStyleRows(field, on, spatialRenders) }
+                        Reveal(ps.headphoneVirtualizerEnabled) { HeadphoneStyleRows(field, on) }
                         // 原来的“强度”滑块去掉了：用这份调音文件时，核心里改它没有任何变化（见 patch/swdap_wide.S）
-                        HeadphoneWidthRows(field, on, spatialRenders)
+                        HeadphoneWidthRows(field, on)
                     }
+                }
+            }
+
+            // 音色
+            item { SectionHeader(stringResource(R.string.group_tone)) }
+            item {
+                GlassGroup {
                     GlasmioListRow(
-                        title = stringResource(R.string.more_tuning),
-                        subtitle = stringResource(R.string.more_tuning_summary),
-                        leading = { IconTile("slider.horizontal.3", TileColors.leveler) },
-                        onClick = onOpenAdvanced,
+                        title = stringResource(R.string.dolby_ieq), subtitle = stringResource(R.string.ieq_hint),
+                        leading = { IconTile("sparkles", TileColors.accent) }, showTopSeparator = false, enabled = on,
                     )
+                    PickSegmented(
+                        items = IeqOptions.map { (value, name) -> value to stringResource(name) },
+                        value = ps.ieqPreset,
+                        onPick = { vm.setIeqPreset(it) },
+                        enabled = on,
+                        resetKey = profile,
+                        modifier = Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 14.dp),
+                    )
+                    SwitchRow(
+                        stringResource(R.string.dolby_treble_enhancer), null,
+                        "music.quarternote.3", TileColors.treble, ps.trebleLevel > 0, { vm.setTrebleLevel(if (it) 30 else 0) }, enabled = on,
+                    )
+                    Reveal(ps.trebleLevel > 0) {
+                        LevelSlider(stringResource(R.string.strength), ps.trebleLevel, 0..100, { vm.setTrebleLevel(it) }, on, owner = stringResource(R.string.dolby_treble_enhancer))
+                    }
+                    SwitchRow(
+                        stringResource(R.string.dolby_mid_enhancer), null,
+                        "music.mic", TileColors.mid, ps.midLevel > 0, { vm.setMidLevel(if (it) 40 else 0) }, enabled = on,
+                    )
+                    Reveal(ps.midLevel > 0) {
+                        LevelSlider(stringResource(R.string.strength), ps.midLevel, 0..100, { vm.setMidLevel(it) }, on, owner = stringResource(R.string.dolby_mid_enhancer))
+                    }
+                    SwitchRow(
+                        stringResource(R.string.dolby_dialogue_enhancer),
+                        // 多声道里核心只处理中置；双声道歌曲进了空间音频，中置是空的
+                        if (!speaker && spatialRenders) stringResource(R.string.dialogue_spatial_on) else null,
+                        "bubble.left.and.bubble.right.fill", TileColors.dialogue, ps.dialogueEnhancerEnabled,
+                        { vm.setDialogueEnhancer(it) }, enabled = on,
+                    )
+                    Reveal(ps.dialogueEnhancerEnabled) {
+                        LevelSlider(stringResource(R.string.strength), ps.dialogueEnhancerAmount, 1..12, { vm.setDialogueEnhancerAmount(it) }, on, owner = stringResource(R.string.dolby_dialogue_enhancer))
+                    }
+                }
+            }
+
+            // 响度
+            item { SectionHeader(stringResource(R.string.group_loudness)) }
+            item {
+                GlassGroup {
+                    SwitchRow(
+                        stringResource(R.string.dolby_volume_leveler), stringResource(R.string.leveler_hint),
+                        "gauge.medium", TileColors.leveler, settings.volumeLevelerEnabled,
+                        { vm.setVolumeLeveler(it) }, first = true, enabled = on,
+                    )
+                    Reveal(settings.volumeLevelerEnabled) {
+                        PickSegmented(
+                            items = LevelerAmounts.mapIndexed { i, v -> v to levelerNames.getOrElse(i) { v.toString() } },
+                            value = settings.volumeLevelerAmount,
+                            onPick = { vm.setVolumeLevelerAmount(it) },
+                            enabled = on,
+                            resetKey = profile,
+                            modifier = Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp),
+                        )
+                        Text(
+                            levelerDescs.getOrNull(LevelerAmounts.indexOf(settings.volumeLevelerAmount)).orEmpty(),
+                            style = IosTypography.footnote, color = GlasmioTheme.colors.secondaryContent,
+                            modifier = Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
+                        )
+                    }
                 }
             }
         }
 
-        // 智能均衡器
-        item { SectionHeader(stringResource(R.string.dolby_ieq)) }
-        item {
-            PickSegmented(
-                items = IeqOptions.map { (value, name) -> value to stringResource(name) },
-                value = ps.ieqPreset,
-                onPick = { vm.setIeqPreset(it) },
-                enabled = settings.enabled,
-                resetKey = profile,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
         // 按应用设置音效场景（玻璃分组列表重做，逻辑同原卡片）
-        item { SectionHeader(stringResource(R.string.app_profiles_title)) }
-        item {
-            // 通知使用权提示：已授权时原组件自己不显示
-            OldTheme(dark) { OldUi.notificationListenerCard(Modifier.fillMaxWidth(), currentComposer) }
-        }
+        item { SectionHeader(stringResource(R.string.group_apps)) }
+        item { NotificationAccessRow() }
         item { AppProfileGlassCard(onManage = onOpenAppProfiles) }
-        item { GlasmioGroupedTableFooter(stringResource(R.string.app_profiles_desc)) }
 
-        // 外观单独一页：深浅色、风格、玻璃透明度、柔光、切到原版界面
+        // 外观单独一页：深浅色、风格、玻璃、底栏、切到原版界面
         item {
-            GlassGroup(Modifier.padding(top = 8.dp)) {
+            GlassGroup(Modifier.padding(top = 14.dp)) {
                 GlasmioListRow(
                     title = stringResource(R.string.glass_appearance),
-                    subtitle = stringResource(R.string.appearance_summary),
                     leading = { IconTile("paintpalette.fill", TileColors.surround) },
                     onClick = onOpenAppearance,
                     showTopSeparator = false,
                 )
             }
         }
-
-        // 重置所有场景
-        item {
-            GlasmioButton(
-                onClick = { confirmReset = true },
-                destructive = true,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).glassGlow(CapsuleShape, tint = Color(0xFFFF453A)),
-            ) {
-                Text(stringResource(R.string.dolby_reset_all))
-            }
-        }
+        item { DestructiveRow(stringResource(R.string.dolby_reset_all)) { confirmReset = true } }
     }
 
     GlasmioAlertDialog(
@@ -334,6 +330,51 @@ fun HomePage(
         ),
     )
 }
+
+/** 横着滑的一排场景；打开页面时先滚到正在用的那个，它不会藏在屏幕外面 */
+@Composable
+private fun SceneRow(profile: Int, enabled: Boolean, onPick: (Int) -> Unit) {
+    val haptic = rememberHaptics()
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = (Profiles.indexOfFirst { it.id == profile } - 1).coerceAtLeast(0))
+    // 系统字号调大时整块跟着变大，名字不会被截断
+    val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+    LazyRow(
+        state = list,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        // 留够边距，按钮的柔光不被裁掉
+        contentPadding = PaddingValues(horizontal = GlowBleed, vertical = 4.dp + GlowBleed),
+        modifier = Modifier.glowBleed(),
+    ) {
+        items(Profiles, key = { it.id }) { p ->
+            val selected = p.id == profile
+            val color = sceneColor(p.id, enabled)
+            // 选中的块用场景自己的颜色，和环境光、声场图一致
+            CompositionLocalProvider(LocalGlassColors provides GlasmioTheme.colors.copy(prominentContainer = color.tile)) {
+                GlassSurface(
+                    modifier = Modifier.size(width = 92.dp * scale, height = 92.dp * scale)
+                        .glassGlow(SceneShape, tint = if (selected) color.glow else null, enabled = enabled)
+                        .semantics { this.selected = selected; role = Role.RadioButton },
+                    shape = SceneShape,
+                    emphasis = if (selected) GlassEmphasis.Prominent else GlassEmphasis.Regular,
+                    enabled = enabled,
+                    onClick = { if (!selected) { haptic.tick(); onPick(p.id) } },
+                ) {
+                    val fg = if (selected) Color.White else GlasmioTheme.colors.content
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        SfIcon(p.symbol, null, tint = fg, size = 25.dp * scale)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(p.name), color = fg, maxLines = 1,
+                            style = IosTypography.subheadline.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val SceneShape = ContinuousRoundedRectangle(24.dp)
 
 /** 当前输出设备的名字：扬声器，或蓝牙/有线耳机的产品名。 */
 private fun outputDeviceName(context: Context, onSpeaker: Boolean): String {

@@ -1,20 +1,11 @@
 package org.lunaris.dolby.ui;
 
 import androidx.compose.runtime.Composer;
-import androidx.compose.ui.Modifier;
-import androidx.navigation.NavController;
 import kotlin.Unit;
-import kotlin.jvm.functions.Function0;
 import kotlin.jvm.functions.Function1;
 import kotlin.jvm.functions.Function2;
 import org.lunaris.dolby.headtrack.HeadTrackNav;
-import org.lunaris.dolby.ui.components.AppProfileSettingsComponentKt;
-import org.lunaris.dolby.ui.components.NotificationListenerPermissionCardKt;
-import org.lunaris.dolby.ui.screens.AppProfileScreenKt;
-import org.lunaris.dolby.ui.screens.ModernAdvancedSettingsScreenKt;
-import org.lunaris.dolby.ui.screens.PresetImportExportScreenKt;
 import org.lunaris.dolby.ui.theme.ThemeKt;
-import org.lunaris.dolby.ui.viewmodel.AppProfileViewModel;
 import org.lunaris.dolby.ui.viewmodel.DolbyViewModel;
 import org.lunaris.dolby.ui.viewmodel.EqualizerViewModel;
 
@@ -53,26 +44,9 @@ public final class OldUi {
         org.lunaris.dolby.ui.components.FloatingNavToolbarKt.FloatingNavToolbar(route, onSelect, modifier, composer, 0, 0);
     }
 
-    public static void advancedScreen(DolbyViewModel vm, NavController nav, Composer composer) {
-        ModernAdvancedSettingsScreenKt.ModernAdvancedSettingsScreen(vm, nav, composer, 0);
-    }
-
-    public static void appProfileScreen(AppProfileViewModel vm, NavController nav, Composer composer) {
-        AppProfileScreenKt.AppProfileScreen(vm, nav, composer, 0);
-    }
-
-    public static void importExportScreen(EqualizerViewModel vm, NavController nav, Composer composer) {
-        PresetImportExportScreenKt.PresetImportExportScreen(vm, nav, composer, 0);
-    }
-
-    /** “按应用设置音效场景”卡片（含按设备记忆、默认场景那一行）。 */
-    public static void appProfileCard(Function0<Unit> onManage, Modifier modifier, Composer composer) {
-        AppProfileSettingsComponentKt.AppProfileSettingsCard(onManage, modifier, composer, 0, 0);
-    }
-
-    /** 通知使用权提示卡片（已授权时它自己不显示）。 */
-    public static void notificationListenerCard(Modifier modifier, Composer composer) {
-        NotificationListenerPermissionCardKt.NotificationListenerPermissionCard(modifier, composer, 0, 0);
+    /** 原 App 的挂起函数返回的 kotlin.Result（没装箱的那种）：失败时把原因抛出来，成功时什么也不做。 */
+    public static void throwIfFailed(Object result) {
+        kotlin.ResultKt.throwOnFailure(result);
     }
 
     /** 头部追踪页：是否显示（系统开了头部追踪，或设置了总是显示）。 */

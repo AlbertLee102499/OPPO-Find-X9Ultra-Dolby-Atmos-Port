@@ -1,4 +1,4 @@
-# 从原模块压缩包生成 PJZ110 / NoMount 版。用法：python build.py
+# 从原模块压缩包生成 Find X9 Ultra 的模块包，放在 dist/。用法：python3 build.py
 import hashlib, os, re, shutil, struct, sys, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'patch'))
@@ -535,7 +535,7 @@ def main():
         out[f'nuplayer-{v}.tsv'] = nuplayer_rows(v, *rest)
     prop = dict(l.split('=', 1) for l in out['module.prop'].decode().splitlines())
     os.makedirs(DIST, exist_ok=True)
-    dst = os.path.join(DIST, f"{prop['id']}-{prop['version']}.zip")
+    dst = os.path.join(DIST, f"dolby_x9ultra-{prop['version']}.zip")
     with zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as w:
         for name in sorted(out):
             i = zipfile.ZipInfo(name, (2026, 12, 2, 0, 0, 0))

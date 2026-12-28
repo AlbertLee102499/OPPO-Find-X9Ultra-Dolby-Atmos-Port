@@ -2,11 +2,8 @@ package org.lunaris.dolby.glass
 
 import android.os.SystemClock
 import android.provider.Settings
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -17,9 +14,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -42,6 +43,8 @@ import kotlin.math.sin
 object MusicStyle {
     val redLight = Color(0xFFFA2D48)
     val redDark = Color(0xFFFC3D4F)
+    /** 选中的场景块：上面有白字，比主色深一点（白字对比度 5.1:1，原来的红只有 3.8:1） */
+    val tile = Color(0xFFD9163A)
     fun red(dark: Boolean) = if (dark) redDark else redLight
 }
 
@@ -100,6 +103,8 @@ private class Blob(
     val phase: Float,
 )
 
+fun musicBase(dark: Boolean) = if (dark) DarkBase else LightBase
+
 private val LightBase = Color(0xFFFFF2F4)
 private val LightBlobs = listOf(
     Blob(Color(0xFFFA233B).copy(alpha = 0.50f), 0.10f, 0.08f, 0.16f, 0.06f, 0.62f, 0.11f, 0.09f, 0.0f),
@@ -117,25 +122,20 @@ private val DarkBlobs = listOf(
     Blob(Color(0xFF3C2DB5).copy(alpha = 0.48f), 0.30f, 0.94f, 0.18f, 0.05f, 0.62f, 0.09f, 0.08f, 5.3f),
 )
 
-/** Apple Music 风格的背景：缓慢流动的彩色光斑，给玻璃卡片和控件折射。 */
-@Composable
-fun MusicBackground(dark: Boolean, modifier: Modifier = Modifier) {
-    val base = if (dark) DarkBase else LightBase
-    val blobs = if (dark) DarkBlobs else LightBlobs
-    Canvas(modifier.fillMaxSize().background(base)) {
-        // 只在绘制阶段读时钟：时间走动只重画这一层，不触发重组
-        val t = AmbientClock.seconds.floatValue
-        val w = size.width
-        val h = size.height
-        val long = max(w, h)
-        for (b in blobs) {
-            val c = Offset(
-                w * (b.x + b.ax * sin(t * b.wx + b.phase)),
-                h * (b.y + b.ay * cos(t * b.wy + b.phase * 1.3f)),
-            )
-            val r = long * b.r
-            drawCircle(Brush.radialGradient(listOf(b.color, b.color.copy(alpha = 0f)), c, r), r, c)
-        }
+/** Apple Music 风格的背景：缓慢流动的彩色光斑，给玻璃卡片和控件折射。只在绘制时读时钟，时间走动只重画这一层，不触发重组 */
+fun DrawScope.drawMusicBlobs(dark: Boolean, page: Size) {
+    val t = AmbientClock.seconds.floatValue
+    val w = page.width
+    val h = page.height
+    val long = max(w, h)
+    drawRect(musicBase(dark), size = page)
+    for (b in if (dark) DarkBlobs else LightBlobs) {
+        val c = Offset(
+            w * (b.x + b.ax * sin(t * b.wx + b.phase)),
+            h * (b.y + b.ay * cos(t * b.wy + b.phase * 1.3f)),
+        )
+        val r = long * b.r
+        drawCircle(Brush.radialGradient(listOf(b.color, b.color.copy(alpha = 0f)), c, r), r, c)
     }
 }
 
@@ -146,6 +146,6 @@ fun MusicSectionHeader(text: String) {
         text,
         style = IosTypography.title2.copy(fontWeight = FontWeight.Bold),
         color = GlasmioTheme.colors.content,
-        modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 6.dp),
+        modifier = Modifier.semantics { heading() }.padding(start = 4.dp, top = 16.dp),
     )
 }

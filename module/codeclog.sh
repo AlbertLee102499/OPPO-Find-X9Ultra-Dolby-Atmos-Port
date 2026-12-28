@@ -3,7 +3,7 @@
 # 只收这一个服务的，不收别的应用，去掉每几秒一行的内存池日志；满 128 KB 换一个文件，最多留 3 个。
 M=${0%/*}
 . "$M/common.sh"
-# 移植版：平时一直记是 SAVE_LOG=2 才做（费电）；1 只在出错时存档（crash.sh）
+# 平时一直记是 SAVE_LOG=2 才做（费电）；1 只在出错时存档（crash.sh）
 [ "$(conf_tune SAVE_LOG)" = 2 ] && [ ! -e "$M/remove" ] || exit 0
 pid=$(getprop init.svc_debug_pid.mio-dolby-codec)
 case "$pid" in ''|*[!0-9]*) exit 0 ;; esac

@@ -2,7 +2,6 @@
 <!-- “音乐”页（并入的 ColorOS 音乐增强）。原模块只有中文，英文是这里补的。 -->
 <resources>
     <string name="music_tab">Music</string>
-    <string name="music_tab_title">ColorOS Music</string>
     <string name="music_master">ColorOS Music Enhance</string>
     <string name="music_master_off">Off. Turn on and restart to use direct output and the music-effect list</string>
     <string name="music_solo_running">The standalone module is still installed, so this built-in copy stays idle. Uninstall it and restart</string>
@@ -18,7 +17,6 @@
     <string name="music_restart_again">Tap again</string>
     <string name="music_section_direct">Direct</string>
     <string name="music_section_effect">Effects</string>
-    <string name="music_section_about">About</string>
     <string name="music_players">Players</string>
     <string name="music_players_lead">Set to “Direct”, a player’s stereo songs skip the mixer, Dolby and system effects: from 88.2 kHz on the speaker, from 44.1 kHz on a USB DAC. Takes effect when you change songs.</string>
     <string name="music_add_player">Add player</string>
@@ -51,11 +49,11 @@
     <string name="music_remove_player">Remove player</string>
     <string name="music_common">Common settings</string>
     <string name="music_direct_volume">Direct volume</string>
-    <string name="music_direct_volume_note">Speaker only. Direct output has no effects to lift it and sounds quieter, so up to 4 dB is added by volume step. Players set to “Follow common” use this.</string>
+    <string name="music_direct_volume_note">Speaker only. Added automatically by volume step</string>
     <string name="music_direct_switch">Direct output</string>
-    <string name="music_direct_switch_note">Master switch. Off restores the system as it was, and the player settings above do nothing. Takes effect after a restart.</string>
+    <string name="music_direct_switch_note">Off restores the system as it was. Takes effect after a restart</string>
     <string name="music_resampler">High-quality resampling</string>
-    <string name="music_resampler_note">Songs that don’t go direct get a finer filter when the system converts the sample rate. Bluetooth, speaker and USB alike.</string>
+    <string name="music_resampler_note">A finer filter when the system converts sample rates. Takes effect when you change songs</string>
     <string name="music_scope">Never direct: Dolby and multichannel songs, 44.1 / 48 kHz songs on the speaker, wired headphones and Bluetooth.</string>
     <string name="music_scope_lab">Never direct: Dolby and multichannel songs, wired headphones and Bluetooth.</string>
     <string name="music_tag_direct">Direct</string>
@@ -73,28 +71,19 @@
     <string name="music_stereo_system">The system does this by itself; switched off, the app also leaves holographic audio</string>
     <string name="music_stereo_on">On. Change songs to hear it</string>
     <string name="music_stereo_off">Off. Change songs to hear it</string>
-    <string name="music_stereo_note">“Stereo spatial audio” turns ordinary stereo songs into surround. It starts on for apps the system already treats this way (such as QQ Music) and off for the rest; off usually also keeps the app out of the system’s holographic audio. Multichannel songs such as 5.1 or Atmos are not affected.</string>
+    <string name="music_stereo_note">“Stereo to spatial” turns ordinary stereo songs into surround too. It is on by default for apps the system already treats this way, such as QQ Music, and off for the rest. 5.1 and Atmos songs are not affected.</string>
     <string name="music_template">Template</string>
-    <string name="music_template_lead">Whose policy the apps above copy. Applies to all of them.</string>
+    <string name="music_template_lead">The apps above are treated like the one picked here.</string>
     <string name="music_template_qq">QQ Music</string>
-    <string name="music_template_qq_note">Default; what earlier versions always used.</string>
+    <string name="music_template_qq_note">Default</string>
     <string name="music_template_heytap">Music (ColorOS)</string>
-    <string name="music_template_heytap_note">The system’s own music player.</string>
+    <string name="music_template_heytap_note">The phone’s own music player</string>
     <string name="music_template_netease">NetEase Cloud Music</string>
-    <string name="music_template_netease_note">Much the same as QQ Music.</string>
-    <string name="music_policy_status">Effect policies: %1$s</string>
-    <string name="music_lab">Lab</string>
+    <string name="music_template_netease_note">Nearly the same as QQ Music</string>
     <string name="music_lab_all">Direct for 44.1 / 48 kHz too</string>
-    <string name="music_lab_all_note">Then choose “All rates” on a player. Those songs lose Dolby and system effects on the speaker and may be quieter. Music players only; a USB DAC doesn’t need it.</string>
-    <string name="music_lab_on">On. Choose “All rates” on a player</string>
-    <string name="music_lab_footer">Calls, notifications, wired headphones and Bluetooth are not affected; no direct output is requested during ringing or calls.</string>
-    <string name="music_info">Info</string>
-    <string name="music_info_version">ColorOS Music Enhance</string>
-    <string name="music_info_supported">Direct output build</string>
+    <string name="music_lab_all_note">Adds an “All rates” choice to each player. On the speaker those songs have no Dolby or system effects and may sound quieter</string>
+    <string name="music_lab_on">On. Pick “All rates” for a player</string>
     <string name="music_info_supported_value">ColorOS 17.0.2.300</string>
-    <string name="music_info_system">This phone</string>
-    <string name="music_info_author">Original author</string>
-    <string name="music_info_footer">Merged from Andrea-lyz’s standalone “ColorOS Music Enhance” module (github.com/Andrea-lyz/ColorOS-Audio-Policy-Patcher-Enhancer). On the X9 Ultra, the two audio-policy libraries of 17.0.2.300 are byte-identical to the OnePlus 13’s. Settings live in enhance/ in the module folder.</string>
     <string name="music_search_hint">Search app name or package</string>
     <string name="music_reading_apps">Reading apps…</string>
     <string name="music_none_found">Nothing found</string>
@@ -102,9 +91,9 @@
     <string name="music_common_player">Player</string>
     <string name="music_remove_app">Remove %1$s</string>
     <string name="music_starting">The phone has just started and the module is still loading. This page will connect by itself</string>
-    <string name="music_stereo_all">Already on for every app by stereo head tracking</string>
-    <string name="music_stereo_note_all">Stereo head tracking is on: on headphones with spatial audio, the stereo songs of every app pass through Dolby first and then spatial audio, so there is nothing to set per app. Music apps no longer take part in the system’s holographic audio, which would take their songs away from both.</string>
+    <string name="music_stereo_note_all">Stereo head tracking is on: with headphones and spatial audio, stereo songs from every app go through Dolby and then spatial audio, so there is nothing to set per app.</string>
     <string name="music_stereo_holo">Still takes part in the system’s holographic audio while off</string>
     <string name="music_stock_full">Supported</string>
     <string name="music_stock_part">Partly</string>
+    <string name="music_credit">ColorOS Music Enhance %1$s by Andrea-lyz, Apache-2.0. Direct output is made for %2$s; this phone runs %3$s.</string>
 </resources>

@@ -233,7 +233,7 @@ field_items() { # 核心的回应
 
     k="$n：“$(style_name "$hs")”"
     if [ "$hs" = 0 ] && [ "$st" = 0 ]; then item feature off 耳机空间风格 "$k，和原厂一样"
-    elif [ "$(pref "$f" dolby_virtualizer)" = false ]; then item feature bad 耳机空间风格 "$k，但耳机虚拟沉浸音频关着，所以没有效果。在杜比 App 里打开它"
+    elif [ "$(pref "$f" dolby_virtualizer)" = false ]; then item feature bad 耳机空间风格 "$k，但“虚拟环绕”关着，所以没有效果。在杜比 App 的主页打开它"
     elif [ -z "$code" ]; then item feature good 耳机空间风格 "$k。$why"
     elif [ "$out" != 1 ]; then item feature good 耳机空间风格 "$k。现在是外放，接上耳机才起作用"
     elif [ "$chn" -gt 2 ]; then item feature good 耳机空间风格 "$k。现在空间音频开着，声场由它渲染，这一项不起作用"
@@ -254,7 +254,7 @@ field_items() { # 核心的回应
         k=0; [ "$code" -lt 100 ] || [ "$code" -gt 115 ] || k=$(((code - 100) / 4))
         [ "$real" = "$code" ] || k=x
         if [ "$sw" = x ] && [ "$k" = 0 ] && [ "$(pref "$f" dolby_spk_virtualizer)" = true ]; then
-            item feature bad 声场扩展 "$width，但扬声器虚拟沉浸音频也开着，横屏环绕让开了。在杜比 App 里关掉它"
+            item feature bad 声场扩展 "$width，但“虚拟环绕”也开着，横屏环绕让开了。在杜比 App 的主页关掉它"
             return
         fi
         if [ "$k" = "$sw" ]; then width="$width。现在是外放，核心正在用“$(width_name "$k" 标准)”"

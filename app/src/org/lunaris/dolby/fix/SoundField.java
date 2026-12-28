@@ -22,9 +22,9 @@ import org.lunaris.dolby.data.DolbyRepository;
 public final class SoundField {
     public static final String BASS = "dolby_virtual_bass", BASS_LEVEL = "dolby_virtual_bass_level",
             SPEAKER = "dolby_speaker_width", HEADPHONE = "dolby_headphone_width",
-            /** 耳机空间风格：0 标准，1 清澈，2 房间。只在虚拟沉浸音频开着时有意义 */
+            /** 耳机空间风格：0 标准，1 清澈，2 房间。只在虚拟环绕开着时有意义 */
             STYLE = "dolby_headphone_style",
-            /** 横屏环绕（开关，只在外放）：开着时不用声场宽度，也不和扬声器虚拟沉浸音频叠加 */
+            /** 横屏环绕（开关，只在外放）：开着时不用声场宽度，也不和扬声器的虚拟环绕叠加 */
             CROSSTALK = "dolby_speaker_crosstalk";
     /** 宽度 0～3，低音强度 0～3（0 是原厂） */
     public static final int WIDTHS = 4, STYLES = 3, BASS_LEVELS = 4;

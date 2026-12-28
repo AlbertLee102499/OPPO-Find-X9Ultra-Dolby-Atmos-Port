@@ -117,7 +117,7 @@ P=$(preinit_dir) || P=$(pick_preinit_dir)
 if [ ! -d "$P" ] && do_it; then mkdir -p "$P" 2>/dev/null && echo "$P" > "$M/preinit-path"; fi
 say "[*] preinit 目录：$P"
 
-# build.conf：和 early.sh 一样，机型 / 安卓版本 / 指纹对不上就拒绝（本模块是逐机型的二进制移植）
+# build.conf：和 early.sh 一样，机型 / 安卓版本 / 指纹对不上就拒绝（补丁是照这台手机的系统库逐个做的）
 B="$P/build.conf"; [ -r "$B" ] || B="$M/early/build.conf"
 [ -r "$B" ] || die "缺少 build.conf，请在本机用 KSU 管理器正常安装一次模块（会生成记录）"
 . "$B"

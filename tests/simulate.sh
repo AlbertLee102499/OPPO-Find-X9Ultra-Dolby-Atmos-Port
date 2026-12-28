@@ -629,7 +629,7 @@ ok '诊断：横屏环绕正在用' 'it feature good 声场扩展 "“音乐”�
 core 'code=102 out=0' 'low=-28 add=-40 song=-35'
 ok '诊断：横屏环绕没用上，会指出来' 'it feature bad 声场扩展 ".*外放“横屏环绕”.*但核心给外放用的是“标准”"'
 prefs profile_2 '<boolean name="dolby_speaker_crosstalk" value="true" />' '<boolean name="dolby_spk_virtualizer" value="true" />'; core 'code=100 out=0' 'low=-120 add=-120 song=-120'
-ok '诊断：横屏环绕被虚拟沉浸音频挤掉，说明原因' 'it feature bad 声场扩展 ".*扬声器虚拟沉浸音频也开着，横屏环绕让开了"'
+ok '诊断：横屏环绕被虚拟环绕挤掉，说明原因' 'it feature bad 声场扩展 ".*“虚拟环绕”也开着，横屏环绕让开了"'
 prefs profile_2 '<int name="dolby_headphone_style" value="1" />' '<int name="dolby_headphone_width" value="2" />'; core 'code=126 out=1' 'low=-28 add=-120 song=-35'
 ok '诊断：耳机空间风格正在用，宽度也认得' 'it feature good 耳机空间风格 "“音乐”场景：“清澈”，核心正在用$" && it feature good 声场扩展 ".*现在接着耳机，核心正在用“宽”"'
 core 'code=122 out=1' 'low=-28 add=-120 song=-35'
@@ -637,7 +637,7 @@ ok '诊断：耳机空间风格没用上，会指出来' 'it feature bad 耳机�
 core 'code=100 out=0' 'low=-28 add=-120 song=-35'
 ok '诊断：外放时说明空间风格接上耳机才起作用' 'it feature good 耳机空间风格 ".*现在是外放，接上耳机才起作用"'
 prefs profile_2 '<int name="dolby_headphone_style" value="2" />' '<boolean name="dolby_virtualizer" value="false" />'; core 'code=128 out=1' 'low=-28 add=-120 song=-35'
-ok '诊断：虚拟沉浸音频关着，说明空间风格没效果' 'it feature bad 耳机空间风格 ".*“房间”，但耳机虚拟沉浸音频关着"'
+ok '诊断：虚拟环绕关着，说明空间风格没效果' 'it feature bad 耳机空间风格 ".*“房间”，但“虚拟环绕”关着"'
 prefs profile_2 '<int name="dolby_headphone_style" value="2" />' '<int name="dolby_headphone_width" value="3" />'; CH=12 core 'code=131 out=1' 'low=-28 add=-120 song=-35'
 ok '诊断：空间音频在渲染时，说明空间风格、声场扩展不起作用' 'it feature good 耳机空间风格 "“音乐”场景：“房间”。现在空间音频开着，声场由它渲染，这一项不起作用$" && it feature good 声场扩展 ".*耳机“最宽”。现在空间音频开着，声场由它渲染，这一项不起作用$"'
 

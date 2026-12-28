@@ -1,79 +1,62 @@
 #!/usr/bin/env python3
-"""生成 KernelSU（及 Magisk / APatch）在线更新用的 update.json 和 changelog.md。
+"""发完新版后，更新 update.json 和 update/changelog.md。
 
-模块的 module.prop 里写着
-    updateJson=https://github.com/<仓库>/releases/latest/download/update.json
-管理器按这个地址取“最新 Release”里的 update.json，versionCode 比已装的大就提示更新，
-点更新时下载 zipUrl 的模块包，更新说明取 changelog 地址的 Markdown。
+KernelSU 管理器按 module.prop 里的 updateJson 读 main 分支上的 update.json：versionCode 比手机上装的大，
+就提示更新，从 zipUrl 下载，更新说明取 update/changelog.md。
 
-所以发版时（release.yml）把这两个文件当作 Release 附件一起传上去：
-- changelog.md：CHANGELOG.md 里这个版本的那一节（也用作 Release 正文）；
-- update.json：只在输出目录里已有这个版本的完整模块包时才生成，免得指向不存在的包。
+所以顺序是：先在 GitHub 上发 v<版本> 这个 Release、传上 dist/ 里的安装包，再运行本脚本，最后提交。
+本脚本会先核对 Release 里的包和 dist/ 里的是同一个，对不上就不改。需要登录过的 gh。
 
-用法：python3 tools/update_json.py <owner/repo> <tag> <输出目录>
+用法：python3 tools/update_json.py
 """
+import hashlib
 import json
-import os
 import re
+import subprocess
 import sys
+from pathlib import Path
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
-def read_prop(path):
-    prop = {}
-    with open(path, encoding='utf-8') as f:
-        for line in f.read().splitlines():
-            if '=' in line and not line.startswith('#'):
-                k, v = line.split('=', 1)
-                prop[k.strip()] = v.strip()
-    return prop
+ROOT = Path(__file__).resolve().parent.parent
+REPO = 'AlbertLee102499/OPPO-Find-X9Ultra-Dolby-Atmos-Port'
+RAW = f'https://raw.githubusercontent.com/{REPO}/main'
 
 
-def notes_for(version):
-    """CHANGELOG.md 里以 “## <版本>” 开头的那一节；没有就只写版本号。"""
-    with open(os.path.join(ROOT, 'CHANGELOG.md'), encoding='utf-8') as f:
-        text = f.read()
-    m = re.search(rf'^## {re.escape(version)}\b.*?(?=^## |\Z)', text, re.M | re.S)
-    return m.group(0).strip() if m else f'Release {version}'
-
-
-def warn(msg):
-    # GitHub Actions 里显示成黄色警告；本地就是普通输出
-    print(f'::warning::{msg}')
+def newer_sections(text, announced):
+    """CHANGELOG.md 里比 announced 新的各节，新的在前"""
+    parts = re.split(r'(?m)^(?=## )', text)[1:]
+    names = [re.match(r'## (\S+?)(?=[（：\s]|$)', p)[1] for p in parts]
+    if announced not in names:
+        sys.exit(f'CHANGELOG.md 里没有 {announced} 这一节')
+    return [p.strip() for p in parts[names.index(announced) + 1:]][::-1]
 
 
 def main():
-    if len(sys.argv) != 4:
-        sys.exit(__doc__)
-    repo, tag, out = sys.argv[1:]
-    prop = read_prop(os.path.join(ROOT, 'module', 'module.prop'))
-    mid, version, code = prop['id'], prop['version'], int(prop['versionCode'])
+    prop = dict(l.split('=', 1) for l in (ROOT / 'module/module.prop').read_text(encoding='utf-8').splitlines() if '=' in l)
+    version, tag = prop['version'], 'v' + prop['version']
+    if prop['updateJson'] != f'{RAW}/update.json':
+        sys.exit('module.prop 的 updateJson 不是本仓库的地址')
+    package = ROOT / 'dist' / f'dolby_x9ultra-{version}.zip'
+    digest = 'sha256:' + hashlib.sha256(package.read_bytes()).hexdigest()
+    r = subprocess.run(['gh', 'api', f'repos/{REPO}/releases/tags/{tag}'], capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(f'还没有 {tag} 这个 Release：{r.stdout or r.stderr}')
+    assets = {a['name']: a for a in json.loads(r.stdout)['assets']}
+    asset = assets.get(package.name) or next(iter(assets.values()), None)
+    if not asset or asset['digest'] != digest:
+        sys.exit(f'Release 里的包和 dist/ 里的不是同一个：{ {n: a["digest"] for n, a in assets.items()} }，应为 {digest}')
 
-    expect = f'https://github.com/{repo}/releases/latest/download/update.json'
-    if prop.get('updateJson') != expect:
-        warn(f'module.prop 的 updateJson 是 {prop.get("updateJson")!r}，不是 {expect}：装了这个包的手机收不到本仓库的更新')
-    if tag != f'v{version}':
-        warn(f'标签 {tag} 和 module.prop 的版本 {version} 对不上')
-
-    os.makedirs(out, exist_ok=True)
-    with open(os.path.join(out, 'changelog.md'), 'w', encoding='utf-8', newline='\n') as f:
-        f.write(notes_for(version) + '\n')
-
-    zipname = f'{mid}-{version}.zip'
-    if not os.path.isfile(os.path.join(out, zipname)):
-        print(f'{out} 里没有 {zipname}（没打完整模块包），不生成 update.json')
-        return
-    base = f'https://github.com/{repo}/releases/download/{tag}'
+    path = ROOT / 'update.json'
+    old = json.loads(path.read_text(encoding='utf-8'))
+    if int(prop['versionCode']) > int(old['versionCode']):
+        notes = newer_sections((ROOT / 'CHANGELOG.md').read_text(encoding='utf-8'), old['version'])
+        (ROOT / 'update/changelog.md').write_text('\n\n'.join(notes) + '\n', encoding='utf-8', newline='\n')
     meta = {
         'version': version,
-        'versionCode': code,
-        'zipUrl': f'{base}/{zipname}',
-        'changelog': f'{base}/changelog.md',
+        'versionCode': int(prop['versionCode']),
+        'zipUrl': asset['browser_download_url'],
+        'changelog': f'{RAW}/update/changelog.md',
     }
-    with open(os.path.join(out, 'update.json'), 'w', encoding='utf-8', newline='\n') as f:
-        json.dump(meta, f, ensure_ascii=False, indent=2)
-        f.write('\n')
+    path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
     print(json.dumps(meta, ensure_ascii=False, indent=2))
 
 

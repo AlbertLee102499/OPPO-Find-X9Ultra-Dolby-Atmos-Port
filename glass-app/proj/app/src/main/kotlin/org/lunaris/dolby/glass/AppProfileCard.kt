@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.icons.SfIcon
@@ -91,14 +92,13 @@ fun AppProfileGlassCard(onManage: () -> Unit) {
                 { showToasts = it; prefs.edit().putBoolean("app_profile_show_toasts", it).apply() },
             )
             GlasmioListRow(
-                title = if (AudioInfoZh) "默认音效" else "Default profile",
+                title = stringResource(R.string.default_scene),
                 leading = { IconTile("clock.arrow.circlepath", TileColors.leveler) },
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(profileNames[defaultProfile] ?: "", style = IosTypography.body, color = GlasmioTheme.colors.secondaryContent)
                         Spacer(Modifier.width(6.dp))
-                        SfIcon(if (pickDefault) "chevron.up" else "chevron.down", null,
-                            tint = GlasmioTheme.colors.secondaryContent, size = 14.dp)
+                        SfIcon("chevron.up.chevron.down", null, tint = GlasmioTheme.colors.secondaryContent, size = 14.dp)
                     }
                 },
                 onClick = { pickDefault = !pickDefault },
@@ -129,7 +129,6 @@ fun AppProfileGlassCard(onManage: () -> Unit) {
         GlasmioListRow(
             title = stringResource(R.string.app_profiles_manage),
             leading = { IconTile("list.bullet", TileColors.accent) },
-            trailing = { SfIcon("chevron.right", null, tint = GlasmioTheme.colors.secondaryContent, size = 14.dp) },
             onClick = onManage,
         )
     }
@@ -141,7 +140,7 @@ fun AppProfileGlassCard(onManage: () -> Unit) {
         message = stringResource(R.string.app_profiles_permission_required_details),
         buttons = listOf(
             GlasmioAlertButtonSpec(stringResource(R.string.cancel), { askPermission = false }, role = GlasmioAlertButtonRole.Cancel),
-            GlasmioAlertButtonSpec(stringResource(R.string.app_profiles_grant_permission), {
+            GlasmioAlertButtonSpec(stringResource(R.string.go_settings), {
                 askPermission = false
                 runCatching {
                     context.startActivity(Intent("android.settings.USAGE_ACCESS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -151,8 +150,47 @@ fun AppProfileGlassCard(onManage: () -> Unit) {
     )
 }
 
-private val AudioInfoZh: Boolean
-    get() = runCatching { org.lunaris.dolby.info.AudioInfo.zh() }.getOrDefault(false)
+/** 还没给通知使用权时提醒一行，点开说明用途再去设置；给了就不显示。回到 App 时重新看一次 */
+@Composable
+fun NotificationAccessRow() {
+    val context = LocalContext.current
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var granted by remember { mutableStateOf(hasNotificationAccess(context)) }
+    var explain by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { granted = hasNotificationAccess(context) }
+    }
+    if (granted) return
+    GlassGroup {
+        GlasmioListRow(
+            title = stringResource(R.string.notification_access_required),
+            subtitle = stringResource(R.string.notification_access_required_desc),
+            leading = { IconTile("bell.badge.fill", TileColors.treble) },
+            onClick = { explain = true },
+            showTopSeparator = false,
+        )
+    }
+    GlasmioAlertDialog(
+        visible = explain,
+        onDismissRequest = { explain = false },
+        title = stringResource(R.string.enable_notification_access),
+        message = stringResource(R.string.notification_access_permission_details),
+        buttons = listOf(
+            GlasmioAlertButtonSpec(stringResource(R.string.cancel), { explain = false }, role = GlasmioAlertButtonRole.Cancel),
+            GlasmioAlertButtonSpec(stringResource(R.string.go_settings), {
+                explain = false
+                runCatching {
+                    context.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }),
+        ),
+    )
+}
+
+private fun hasNotificationAccess(context: Context): Boolean = runCatching {
+    val me = android.content.ComponentName(context, org.lunaris.dolby.service.DolbyNotificationListener::class.java).flattenToString()
+    android.provider.Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")?.contains(me) == true
+}.getOrDefault(false)
 
 private fun hasUsageStatsPermission(context: Context): Boolean {
     val ops = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager

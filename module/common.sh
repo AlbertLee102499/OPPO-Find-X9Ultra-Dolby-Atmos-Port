@@ -9,7 +9,7 @@ NM_SCOPE=875  # 官方 v2.4.0 的版本码：从它起有 nm rule add --uid / --
 nm_scope=
 DOLBY_APP=org.lunaris.dolby
 LOGS=/data/adb/$ID/logs
-BASE_DESC='杜比音效和解码，并入 ColorOS 音乐增强（88.2kHz 直通、系统音乐音效名单）。Find X9 Ultra（PMA110 / PMA120）移植版（基于 dolby-pjz110-fix），Android 17，需要元模块（推荐 NoMount 2.4.0 或更新）。'
+BASE_DESC='杜比全景声解码、音效和液态玻璃 App，并入 ColorOS 音乐增强。适用于 OPPO Find X9 Ultra（PMA110 / PMA120）、Android 17，需要元模块（推荐 NoMount 2.4.0 或更新）。'
 
 # NoMount 2.4.0 起能按 UID 限定规则：杜比的文件只给系统进程（UID 0–9999）看，普通应用看不到。
 # 更旧的 NoMount 和其他元模块没有这个功能，照以前的做法对所有进程生效。

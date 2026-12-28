@@ -1,9 +1,6 @@
 package org.lunaris.dolby.glass
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -16,20 +13,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.icons.SfIcon
-import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
-import io.github.neoruaa.glasmio.ui.GlasmioTextField
 import org.lunaris.dolby.R
 import org.lunaris.dolby.data.autoeq.IndexEntry
 import org.lunaris.dolby.ui.viewmodel.EqualizerViewModel
@@ -49,7 +44,6 @@ fun AutoEqCard(appliedId: String?, appliedName: String?, onOpen: () -> Unit) {
                 stringResource(R.string.glass_autoeq_row_hint)
             },
             leading = { IconTile("headphones", TileColors.surround) },
-            trailing = { SfIcon("chevron.right", null, tint = GlasmioTheme.colors.secondaryContent, size = 16.dp) },
             onClick = onOpen,
             showTopSeparator = false,
         )
@@ -73,64 +67,55 @@ fun AutoEqSheet(
     val results by vm.filteredAutoEqList.collectAsStateWithLifecycle()
     @Suppress("UNCHECKED_CAST")
     val loading by (vm.isSearchLoading as kotlinx.coroutines.flow.StateFlow<Boolean>).collectAsStateWithLifecycle()
-    // 列表铺满到面板底部：窗口高度 − 状态栏 − 导航栏 − 面板把手、搜索框和数量那一行
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val winH = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
-    val sysTop = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val sysBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val listHeight = (winH - sysTop - sysBottom - 132.dp).coerceAtLeast(240.dp)
     val listState = rememberLazyListState()
     LaunchedEffect(query) { listState.scrollToItem(0) }
 
-    GlasmioBottomSheet(
-        onDismissRequest = onDismiss,
-        visible = visible,
-        title = stringResource(R.string.dolby_autoeq_title),
-        skipPartiallyExpanded = true,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            GlasmioTextField(
-                value = query,
-                onValueChange = { vm.updateSearchQuery(it) },
-                placeholder = stringResource(R.string.dolby_autoeq_search_hint),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text(
-                when {
-                    loading && results.isEmpty() -> stringResource(R.string.glass_autoeq_loading)
-                    results.isEmpty() -> stringResource(R.string.glass_autoeq_none)
-                    else -> stringResource(R.string.glass_autoeq_count, results.size)
-                },
-                style = IosTypography.footnote,
-                color = GlasmioTheme.colors.secondaryContent,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                textAlign = TextAlign.Start,
-            )
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxWidth().heightIn(max = listHeight),
-            ) {
-                itemsIndexed(results, key = { _, e -> e.id }) { i, entry ->
-                    GlasmioListRow(
-                        title = entry.name,
-                        subtitle = listOfNotNull(entry.source, entry.measurementRig)
-                            .filter { it.isNotBlank() }.distinct().joinToString(" · "),
-                        onClick = {
-                            vm.applyAutoEqProfileNetwork(context, entry)
-                            onApplied(entry)
-                        },
-                        showTopSeparator = i > 0,
-                        trailing = if (entry.id == appliedId) {
-                            { SfIcon("checkmark", null, tint = GlasmioTheme.colors.accent, size = 18.dp) }
-                        } else null,
-                    )
-                }
+    GlassSheet(title = stringResource(R.string.dolby_autoeq_title), visible = visible, onDismiss = onDismiss) {
+        // 输入的字先留在这里再交给 ViewModel：直接用它回传的值，中文输入法拼到一半会乱跳
+        var typed by remember(visible) { mutableStateOf("") }
+        SearchField(
+            typed, { typed = it; vm.updateSearchQuery(it) }, stringResource(R.string.dolby_autoeq_search_hint),
+            Modifier.padding(horizontal = 16.dp).padding(top = 6.dp),
+        )
+        SheetCount(
+            when {
+                loading && results.isEmpty() -> stringResource(R.string.glass_autoeq_loading)
+                results.isEmpty() -> stringResource(R.string.glass_autoeq_none)
+                else -> stringResource(R.string.glass_autoeq_count, results.size)
+            },
+        )
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState) {
+            itemsIndexed(results, key = { _, e -> e.id }) { i, entry ->
+                val on = entry.id == appliedId
+                GlasmioListRow(
+                    title = entry.name,
+                    subtitle = listOfNotNull(entry.source, entry.measurementRig)
+                        .filter { it.isNotBlank() }.distinct().joinToString(" · "),
+                    onClick = {
+                        vm.applyAutoEqProfileNetwork(context, entry)
+                        onApplied(entry)
+                    },
+                    showDisclosure = false,
+                    showTopSeparator = i > 0,
+                    trailing = if (on) {
+                        { SfIcon("checkmark", null, tint = GlasmioTheme.colors.accent, size = 18.dp) }
+                    } else null,
+                    modifier = Modifier.semantics { selected = on; role = Role.RadioButton },
+                )
             }
         }
     }
+}
+
+/** 搜索框下面那行小字：找到了多少个 */
+@Composable
+fun SheetCount(text: String) {
+    Text(
+        text,
+        style = IosTypography.footnote,
+        color = GlasmioTheme.colors.secondaryContent,
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 4.dp),
+    )
 }
 
 /** 记住完整列表里各配置的名字（搜索框为空时 ViewModel 给的是完整列表），已应用的配置在搜索后也能显示名字。 */

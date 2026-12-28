@@ -214,7 +214,7 @@ old=$(sed -n 's/^AC4_TUNE=\([0-3]\).*/\1/p' "/data/adb/modules/$ID/config.conf" 
 old=$(sed -n 's/^ATMOS_GAME=\([0-3]\).*/\1/p' "/data/adb/modules/$ID/config.conf" 2>/dev/null | tail -n 1)
 [ -z "$old" ] || sed -i "s/^ATMOS_GAME=.*/ATMOS_GAME=$old/" "$MODPATH/config.conf"
 old=$(sed -n 's/^HRIR=\([0-3]\).*/\1/p' "/data/adb/modules/$ID/config.conf" 2>/dev/null | tail -n 1)
-# 1.4.0-pma120.1 的 HRIR=0 是移植版临时默认，不是用户选的：升级时改回原作者默认 2
+# 1.4.0-pma120.1 的 HRIR=0 是当时的临时默认，不是用户选的：升级时改回默认 2
 [ "$old" = 0 ] && grep -q '^version=1.4.0-pma120.1$' "/data/adb/modules/$ID/module.prop" 2>/dev/null && old=2
 [ -z "$old" ] || sed -i "s/^HRIR=.*/HRIR=$old/" "$MODPATH/config.conf"
 
@@ -230,7 +230,7 @@ touch "$MODPATH/skip_mount" || abort '无法禁止全局加载'
 [ ! -d "/data/adb/modules/$ID/.runtime" ] || cp -a "/data/adb/modules/$ID/.runtime" "$MODPATH/"
 rm -f "$MODPATH/.runtime/player.off"
 
-ui_print "- 已适配 $model 当前系统（移植版），元模块：$(meta_name)"
+ui_print "- 已适配 $model 当前系统，元模块：$(meta_name)"
 if is_nomount && ! nm_scoped; then ui_print '- NoMount 低于 2.4.0：能用，但模块文件对所有应用可见；更新 NoMount 后只给系统进程看'; fi
 is_nomount || ui_print '- 不是 NoMount：两个系统清单开机后会保留挂载，能被检测软件看到'
 ui_print '- 开机失败一次，下次会自动停用'
