@@ -81,8 +81,6 @@
     <string name="dock_regular">Standard</string>
     <string name="dock_diffusion">Frosting</string>
     <string name="dock_lift">Distance from the bottom</string>
-    <string name="dock_adaptive">Auto invert</string>
-    <string name="dock_adaptive_hint">Icons and labels follow the background</string>
     <string name="dock_reset">Restore defaults</string>
     <string name="dock_preview">Preview</string>
     <!-- Measured effect of each volume leveler level (tests/test_leveler.py) -->

@@ -2,7 +2,7 @@ package org.lunaris.dolby.glass
 
 import android.content.Context
 import android.graphics.BlurMaskFilter
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,16 +14,12 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.addOutline
-import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
@@ -46,8 +42,7 @@ class GlowState(context: Context) {
 val LocalGlow = staticCompositionLocalOf<GlowState?> { null }
 
 /** 按钮常用形状 */
-val CapsuleShape: Shape = RoundedCornerShape(percent = 50)
-val GlowCircle: Shape = CircleShape
+val CapsuleShape = RoundedCornerShape(percent = 50)
 
 /**
  * 给按钮加液态玻璃柔光（iOS 风格：光从上方来）：
@@ -56,7 +51,7 @@ val GlowCircle: Shape = CircleShape
  * - 高光：顶部一道由亮到透明的边缘光，再加一层很淡的内部反光。
  * 强度跟着 [LocalGlow]；0 时什么都不画。[enabled] 为 false（按钮不可用）时减半。
  */
-fun Modifier.glassGlow(shape: Shape, tint: Color? = null, enabled: Boolean = true): Modifier = composed {
+fun Modifier.glassGlow(shape: CornerBasedShape, tint: Color? = null, enabled: Boolean = true): Modifier = composed {
     val glow = LocalGlow.current
     val k = ((glow?.value ?: GlowState.DEFAULT) / 100f) * (if (enabled) 1f else 0.5f)
     if (k <= 0f) return@composed this
@@ -65,13 +60,12 @@ fun Modifier.glassGlow(shape: Shape, tint: Color? = null, enabled: Boolean = tru
         // 外圈光晕：模糊只在尺寸、强度、颜色变了时算一次，存在一块硬件图层里；
         // 滚动时直接贴这块缓存，不再每帧重新做模糊（以前每帧都模糊，按钮一多滚动就会掉帧）
         .drawWithCache {
-            val outline = shape.createOutline(size, layoutDirection, this)
-            val path = Path().apply { addOutline(outline) }
+            val corner = shape.topStart.toPx(size, this)
             val radius = (8 + 16 * k).dp.toPx()   // 最多 24dp，GlowBleed 留够
             val haloColor = when {
                 tint != null -> tint.copy(alpha = ((if (dark) 0.90f else 0.65f) * k).coerceAtMost(1f))
                 dark -> Color.White.copy(alpha = (0.38f * k).coerceAtMost(1f))
-                else -> Color(0xFF1E1E46).copy(alpha = (0.17f * k).coerceAtMost(1f))
+                else -> Color(0xFF1E1E46).copy(alpha = (0.21f * k).coerceAtMost(1f))
             }
             val dy = if (tint == null && !dark) 5.dp.toPx() * k else 0f
             val pad = kotlin.math.ceil(radius * 1.5f + dy).toInt()
@@ -89,41 +83,37 @@ fun Modifier.glassGlow(shape: Shape, tint: Color? = null, enabled: Boolean = tru
                         color = haloColor.toArgb()
                         maskFilter = BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL)
                     }
-                    canvas.nativeCanvas.save()
-                    canvas.nativeCanvas.translate(pad.toFloat(), pad + dy)
-                    canvas.nativeCanvas.drawPath(path.asAndroidPath(), paint)
-                    canvas.nativeCanvas.restore()
+                    val w = this@drawWithCache.size.width; val h = this@drawWithCache.size.height
+                    canvas.nativeCanvas.drawRoundRect(pad.toFloat(), pad + dy, pad + w, pad + dy + h, corner, corner, paint)
+                    // 控件自己那一块挖空：玻璃是透的，里面要透出背景，不是光晕
+                    paint.maskFilter = null
+                    paint.blendMode = android.graphics.BlendMode.CLEAR
+                    canvas.nativeCanvas.drawRoundRect(pad.toFloat(), pad.toFloat(), pad + w, pad + h, corner, corner, paint)
                 }
             }
             onDrawBehind { drawLayer(layer) }
         }
-        .drawWithContent {
-            drawContent()
-            val outline = shape.createOutline(size, layoutDirection, this)
-            val path = Path().apply { addOutline(outline) }
+        .drawWithCache {
+            val r = CornerRadius(shape.topStart.toPx(size, this))
             val top = if (dark) 0.80f else 1f
             // 内部反光：上半部分一层很淡的白
-            clipPath(path) {
-                drawRect(
-                    Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = (if (dark) 0.16f else 0.34f) * k),
-                        0.5f to Color.White.copy(alpha = 0f),
-                    ),
-                )
-            }
-            // 边缘光：顶部亮、往下渐隐，底部留一点反射光
-            val w = (1f + 1f * k).dp.toPx()
-            drawPath(
-                path,
-                Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = top * k),
-                    0.45f to Color.White.copy(alpha = 0f),
-                    0.85f to Color.White.copy(alpha = 0f),
-                    1f to Color.White.copy(alpha = 0.30f * k),
-                    startY = 0f, endY = size.height,
-                ),
-                style = Stroke(width = w),
+            val shine = Brush.verticalGradient(
+                0f to Color.White.copy(alpha = (if (dark) 0.16f else 0.34f) * k),
+                0.5f to Color.White.copy(alpha = 0f),
             )
+            // 边缘光：顶部亮、往下渐隐，底部留一点反射光
+            val rim = Brush.verticalGradient(
+                0f to Color.White.copy(alpha = top * k),
+                0.45f to Color.White.copy(alpha = 0f),
+                0.85f to Color.White.copy(alpha = 0f),
+                1f to Color.White.copy(alpha = 0.30f * k),
+            )
+            val stroke = Stroke(width = (1f + 1f * k).dp.toPx())
+            onDrawWithContent {
+                drawContent()
+                drawRoundRect(shine, size = Size(size.width, size.height), cornerRadius = r)
+                drawRoundRect(rim, cornerRadius = r, style = stroke)
+            }
         }
 }
 

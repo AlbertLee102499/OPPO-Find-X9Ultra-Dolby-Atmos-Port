@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -45,8 +44,7 @@ import androidx.navigation.compose.rememberNavController
 import io.github.neoruaa.glasmio.core.GlassAppearance
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.glasmioColorScheme
-import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
-import io.github.neoruaa.glasmio.glass.glassBackdropSource
+import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.glass.trackBackdropPosition
 import kotlinx.coroutines.launch
@@ -203,10 +201,10 @@ private fun MainShell(
     }
 
     // 每页各自记住滚动位置（iOS 切标签再回来还在原处）；再点一次当前标签滚回顶部
-    val homeList = rememberLazyListState()
-    val eqList = rememberLazyListState()
-    val advList = rememberLazyListState()
-    val musicList = rememberLazyListState()
+    val homeList = rememberPageListState()
+    val eqList = rememberPageListState()
+    val advList = rememberPageListState()
+    val musicList = rememberPageListState()
     var trackingTop by remember { mutableIntStateOf(0) }
 
     val compact = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -233,69 +231,63 @@ private fun MainShell(
 
     val pages = rememberSaveableStateHolder()
 
-    GlasmioBackdropHost(
-        modifier = Modifier.fillMaxSize(),
-        sampledContent = { AmbientBackground(GlasmioTheme.colors.isDark) },
-        overlayContent = {
-            // 页面单独录一层，底栏玻璃折射的是页面内容；页面里的玻璃控件仍然取背景，不会自己采自己
-            val pageBackdrop = rememberLayerBackdrop()
-            Box(Modifier.fillMaxSize()) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .glassBackdropSource(pageBackdrop)
-                        .trackBackdropPosition(pageBackdrop)
-                        .nestedScroll(minimizer),
-                ) {
-                    // iOS 切标签不做过场：内容直接换（各页状态保留），标签栏里的玻璃选中块自己滑过去
-                    pages.SaveableStateProvider(tab.name) {
-                        when (tab) {
-                            Tab.Home -> HomePage(
-                                vm = dolbyVm,
-                                onOpenAppearance = { nav.navigate(ROUTE_APPEARANCE) { launchSingleTop = true } },
-                                onOpenAppProfiles = { nav.navigate(ROUTE_APP_PROFILES) { launchSingleTop = true } },
-                                listState = homeList,
-                            )
-                            Tab.Equalizer -> EqualizerPage(
-                                vm = eqVm,
-                                onImportExport = { nav.navigate(ROUTE_IMPORT_EXPORT) { launchSingleTop = true } },
-                                listState = eqList,
-                            )
-                            Tab.Music -> MusicPage(listState = musicList)
-                            Tab.Advanced -> AdvancedPage(
-                                onHeadTrackTabChanged = { headTrackVersion++ },
-                                listState = advList,
-                            )
-                            // 原 App 的页面，不在 DolbyPage 里：背景和底栏后面的渐隐在这里补上
-                            Tab.Tracking -> Box(Modifier.fillMaxSize()) {
-                                AmbientBackground(GlasmioTheme.colors.isDark)
-                                TrackingPage(
-                                    selected = true,
-                                    scrollToTop = trackingTop,
-                                    onScrolled = { minimizer.onViewScrolled(it) },
-                                )
-                                DockVeil()
-                            }
-                        }
+    // 背景只给玻璃控件取样；页面单独录一层，底栏玻璃折射的是页面内容。页面里的玻璃控件仍然取背景，不会自己采自己
+    GlassHost {
+        val pageBackdrop = rememberLayerBackdrop()
+        Box(
+            Modifier
+                .fillMaxSize()
+                .layerBackdrop(pageBackdrop, reuseContent = true)
+                .trackBackdropPosition(pageBackdrop)
+                .nestedScroll(minimizer),
+        ) {
+            // iOS 切标签不做过场：内容直接换（各页状态保留），标签栏里的玻璃选中块自己滑过去
+            pages.SaveableStateProvider(tab.name) {
+                when (tab) {
+                    Tab.Home -> HomePage(
+                        vm = dolbyVm,
+                        onOpenAppearance = { nav.navigate(ROUTE_APPEARANCE) { launchSingleTop = true } },
+                        onOpenAppProfiles = { nav.navigate(ROUTE_APP_PROFILES) { launchSingleTop = true } },
+                        listState = homeList,
+                    )
+                    Tab.Equalizer -> EqualizerPage(
+                        vm = eqVm,
+                        onImportExport = { nav.navigate(ROUTE_IMPORT_EXPORT) { launchSingleTop = true } },
+                        listState = eqList,
+                    )
+                    Tab.Music -> MusicPage(listState = musicList)
+                    Tab.Advanced -> AdvancedPage(
+                        onHeadTrackTabChanged = { headTrackVersion++ },
+                        listState = advList,
+                    )
+                    // 原 App 的页面，不在 DolbyPage 里：背景在这里补上
+                    Tab.Tracking -> Box(Modifier.fillMaxSize()) {
+                        AmbientBackground()
+                        TrackingPage(
+                            selected = true,
+                            scrollToTop = trackingTop,
+                            onScrolled = { minimizer.onViewScrolled(it) },
+                        )
                     }
                 }
-                // 液态玻璃 Dock：按住左右拖、松手吸附；往下翻收成小圆钮。材质、离底距离在“外观”页调
-                LiquidDock(
-                    tabs = items,
-                    selected = tab,
-                    onSelect = { select(it) },
-                    onReselect = { reselect(it) },
-                    compact = { compact.value },
-                    onExpand = { minimizer.expand() },
-                    backdrop = pageBackdrop,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = BottomBarMetrics.side)
-                        .padding(bottom = DockPrefs.bottom),
-                )
             }
-        },
-    )
+            DockVeil()
+        }
+        // 液态玻璃 Dock：按住左右拖、松手吸附；往下翻收成小圆钮。材质、离底距离在“外观”页调
+        LiquidDock(
+            tabs = items,
+            selected = tab,
+            onSelect = { select(it) },
+            onReselect = { reselect(it) },
+            compact = { compact.value },
+            onExpand = { minimizer.expand() },
+            backdrop = pageBackdrop,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = BottomBarMetrics.side)
+                .padding(bottom = DockPrefs.bottom),
+        )
+    }
 }

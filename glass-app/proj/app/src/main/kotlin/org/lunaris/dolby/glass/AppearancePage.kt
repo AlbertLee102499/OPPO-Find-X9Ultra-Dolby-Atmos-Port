@@ -31,7 +31,6 @@ import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
-import io.github.neoruaa.glasmio.ui.GlasmioSlider
 import kotlin.math.roundToInt
 import org.lunaris.dolby.R
 
@@ -103,11 +102,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.dockItems(context: an
                 stringResource(R.string.dock_lift), "${DockPrefs.lift} dp", DockPrefs.lift, DockPrefs.MAX_LIFT, null, null,
                 { DockPrefs.lift = it }, { DockPrefs.commit(context) },
             )
-            SwitchRow(
-                stringResource(R.string.dock_adaptive), stringResource(R.string.dock_adaptive_hint),
-                "circle.lefthalf.filled", TileColors.device, DockPrefs.adaptive,
-                { DockPrefs.adaptive = it; DockPrefs.commit(context) },
-            )
             ActionRow(
                 stringResource(R.string.dock_reset), "arrow.counterclockwise", { DockPrefs.reset(context) },
                 tint = TileColors.leveler, enabled = !DockPrefs.isDefault,
@@ -130,7 +124,7 @@ private fun LookSlider(
             Text(shown, style = IosTypography.body.copy(fontFeatureSettings = "tnum"), color = c.secondaryContent)
         }
         Spacer(Modifier.height(6.dp))
-        GlasmioSlider(
+        LiquidSlider(
             value = value.toFloat(),
             onValueChange = { onChange(it.roundToInt()) },
             valueRange = 0f..max.toFloat(),

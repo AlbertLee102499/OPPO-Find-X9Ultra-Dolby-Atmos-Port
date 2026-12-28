@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
@@ -43,14 +44,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.capsule.ContinuousRoundedRectangle
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.core.segmentedControlBackground
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
 import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
-import io.github.neoruaa.glasmio.ui.GlasmioSlider
 import io.github.neoruaa.glasmio.ui.GlasmioSwitch
 import org.lunaris.dolby.R
 import kotlin.math.roundToInt
@@ -74,7 +73,7 @@ class GlassPrefs(context: Context) {
 @Composable
 fun IconTile(symbol: String, tint: Color, size: Int = 30) {
     Box(
-        Modifier.size(size.dp).clip(ContinuousRoundedRectangle((size * 0.3f).dp)).background(tint),
+        Modifier.size(size.dp).background(tint, RoundedCornerShape((size * 0.3f).dp)),
         contentAlignment = Alignment.Center,
     ) {
         SfIcon(symbol, null, tint = Color.White, size = (size * 0.6f).dp)
@@ -143,7 +142,7 @@ fun LevelSlider(
             Text(label, style = IosTypography.footnote, color = GlasmioTheme.colors.secondaryContent, modifier = Modifier.weight(1f))
             Text(spoken, style = IosTypography.footnote.copy(fontFeatureSettings = "tnum"), color = GlasmioTheme.colors.content)
         }
-        GlasmioSlider(
+        LiquidSlider(
             value = shown.coerceIn(range.first.toFloat(), range.last.toFloat()),
             onValueChange = { dragging = it },
             valueRange = range.first.toFloat()..range.last.toFloat(),
@@ -268,7 +267,7 @@ fun SearchField(query: String, onQuery: (String) -> Unit, hint: String, modifier
     val c = GlasmioTheme.colors
     val keyboard = LocalSoftwareKeyboardController.current
     Row(
-        modifier.fillMaxWidth().heightIn(min = 44.dp).clip(CapsuleShape).background(c.segmentedControlBackground).padding(start = 14.dp),
+        modifier.fillMaxWidth().heightIn(min = 44.dp).background(c.segmentedControlBackground, CapsuleShape).padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SfIcon("magnifyingglass", null, tint = c.secondaryContent, size = 17.dp)

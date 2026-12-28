@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.Application
 import android.os.Bundle
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -23,7 +22,7 @@ import org.lunaris.dolby.info.AudioInfo
  * 空间音频的头部模型、AC-4、游戏，最后是这个版本加的通知和头部追踪页。
  */
 @Composable
-fun AdvancedPage(onHeadTrackTabChanged: () -> Unit, listState: LazyListState = rememberLazyListState()) {
+fun AdvancedPage(onHeadTrackTabChanged: () -> Unit, listState: LazyListState = rememberPageListState()) {
     val context = LocalContext.current
 
     // 通知权限可能在系统弹窗里改，回到页面时重新看一下

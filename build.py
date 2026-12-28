@@ -320,6 +320,21 @@ def nuplayer_rows(ver, f, want, text, put_at, call_at):
         assert lib[at:at + 4] == old, (ver, hex(at))
     return ''.join('%x\t%s\t%s\t%s\n' % (a, o.hex(), n.hex(), ''.join('\\%03o' % b for b in n)) for a, o, n in rows if n != o).encode()
 
+# 安装时就编译成本机代码：系统先编译，再换上新版、通知 App 启动，它一启动用的就是编译好的（Android 16 起的 pm 有这个选项）。
+# 只装不编译的话，要等手机闲着、充着电系统才编译，在那之前打开、切页、滑动都会顿。
+# 装完再编译也来不及：App 一装好就启动常驻服务，进程不会自己重启，用的一直是编译之前的代码。
+INSTALL_COMPILED = [
+    ('timeout -s TERM -k 2 50 /system/bin/sh "$M/install-app.sh" run', 'timeout -s TERM -k 2 230 /system/bin/sh "$M/install-app.sh" run'),
+    ('''"$BB" timeout -s TERM -k 1 35 pm install -r --user 0 "$T/base.apk" || exit 1
+''', '''out=$("$BB" timeout -s TERM -k 1 160 pm install -r --dexopt-compiler-filter speed --user 0 "$T/base.apk" 2>&1); result=$?
+echo "$out" | head -n 5
+case "$out" in *'nknown option'*)
+    echo '系统不能在安装时编译，照原来那样装，装好后再编译。'
+    "$BB" timeout -s TERM -k 1 35 pm install -r --user 0 "$T/base.apk"; result=$? ;;
+esac
+[ "$result" = 0 ] || exit 1
+'''),
+]
 FIX_APP_LEVELS = r'''# 以数据目录本身为准：里面所有文件设成和目录完全相同的标签（同安卓 installd），属主是 root 的改回 App。
 # App 以普通 App 身份建过文件（app_data_file + 4 个类别）、之后作为特权 App 运行时（privapp_data_file + 2 个类别）就写不了。
 fix_app_levels() {
@@ -456,6 +471,9 @@ def main():
     old = b'repair_app_data_labels() {\n'
     assert out['install-app.sh'].count(old) == 1
     out['install-app.sh'] = out['install-app.sh'].replace(old, FIX_APP_LEVELS.encode() + old)
+    for old, new in INSTALL_COMPILED:
+        assert out['install-app.sh'].count(old.encode()) == 1, old
+        out['install-app.sh'] = out['install-app.sh'].replace(old.encode(), new.encode())
     labels = {}
     for l in z.read('labels.tsv').decode().splitlines():
         s, mode, label = l.split('\t'); labels[s] = (mode, label)

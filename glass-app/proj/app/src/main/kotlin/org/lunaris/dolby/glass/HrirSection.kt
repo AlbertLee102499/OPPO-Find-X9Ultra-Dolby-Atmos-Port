@@ -21,13 +21,16 @@ import org.lunaris.dolby.R
 import org.lunaris.dolby.info.AudioDump
 import org.lunaris.dolby.info.InfoClient
 
+/** 上次读到的，再进页面先照它显示 */
+private var lastHrir: IntArray? = null
+
 /**
  * 原模块 1.4.0 “高级”页的“空间音频头部模型”卡片（HrirRow）的玻璃版：
  * 原厂 / KU100 / KEMAR / FABIAN 四档，经 audioinfo 后台小程序调模块的 hrir.sh，成功才写回 config.conf。
  */
 @Composable
 fun HrirSection() {
-    var cfg by remember { mutableStateOf<IntArray?>(null) }   // [设置的档, 生效的档]
+    var cfg by remember { mutableStateOf(lastHrir) }           // [设置的档, 生效的档]
     var loaded by remember { mutableStateOf(false) }
     var err by remember { mutableIntStateOf(0) }               // 0 无，1 没响应，2 没切成功
     var changed by remember { mutableStateOf(false) }
@@ -35,7 +38,7 @@ fun HrirSection() {
     suspend fun read() = withContext(Dispatchers.IO) {
         try { AudioDump.parseHrirCfg(InfoClient.ask("hrircfg").text) } catch (_: Throwable) { null }
     }
-    LaunchedEffect(Unit) { cfg = read(); loaded = true }
+    LaunchedEffect(Unit) { cfg = read().also { lastHrir = it }; loaded = true }
 
     val c = cfg
     val want = c?.get(0) ?: 0
@@ -79,7 +82,7 @@ fun HrirSection() {
                         }
                         err = when (ans) { null -> 1; "ok" -> 0; else -> 2 }
                         changed = ans == "ok"
-                        cfg = read() ?: cfg
+                        cfg = (read() ?: cfg).also { lastHrir = it }
                     }
                 },
                 enabled = c != null,

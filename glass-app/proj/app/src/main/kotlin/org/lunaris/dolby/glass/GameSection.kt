@@ -58,6 +58,9 @@ data class GameState(
     }
 }
 
+/** 上次读到的，再进页面先照它显示 */
+private var lastGames: GameState? = null
+
 /**
  * “游戏全景声”：原模块 1.7.0 起只对名单里的游戏放行，原作者的界面是 KernelSU 里的网页，这里是同一份名单的玻璃版。
  * 和“音乐”页走同一条通道（enhance_ui.sh 的 games 子命令）。
@@ -67,8 +70,9 @@ fun GameSection() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptic = rememberHaptics()
-    var state by remember { mutableStateOf<GameState?>(null) }
+    var state by remember { mutableStateOf(lastGames) }
     var offline by remember { mutableStateOf(false) }
+    var fresh by remember { mutableStateOf(false) }   // 这次进来读到过没有
     var checking by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     val lock = remember { Mutex() }
@@ -77,7 +81,8 @@ fun GameSection() {
     suspend fun load(): Boolean {
         val r = withContext(Dispatchers.IO) { EnhanceClient.ask("games", "state") }
         offline = r == null || !r.ok
-        if (r != null && r.ok) state = GameState.parse(r.lines)
+        state = if (r != null && r.ok) GameState.parse(r.lines) else if (fresh) state else null   // 一进来就连不上：不拿旧状态充数
+        if (!offline) { fresh = true; lastGames = state }
         return !offline
     }
 

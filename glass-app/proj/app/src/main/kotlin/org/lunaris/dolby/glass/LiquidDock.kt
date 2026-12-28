@@ -1,7 +1,7 @@
 /*
  * 底部液态玻璃 Dock。
  *
- * 玻璃本身（清透 / 标准材质、边缘折射和高光）、选中块按住时的透镜、按背景明暗换黑白，
+ * 玻璃本身（清透 / 标准材质、边缘折射和高光）、选中块按住时的透镜，
  * 用的是 Glasmio 自带的 navigationGlassBackground / nativeControlLens / GlassMaterialContext，
  * 接法参考它的 GlassBottomBar（Apache License 2.0，Copyright 2026 NEORUAA and Glasmio contributors，
  * https://github.com/NEORUAA/Glasmio）。
@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -69,7 +70,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -132,11 +132,9 @@ fun <T> LiquidDock(
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
 ) {
-    // 底栏用自己的材质设置，不跟“玻璃透明度”
-    val appearance = GlassAppearance(
-        glassDiffusion = DockPrefs.diffusion / 100f,
-        adaptiveColorScheme = DockPrefs.adaptive,
-    )
+    // 底栏用自己的材质设置，不跟“玻璃透明度”。不开库里的“按背后明暗换黑白”：它要不停地把 GPU 画好的一小块读回来量亮度，
+    // 每次都让界面停下来等，滑动时最明显；底栏后面有一层渐隐，亮度一直和页面一致，量了也不会变色
+    val appearance = GlassAppearance(glassDiffusion = DockPrefs.diffusion / 100f)
     CompositionLocalProvider(LocalGlassAppearance provides appearance) {
         DockBar(tabs, selected, onSelect, onReselect, compact, onExpand, backdrop, appearance, modifier)
     }
@@ -157,7 +155,6 @@ private fun <T> DockBar(
     val count = tabs.size.coerceAtLeast(1)
     val selectedIndex = tabs.indexOfFirst { it.key == selected }.coerceAtLeast(0)
     val accent = GlasmioTheme.colors.accent
-    // 取底栏后面那一小块的亮度，决定玻璃和文字用浅色还是深色那套（带防抖和渐变）
     val material = rememberGlassMaterialContext()
     val content = material.colors.content
     val panelBackdrop = rememberLayerBackdrop()
@@ -170,7 +167,8 @@ private fun <T> DockBar(
     val tabsNow by rememberUpdatedState(tabs)
     val selectedIndexNow by rememberUpdatedState(selectedIndex)
 
-    BoxWithConstraints(modifier.height(DockHeight), contentAlignment = Alignment.CenterStart) {
+    // 自己单独一层：收起展开、选中块滑动时只重录底栏，不连累整页
+    BoxWithConstraints(modifier.height(DockHeight).graphicsLayer(), contentAlignment = Alignment.CenterStart) {
         val density = LocalDensity.current
         val scope = rememberCoroutineScope()
         val fullPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
@@ -424,14 +422,18 @@ private fun <T> androidx.compose.foundation.layout.RowScope.DockTabItem(t: DockT
         modifier
             .fillMaxHeight()
             .weight(1f)
-            .graphicsLayer { val s = scale(); scaleX = s; scaleY = s },
+            .graphicsLayer { val s = scale(); scaleX = s; scaleY = s; clip = true },
         verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         SfIcon(t.symbol, null, tint = color, size = 23.dp)
         // 系统字号很大时，标签最多放大到 1.2 倍，不然会顶到图标；系统的标签栏也不跟着无限放大
         val k = LocalDensity.current.fontScale.let { if (it > 1.2f) 1.2f / it else 1f }
-        Text(t.label, style = IosTypography.caption2.copy(fontSize = 11.sp * k, lineHeight = 13.sp * k), color = color, maxLines = 1, overflow = TextOverflow.Clip)
+        // 宽度不设限：收起展开时每一格的宽度每帧都在变，跟着变的话五个标签每帧都要重新排字
+        Text(
+            t.label, style = IosTypography.caption2.copy(fontSize = 11.sp * k, lineHeight = 13.sp * k), color = color, maxLines = 1,
+            modifier = Modifier.wrapContentWidth(unbounded = true),
+        )
     }
 }
 

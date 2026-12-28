@@ -81,8 +81,6 @@
     <string name="dock_regular">标准</string>
     <string name="dock_diffusion">磨砂程度</string>
     <string name="dock_lift">离底部的距离</string>
-    <string name="dock_adaptive">自动反色</string>
-    <string name="dock_adaptive_hint">图标和文字随背景明暗换色</string>
     <string name="dock_reset">恢复默认</string>
     <string name="dock_preview">预览</string>
     <!-- 响度平衡每档的实测效果（tests/test_leveler.py；扬声器和耳机的平均） -->

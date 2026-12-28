@@ -16,15 +16,13 @@ object DockPrefs {
     var diffusion by mutableIntStateOf(DIFFUSION)
     /** 离屏幕底部（系统导航条以上）的距离，dp */
     var lift by mutableIntStateOf(LIFT)
-    /** 文字图标跟着底栏后面的明暗换黑白 */
-    var adaptive by mutableStateOf(true)
 
     const val DIFFUSION = 60
     const val LIFT = 16
     const val MAX_LIFT = 48
 
     val bottom: Dp get() = lift.dp
-    val isDefault: Boolean get() = clear && adaptive && diffusion == DIFFUSION && lift == LIFT
+    val isDefault: Boolean get() = clear && diffusion == DIFFUSION && lift == LIFT
 
     private var loaded = false
     private fun prefs(context: Context) = context.getSharedPreferences("glass_ui", Context.MODE_PRIVATE)
@@ -36,16 +34,15 @@ object DockPrefs {
         clear = p.getBoolean("dock_clear", true)
         diffusion = p.getInt("dock_diffusion", DIFFUSION).coerceIn(0, 100)
         lift = p.getInt("dock_lift", LIFT).coerceIn(0, MAX_LIFT)
-        adaptive = p.getBoolean("dock_adaptive", true)
     }
 
     fun commit(context: Context) {
         prefs(context).edit().putBoolean("dock_clear", clear).putInt("dock_diffusion", diffusion)
-            .putInt("dock_lift", lift).putBoolean("dock_adaptive", adaptive).apply()
+            .putInt("dock_lift", lift).apply()
     }
 
     fun reset(context: Context) {
-        clear = true; diffusion = DIFFUSION; lift = LIFT; adaptive = true
+        clear = true; diffusion = DIFFUSION; lift = LIFT
         commit(context)
     }
 }

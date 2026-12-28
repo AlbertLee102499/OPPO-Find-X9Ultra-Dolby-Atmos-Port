@@ -169,3 +169,40 @@ dolby_games() {
     ls -d /data/app/*/*/lib/arm64/libDolbyAtmosRenderer.so 2>/dev/null |
         sed -n "s|^/data/app/[^/]*/\([A-Za-z0-9_.]*\)-.*|\1|p" | sort -u
 }
+
+# 杜比 App 编译到哪一步：speed 已编译成本机代码；verify 只校验过，边用边编译；没查到就是空
+app_dexopt() {
+    "$BB" timeout -s TERM -k 1 10 dumpsys package "$DOLBY_APP" </dev/null 2>/dev/null |
+        sed -n 's/.*\[status=\([^]]*\)\].*/\1/p' | head -n 1
+}
+# 正在运行的 App 用上编译好的代码没有：yes、no；没在运行或看不出来就是空。
+# 编译好的代码是可执行地映射进来的；编译之前启动的进程只映射了校验结果
+app_uses_compiled() {
+    local pid maps
+    pid=$(pidof "$DOLBY_APP" 2>/dev/null) || return 0
+    maps=$(grep -E '(org\.lunaris\.dolby|LunarisDolby).*(\.odex|\.vdex|classes\.dex)' "/proc/${pid%% *}/maps" 2>/dev/null) || return 0
+    case "$maps" in *' r-xp '*) echo yes ;; *) echo no ;; esac
+}
+
+# 平时在安装时就编译好了（见 install-app.sh），这里补编译没成的：系统不认识那个选项，或装的时候没编译成。
+# 不编译的话要等手机闲着、充着电系统才做，在那之前打开、切页、滑动都会顿。只占一会儿 CPU，不碰数据。
+# App 有常驻服务，已经在跑的进程要到下次开机才用上。不在这里杀它：系统在后台重新拉起前台服务可能被拒绝，会闪退。要先设置 R
+app_compile() {
+    local now path out result start
+    path=$("$BB" timeout -s TERM -k 1 5 pm path --user 0 "$DOLBY_APP" </dev/null 2>/dev/null | sed -n 's/^package://p' | head -n 1)
+    [ -n "$path" ] || return 0
+    now=$(app_dexopt)
+    case "$now" in
+        speed|everything) return 0 ;;
+        '') [ "$(cat "$R/app-compiled" 2>/dev/null)" != "$path" ] || return 0 ;;   # 查不到状态的系统：同一个 APK 只编译一次
+    esac
+    start=$(date +%s)
+    # 输出要经过管道：system_server 不收模块目录里的文件描述符（同 install-app.sh）
+    out=$("$BB" timeout -s TERM -k 2 240 cmd package compile -m speed -f "$DOLBY_APP" </dev/null 2>&1); result=$?
+    {
+        echo "编译前：${now:-没查到}"
+        echo "用了 $(($(date +%s) - start)) 秒，返回 $result：$(echo "$out" | tail -n 3)"
+        echo "编译后：$(app_dexopt)"
+    } > "$R/app-compile.log"
+    case "$out" in *Success*) echo "$path" > "$R/app-compiled" ;; *) return 1 ;; esac
+}

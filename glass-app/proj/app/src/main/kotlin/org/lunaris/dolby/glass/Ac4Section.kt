@@ -27,21 +27,23 @@ import org.lunaris.dolby.info.InfoClient
 private object Ac4Cfg {
     /** [ims, tune, mc]；后台小程序没响应返回 null。 */
     fun read(): IntArray? = try { AudioDump.parseAc4Cfg(InfoClient.ask("ac4cfg").text) } catch (_: Throwable) { null }
+    /** 上次读到的，再进页面先照它显示 */
+    var last: IntArray? = null
     fun send(cmd: String): Boolean = try { InfoClient.ask(cmd).text?.trim() == "ok" } catch (_: Throwable) { false }
 }
 
 @Composable
 fun Ac4Section() {
-    var cfg by remember { mutableStateOf<IntArray?>(null) }
+    var cfg by remember { mutableStateOf(Ac4Cfg.last) }
     var loaded by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
-        cfg = withContext(Dispatchers.IO) { Ac4Cfg.read() }
+        cfg = withContext(Dispatchers.IO) { Ac4Cfg.read() }.also { Ac4Cfg.last = it }
         loaded = true
     }
     fun send(cmd: String, update: (IntArray) -> Unit) {
-        cfg?.let { val c = it.copyOf(); update(c); cfg = c }
+        cfg?.let { val c = it.copyOf(); update(c); cfg = c; Ac4Cfg.last = c }
         scope.launch { failed = !withContext(Dispatchers.IO) { Ac4Cfg.send(cmd) } }
     }
 

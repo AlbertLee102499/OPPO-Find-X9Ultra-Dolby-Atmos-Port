@@ -8,37 +8,51 @@ import android.media.Spatializer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.lunaris.dolby.R
 
 /**
  * 系统空间音频总开关（设置里那个）。ColorOS 外放时设置里打不开它，这里可以随时开关。
  * 用 Spatializer.setEnabled（系统接口，需要特权权限 MODIFY_DEFAULT_AUDIO_EFFECTS，模块的白名单里给了）。
+ * 这些都要一路问到系统的音频服务，它忙的时候会等：界面先用上次的结果，再到后台线程里问。
  */
 object SpatialControl {
+    @Volatile private var present = false
+    @Volatile private var enabled: Boolean? = null
+    @Volatile var takes = false
+        private set
+
     private fun spatializer(c: Context): Spatializer? =
         (c.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.spatializer
 
-    fun isEnabled(c: Context): Boolean = try { spatializer(c)?.isEnabled == true } catch (_: Throwable) { false }
+    fun isEnabled(c: Context): Boolean = (try { spatializer(c)?.isEnabled == true } catch (_: Throwable) { false }).also { enabled = it }
+
+    /** 上次问到的开关状态；还没问过就现在问一次 */
+    fun lastEnabled(c: Context): Boolean = enabled ?: isEnabled(c)
 
     /** 系统有没有空间音频（没有就不显示开关）。 */
-    fun exists(c: Context): Boolean = try {
+    fun exists(c: Context): Boolean = present || (try {
         spatializer(c)?.immersiveAudioLevel != Spatializer.SPATIALIZER_IMMERSIVE_LEVEL_NONE
-    } catch (_: Throwable) { false }
+    } catch (_: Throwable) { false }).also { present = it }
 
     /**
      * 普通双声道歌曲现在会不会进空间音频（模块打开了“双声道头部追踪”、而且空间音频开着）。
      * 进的话声场由它渲染，杜比的耳机虚拟环绕、声场扩展、空间风格都不起作用；响度平衡和均衡器照常。
      */
-    fun takesStereo(c: Context): Boolean = try {
+    fun takesStereo(c: Context): Boolean = (try {
         spatializer(c)?.let {
             it.isEnabled && it.isAvailable && it.canBeSpatialized(
                 AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build(),
@@ -46,7 +60,7 @@ object SpatialControl {
                     .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build(),
             )
         } == true
-    } catch (_: Throwable) { false }
+    } catch (_: Throwable) { false }).also { takes = it }
 
     /** 成功返回 null，失败返回原因。 */
     fun setEnabled(c: Context, on: Boolean): String? = try {
@@ -63,13 +77,13 @@ object SpatialControl {
 
 /**
  * 戴着耳机时，普通双声道歌曲现在是不是由手机的空间音频渲染声场，见 [SpatialControl.takesStereo]。
- * 页面看得见时每秒看一次；要一路问到系统的音频服务，放在后台线程里，不占界面。
+ * 页面看得见时每秒看一次。
  */
 @Composable
 fun rememberTakesStereo(headphones: Boolean): Boolean {
     val c = LocalContext.current
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    var takes by remember { mutableStateOf(false) }
+    var takes by remember { mutableStateOf(headphones && SpatialControl.takes) }
     LaunchedEffect(lifecycle, headphones) {
         if (!headphones) { takes = false; return@LaunchedEffect }
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
@@ -87,14 +101,19 @@ fun rememberTakesStereo(headphones: Boolean): Boolean {
 fun SpatialSwitchRow(onSpeaker: Boolean, first: Boolean = false) {
     val c = LocalContext.current
     if (remember { !SpatialControl.exists(c) }) return
-    var on by remember { mutableStateOf(SpatialControl.isEnabled(c)) }
+    val scope = rememberCoroutineScope()
+    var on by remember { mutableStateOf(SpatialControl.lastEnabled(c)) }
     var error by remember { mutableStateOf<String?>(null) }
+    val changing = remember { Mutex() }
+    var switching by remember { mutableIntStateOf(0) }   // 正在改：这期间问到的旧状态不算数
     // 只在页面看得见时跟，退到后台、熄屏就停
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             while (true) {
-                on = SpatialControl.isEnabled(c)
+                val before = switching
+                val now = withContext(Dispatchers.IO) { SpatialControl.isEnabled(c) }
+                if (switching == before && before % 2 == 0) on = now
                 delay(1000)
             }
         }
@@ -108,11 +127,23 @@ fun SpatialSwitchRow(onSpeaker: Boolean, first: Boolean = false) {
         stringResource(R.string.spatial_switch_title), subtitle,
         "person.spatialaudio.fill", TileColors.surround, on,
         { want ->
-            // 外放时手动打开：告诉模块的外放保护别再自动关（换到耳机后它会删掉这个标记）
-            val manual = java.io.File(c.filesDir, "spatial_speaker_manual")
-            try { if (onSpeaker && want) manual.createNewFile() else manual.delete() } catch (_: Throwable) {}
-            error = SpatialControl.setEnabled(c, want)
-            on = SpatialControl.isEnabled(c)
+            // 开关先动，系统那边在后台改（它要重新搭一遍音频处理，直接等的话开关的动画会卡住），改完以实际状态为准
+            on = want
+            scope.launch {
+                changing.withLock {
+                    switching++
+                    val now = withContext(Dispatchers.IO) {
+                        // 外放时手动打开：告诉模块的外放保护别再自动关（换到耳机后它会删掉这个标记）
+                        val manual = java.io.File(c.filesDir, "spatial_speaker_manual")
+                        try { if (onSpeaker && want) manual.createNewFile() else manual.delete() } catch (_: Throwable) {}
+                        val why = SpatialControl.setEnabled(c, want)
+                        why to SpatialControl.isEnabled(c)
+                    }
+                    error = now.first
+                    on = now.second
+                    switching++
+                }
+            }
         },
         first = first,
     )

@@ -15,20 +15,19 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.kyant.capsule.ContinuousRoundedRectangle
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.LocalGlassAppearance
@@ -76,18 +75,22 @@ fun ColumnScope.Reveal(visible: Boolean, content: @Composable ColumnScope.() -> 
     }
 }
 
-/** 分组卡片的圆角，和 Glasmio 分组列表一致 */
-private val GroupShape = ContinuousRoundedRectangle(26.dp)
+/**
+ * 分组卡片的圆角，大小和 Glasmio 分组列表一致。
+ * 用标准圆角矩形，不用它那种连续曲率的圆角：那是一条自由曲线，GPU 每帧都要先把它细分或画成遮罩再裁剪，
+ * 屏幕上几十个（卡片、小图标、开关、分段）加起来比画内容还费；标准圆角 GPU 直接就能算，肉眼看不出差别。
+ */
+private val GroupShape = RoundedCornerShape(26.dp)
 
 /**
  * 大卡片用的轻量玻璃：半透明着色让背景颜色透过来，顶上一层淡淡的光泽，边缘一圈渐变亮边当玻璃高光。
  * 完整的液态玻璃（实时取背景、模糊、边缘折射、内阴影）每帧都要在整块卡片上跑着色器，
  * 好几张大卡片一起滚动就会掉帧；背景本身是平滑的光斑，模糊和折射在大面积上几乎看不出来，
- * 所以大卡片用这种画法，开关、分段、按钮、场景块、底栏这些控件还是完整的液态玻璃（iOS 也是这样分的）。
+ * 所以大卡片用这种画法；跟着列表滚的小按钮见 [GlassTile]，浮着的底栏、顶栏和对话框才是完整的液态玻璃（iOS 也是这样分的）。
  * 透明度跟着“玻璃透明度”设置走。
  */
 @Composable
-fun Modifier.glassCard(shape: Shape = GroupShape): Modifier {
+fun Modifier.glassCard(shape: CornerBasedShape = GroupShape): Modifier {
     val dark = GlasmioTheme.colors.isDark
     val diffusion = LocalGlassAppearance.current.resolvedGlassDiffusion
     val fill = if (dark) Color(0xFF1C1C1E).copy(alpha = 0.28f + 0.42f * diffusion)
@@ -96,7 +99,7 @@ fun Modifier.glassCard(shape: Shape = GroupShape): Modifier {
     val rimTop = if (dark) 0.30f else 0.95f
     val rimBottom = if (dark) 0.10f else 0.50f
     return this.drawWithCache {
-        val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+        val r = CornerRadius(shape.topStart.toPx(size, this))
         val sheen = Brush.verticalGradient(
             0f to Color.White.copy(alpha = sheenTop),
             (120.dp.toPx() / size.height.coerceAtLeast(1f)).coerceIn(0.05f, 0.6f) to Color.White.copy(alpha = 0f),
@@ -111,9 +114,9 @@ fun Modifier.glassCard(shape: Shape = GroupShape): Modifier {
         )
         val stroke = Stroke(width = 1.dp.toPx())
         onDrawBehind {
-            drawPath(path, fill)
-            drawPath(path, sheen)
-            drawPath(path, rim, style = stroke)
+            drawRoundRect(fill, cornerRadius = r)
+            drawRoundRect(sheen, cornerRadius = r)
+            drawRoundRect(rim, cornerRadius = r, style = stroke)
         }
     }
 }

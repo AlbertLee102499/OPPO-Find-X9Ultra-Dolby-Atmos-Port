@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,7 +24,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kyant.capsule.ContinuousRoundedRectangle
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.icons.SfIcon
@@ -135,7 +135,7 @@ private fun AppSceneRow(a: AppInfo, scene: String?, first: Boolean, onClick: () 
     GlasmioListRow(
         title = a.appName,
         leading = {
-            if (icon != null) Image(icon, null, Modifier.size(30.dp).clip(ContinuousRoundedRectangle(7.dp)))
+            if (icon != null) Image(icon, null, Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)))
             else IconTile("app.fill", TileColors.leveler)
         },
         trailing = {

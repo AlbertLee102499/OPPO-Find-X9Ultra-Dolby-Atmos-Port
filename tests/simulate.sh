@@ -122,13 +122,27 @@ case "$1" in
   disable-user) [ -e "$ROOT/fail_disable" ] && exit 1; echo disabled > "$ROOT/center" ;;
   enable) echo enabled > "$ROOT/center" ;;
   uninstall) rm -f "$ROOT/app" ;;
+  install) # 真的安装脚本才会走到这里
+    filter=verify
+    case " $* " in *' --dexopt-compiler-filter '*)
+      [ ! -e "$ROOT/old_pm" ] || { printf "Exception occurred while executing 'install':\njava.lang.IllegalArgumentException: Unknown option --dexopt-compiler-filter\n"; exit 255; }
+      [ -e "$ROOT/skip_dexopt" ] || filter=speed ;;
+    esac
+    [ ! -e "$ROOT/conflict" ] || { echo 'Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]'; exit 1; }
+    mkdir -p "$ROOT/data/app/new"; cp "${@: -1}" "$ROOT/data/app/new/base.apk"; echo "$ROOT/data/app/new/base.apk" > "$ROOT/app"
+    echo "      arm64: [status=$filter] [reason=install] [primary-abi]" > "$ROOT/dump.package"
+    echo Success ;;
 esac
+E
+cat > "$W/bin/pidof" <<'E'
+#!/bin/bash
+cat "$ROOT/pid.$1" 2>/dev/null
 E
 cat > "$W/bin/readlink" <<'E'
 #!/bin/bash
 case "$2" in */data/adb/metamodule) cat "$ROOT/metamodule" ;; *) echo "$2" ;; esac
 E
-for c in chown chmod sync; do printf '#!/bin/bash\nexit 0\n' > "$W/bin/$c"; done
+for c in chown chmod sync restorecon; do printf '#!/bin/bash\nexit 0\n' > "$W/bin/$c"; done
 cat > "$W/bin/sleep" <<'E'
 #!/bin/bash
 [ ! -e "$ROOT/on_sleep" ] || bash "$ROOT/on_sleep" "$1"   # 模拟等待期间发生的事
@@ -144,6 +158,14 @@ E
 cat > "$W/bin/dumpsys" <<'E'
 #!/bin/bash
 cat "$ROOT/dump.$1" 2>/dev/null
+E
+cat > "$W/bin/cmd" <<'E'
+#!/bin/bash
+echo "$*" >> "$ROOT/cmdlog"
+[ "$1 $2" = 'package compile' ] || exit 0
+[ -e "$ROOT/fail_compile" ] && { echo 'Failure: dex2oat'; exit 1; }
+[ -e "$ROOT/no_status" ] || echo '      arm64: [status=speed] [reason=cmdline] [primary-abi]' > "$ROOT/dump.package"
+echo Success
 E
 cat > "$W/bin/logcat" <<'E'
 #!/bin/bash
@@ -277,6 +299,8 @@ ok() {
   fi
 }
 good_service() {
+  [ -e "$W/install-app.$no" ] || cp "$D/install-app.sh" "$W/install-app.$no"   # 真的安装脚本留一份
+  real=$W/install-app.$no
   for i in 77 88; do
     mkdir -p "$ROOT/proc/$i"
     echo "$i (x y) S 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1671 0" > "$ROOT/proc/$i/stat"
@@ -286,7 +310,7 @@ good_service() {
     printf 'init.svc_debug_pid.%s=77\nro.boottime.%s=16715137181\n' "$s" "$s" >> "$ROOT/props"
   done
   printf 'sys.boot_completed=1\ninit.svc.mio-dolby-codec=running\ninit.svc_debug_pid.mio-dolby-codec=88\n' >> "$ROOT/props"
-  printf '%s\n' 'echo run >> "$ROOT/installs"' '[ -e "$ROOT/fail_install" ] && exit 1' 'echo "$ROOT/data/app/x/base.apk" > "$ROOT/app"' > "$D/install-app.sh"
+  printf '%s\n' 'echo run >> "$ROOT/installs"' '[ -e "$ROOT/fail_install" ] && exit 1' 'echo "$ROOT/data/app/x/base.apk" > "$ROOT/app"' '[ -s "$ROOT/dump.package" ] || [ -e "$ROOT/no_status" ] || echo "      arm64: [status=verify] [reason=install] [primary-abi]" > "$ROOT/dump.package"' > "$D/install-app.sh"
 }
 
 new; start_boot; early; pfd; gate
@@ -304,8 +328,40 @@ ok '正常开机：打开 AC4 的 7.1.4 开关' 'grep -qx "debug.mio.dolby.ac4mc
 ok '正常开机：AC4 IMS 默认原样双声道并开 2 档调音' 'grep -qx "debug.mio.dolby.ac4ims 0" "$ROOT/setprops" && grep -qx "debug.mio.dolby.ac4tune 2" "$ROOT/setprops" && grep -qx "AC4_TUNE 2" "$D/.runtime/service.log"'
 ok '默认：不停用音效中心' '[ "$(cat "$ROOT/center")" = enabled ] && ! grep -q disable-user "$ROOT/pmlog"'
 ok 'App：稳定后安装并记账' '[ "$(wc -l < "$ROOT/installs")" = 1 ] && [ -e "$D/.runtime/app-installed-by-module" ]'
+compiles() { touch "$ROOT/cmdlog"; grep -cx 'package compile -m speed -f org.lunaris.dolby' "$ROOT/cmdlog"; }
+ok 'App：装好后编译成本机代码，前后状态都记下来' '[ "$(compiles)" = 1 ] && grep -qx "编译前：verify" "$D/.runtime/app-compile.log" && grep -qx "编译后：speed" "$D/.runtime/app-compile.log" && grep -q "返回 0：Success" "$D/.runtime/app-compile.log"'
 start_boot; early; pfd; gate; bash "$D/service.sh"
+ok 'App：编译过就不再编译' '[ "$(compiles)" = 1 ]'
 ok '第二次开机：同样正常，记账还在' 'ours && [ "$(mounts)" = 0 ] && grep -q STABLE "$D/.runtime/service.log" && [ -e "$D/.runtime/app-installed-by-module" ]'
+
+# App 编译的几种意外：编译失败、系统查不到编译状态
+new; start_boot; early; pfd; gate; good_service; touch "$ROOT/fail_compile"; bash "$D/service.sh"
+ok 'App：没编译成不影响别的，照样判定稳定，原因记下来' 'grep -q STABLE "$D/.runtime/service.log" && [ -e "$D/.runtime/app-installed-by-module" ] && grep -q "Failure: dex2oat" "$D/.runtime/app-compile.log" && [ ! -e "$D/.runtime/app-compiled" ]'
+rm -f "$ROOT/fail_compile"; start_boot; early; pfd; gate; bash "$D/service.sh"
+ok 'App：上次没编译成，下次开机再试' '[ "$(compiles)" = 2 ] && grep -qx "编译后：speed" "$D/.runtime/app-compile.log"'
+new; start_boot; early; pfd; gate; good_service; touch "$ROOT/no_status"; bash "$D/service.sh"; start_boot; early; pfd; gate; bash "$D/service.sh"
+ok 'App：查不到编译状态时，同一个 APK 只编译一次' '[ "$(compiles)" = 1 ]'
+echo "$ROOT/data/app/y/base.apk" > "$ROOT/app"; sed -i "s|data/app/x|data/app/y|" "$D/install-app.sh"; start_boot; early; pfd; gate; bash "$D/service.sh"
+ok 'App：换了新的 APK 就重新编译' '[ "$(compiles)" = 2 ]'
+
+# 真的安装脚本：安装时就编译好；系统不认识那个选项时照原来那样装，之后补编译
+app_setup() {
+  new; start_boot; early; pfd; gate; good_service; cp "$real" "$D/install-app.sh"
+  mkdir -p "$D/system/system_ext/priv-app" "$ROOT/data/local/tmp"; echo 新版 > "$D/system/system_ext/priv-app/LunarisDolby.apk"
+}
+app_new() { cmp -s "$D/system/system_ext/priv-app/LunarisDolby.apk" "$ROOT/data/app/new/base.apk"; }
+tries() { grep -c '^install ' "$ROOT/pmlog"; }
+app_setup; bash "$D/service.sh"
+ok 'App：安装时就编译好，不用再单独编译' 'grep -q STABLE "$D/.runtime/service.log" && app_new && [ "$(tries)" = 1 ] && grep -q "^install -r --dexopt-compiler-filter speed --user 0 .*/base.apk$" "$ROOT/pmlog" && grep -qx Success "$D/.runtime/app-install.log" && [ "$(compiles)" = 0 ] && [ -e "$D/.runtime/app-installed-by-module" ]'
+start_boot; early; pfd; gate; bash "$D/service.sh"
+ok 'App：下次开机不重装，也不编译' '[ "$(tries)" = 1 ] && [ "$(compiles)" = 0 ] && grep -q 相同 "$D/.runtime/app-install.log"'
+app_setup; touch "$ROOT/old_pm"; bash "$D/service.sh"
+ok 'App：系统不认识安装时编译的选项，照原来那样装，再补编译' 'app_new && [ "$(tries)" = 2 ] && grep -q "^install -r --user 0 .*/base.apk$" "$ROOT/pmlog" && grep -q "Unknown option" "$D/.runtime/app-install.log" && [ "$(compiles)" = 1 ] && grep -qx "编译后：speed" "$D/.runtime/app-compile.log"'
+app_setup; touch "$ROOT/skip_dexopt"; bash "$D/service.sh"
+ok 'App：系统认识选项但没编译，也会补编译' 'app_new && [ "$(tries)" = 1 ] && [ "$(compiles)" = 1 ]'
+app_setup; touch "$ROOT/conflict"; bash "$D/service.sh"
+ok 'App：签名冲突时停下，不换装法重试，不记账' '! app_new && [ "$(tries)" = 1 ] && grep -q INSTALL_FAILED_UPDATE_INCOMPATIBLE "$D/.runtime/app-install.log" && [ ! -e "$D/.runtime/app-installed-by-module" ] && grep -q STABLE "$D/.runtime/service.log"'
+ok 'App：安装用的临时文件都删掉了' '[ -z "$(ls -A "$ROOT/data/local/tmp")" ]'
 
 # 使用小文件模拟已校验的缓存库，运行真实的挂载、校验、撤回流程。
 game_setup() {
@@ -592,10 +648,55 @@ echo 测试原因 > "$P/blocked"; : > "$P/rebooted"; start_boot; early; snap
 ok 'WebUI：没启用时说明原因，不逐项报错' 'grep -q "^active.no.保护已触发：测试原因" "$W/st" && grep -q "^blocked.测试原因" "$W/st" && ! grep -q "^item.feature" "$W/st"'
 ui unblock; start_boot; early
 ok 'WebUI：解除保护后下次开机恢复' 'bound && [ ! -e "$P/blocked" ] && [ ! -e "$P/rebooted" ]'
-ok 'WebUI：日志各节都在' '[ "$(ui logs | grep -c "^—— ")" = 15 ]'
+ok 'WebUI：日志各节都在' '[ "$(ui logs | grep -c "^—— ")" = 16 ]'
 # 问核心用的那个属性不算
 sums() { (cd "$ROOT" && find . -type f ! -name calls ! -name logcat.args ! -name pmlog ! -name props ! -name setprops -exec sha256sum {} + | sort; grep -v '^debug.mio.dolby.field=' props); }
 ok 'WebUI：看状态、看日志都不改任何文件' 'sums > "$W/before"; ui state > /dev/null; ui logs > /dev/null; sums | cmp - "$W/before"'
+
+# 杜比 App 界面：编译状态和掉帧统计。gfxinfo 的写法照真机，后面每个窗口还会再列一遍
+gfx() { cat <<E
+Applications Graphics Acceleration Info:
+Uptime: 5000 Realtime: 5000
+
+** Graphics info for pid 4321 [org.lunaris.dolby] **
+
+Stats since: 123456789ns
+Total frames rendered: $1
+Janky frames: $2
+Janky frames (legacy): 99 (50.00%)
+50th percentile: 5ms
+90th percentile: 9ms
+99th percentile: 17ms
+Number Missed Vsync: 3
+Number Slow UI thread: 7
+HISTOGRAM: 5ms=900 6ms=10
+50th gpu percentile: 2ms
+99th gpu percentile: 6ms
+GPU HISTOGRAM: 1ms=1
+Pipeline=Skia (Vulkan)
+
+org.lunaris.dolby/org.lunaris.dolby.ui.DolbyActivity/android.view.ViewRootImpl@1
+Total frames rendered: 1
+Janky frames: 1 (100.00%)
+E
+}
+svc; bash "$D/service.sh"; snap
+ok '诊断：App 编译好了，没在运行就没有掉帧统计' 'it feature good "杜比 App 界面" "已编译成本机代码。App 没在运行，没有掉帧统计$"'
+gfx 1234 '56 (4.54%)' > "$ROOT/dump.gfxinfo"; snap; ui logs > "$W/log"
+ok '诊断：App 在运行时给出掉帧数' 'it feature good "杜比 App 界面" "已编译成本机代码。打开以来画了 1234 帧，掉帧 56 (4.54%)$"'
+ok '诊断：日志里有编译记录和掉帧明细，只取整个 App 的那一份' 'grep -qx "编译状态：speed" "$W/log" && grep -qx "编译后：speed" "$W/log" && grep -qx "99th percentile: 17ms" "$W/log" && grep -qx "99th gpu percentile: 6ms" "$W/log" && grep -qx "Number Slow UI thread: 7" "$W/log" && [ "$(grep -c "^Total frames rendered" "$W/log")" = 1 ]'
+echo '      arm64: [status=verify] [reason=install] [primary-abi]' > "$ROOT/dump.package"; gfx 0 '0 (0.00%)' > "$ROOT/dump.gfxinfo"; snap
+ok '诊断：还没编译会指出来' 'it feature bad "杜比 App 界面" "还没编译好（verify）.*自动编译.*重启一次.*App 没在运行"'
+# 正在运行的进程用上没有：看它映射进来的代码
+echo '      arm64: [status=speed] [reason=cmdline] [primary-abi]' > "$ROOT/dump.package"; gfx 1234 '56 (4.54%)' > "$ROOT/dump.gfxinfo"
+echo 4321 > "$ROOT/pid.org.lunaris.dolby"; mkdir -p "$ROOT/proc/4321"
+odex='/data/app/~~a==/org.lunaris.dolby-b==/oat/arm64/base'
+printf '7000-8000 r--p 00000000 fe:38 11      %s.odex (deleted)\n8000-9000 r--s 00000000 fe:38 12      %s.vdex\n9000-a000 r-xp 00000000 fe:38 13      /system/lib64/libc.so\n' "$odex" "$odex" > "$ROOT/proc/4321/maps"; snap; ui logs > "$W/log"
+ok '诊断：编译好了但进程是之前启动的，说明要重启' 'it feature bad "杜比 App 界面" "已编译成本机代码，但正在运行的 App 是编译之前启动的.*重启手机后生效。打开以来画了 1234 帧" && grep -q "^正在运行的 App：是编译之前启动的" "$W/log"'
+printf '8000-9000 r-xp 00200000 fe:38 11      %s.odex\n' "$odex" >> "$ROOT/proc/4321/maps"; snap; ui logs > "$W/log"
+ok '诊断：进程用的是编译好的代码' 'it feature good "杜比 App 界面" "已编译成本机代码。打开以来画了 1234 帧" && grep -q "^正在运行的 App：用的是编译好的代码" "$W/log"'
+rm -f "$ROOT/pid.org.lunaris.dolby" "$ROOT/dump.package"; snap
+ok '诊断：查不到编译状态不算出错' 'it feature off "杜比 App 界面" "没查到编译状态"'
 
 # WebUI 诊断里的虚拟低音、声场扩展：App 存的设置 + 核心的回应
 svc; bash "$D/service.sh"

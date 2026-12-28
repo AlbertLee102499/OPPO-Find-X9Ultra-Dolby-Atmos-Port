@@ -54,17 +54,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
-import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
 import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
 import io.github.neoruaa.glasmio.ui.GlasmioAlertTextField
-import io.github.neoruaa.glasmio.ui.GlasmioButton
-import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
-import io.github.neoruaa.glasmio.ui.GlasmioSlider
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.log10
@@ -88,7 +84,7 @@ private fun freqLabel(hz: Int) = if (hz >= 1000) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun EqualizerPage(vm: EqualizerViewModel, onImportExport: () -> Unit, listState: LazyListState = rememberLazyListState()) {
+fun EqualizerPage(vm: EqualizerViewModel, onImportExport: () -> Unit, listState: LazyListState = rememberPageListState()) {
     val context = LocalContext.current
     val state by vm.uiState.collectAsStateWithLifecycle()
     val appliedAutoEq by vm.currentAppliedAutoEqId.collectAsStateWithLifecycle()
@@ -133,10 +129,9 @@ fun EqualizerPage(vm: EqualizerViewModel, onImportExport: () -> Unit, listState:
             ) {
                 items(ui.presets.size) { i ->
                     val p = ui.presets[i]
-                    GlasmioButton(
+                    GlassChip(
                         onClick = { vm.setPreset(p) },
-                        size = GlasmioButtonSize.Medium,
-                        emphasis = if (i == sel) GlassEmphasis.Prominent else GlassEmphasis.Regular,
+                        prominent = i == sel,
                         modifier = Modifier.glassGlow(CapsuleShape, tint = if (i == sel) TileColors.accent else null).semantics { selected = i == sel },
                     ) {
                         Text(p.name, maxLines = 1)
@@ -155,10 +150,9 @@ fun EqualizerPage(vm: EqualizerViewModel, onImportExport: () -> Unit, listState:
                         leading = { IconTile("lock.fill", TileColors.treble) },
                         showTopSeparator = false,
                     )
-                    GlasmioButton(
+                    GlassChip(
                         onClick = { vm.setBandMode(current.bandMode) },
-                        size = GlasmioButtonSize.Medium,
-                        emphasis = GlassEmphasis.Prominent,
+                        prominent = true,
                         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
                     ) {
                         Text(stringResource(R.string.eq_switch_bands, stringResource(R.string.eq_bands, current.bandMode.bandCount)))
@@ -185,14 +179,14 @@ fun EqualizerPage(vm: EqualizerViewModel, onImportExport: () -> Unit, listState:
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        GlasmioIconButton(onClick = { presetName = TextFieldValue(); newPreset = true }) {
+                        GlassRound(onClick = { presetName = TextFieldValue(); newPreset = true }) {
                             SfIcon("plus", stringResource(R.string.dolby_geq_new_preset), size = 19.dp)
                         }
-                        GlasmioIconButton(onClick = { confirmReset = true }, enabled = editable) {
+                        GlassRound(onClick = { confirmReset = true }, enabled = editable) {
                             SfIcon("arrow.counterclockwise", stringResource(R.string.dolby_geq_reset_gains), size = 19.dp)
                         }
                         if (current.isUserDefined) {
-                            GlasmioIconButton(onClick = { confirmDelete = current }) {
+                            GlassRound(onClick = { confirmDelete = current }) {
                                 SfIcon("trash", stringResource(R.string.dolby_geq_delete_preset), tint = GlasmioTheme.colors.destructive, size = 19.dp)
                             }
                         }
@@ -320,7 +314,7 @@ private fun BandSlider(band: BandGain, editable: Boolean, onCommit: (Int) -> Uni
     ) {
         Text(freqLabel(band.frequency), style = IosTypography.footnote, color = GlasmioTheme.colors.secondaryContent,
             modifier = Modifier.width(44.dp))
-        GlasmioSlider(
+        LiquidSlider(
             value = shown.coerceIn(-15f, 15f),
             onValueChange = { dragging = (it * 2).roundToInt() / 2f },
             valueRange = -15f..15f,

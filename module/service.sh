@@ -200,5 +200,7 @@ if [ -z "$before" ] && [ -z "$(pkg_path android)" ]; then
     exit 0
 fi
 case "$before" in /data/app/*) ;; *) echo "$DOLBY_APP" > "$MARK" ;; esac
-/system/bin/sh "$M/install-app.sh" && exit 0
-case "$(pkg_path "$DOLBY_APP")" in ''|/data/app/*) ;; *) rm -f "$MARK" ;; esac
+/system/bin/sh "$M/install-app.sh" ||
+    case "$(pkg_path "$DOLBY_APP")" in ''|/data/app/*) ;; *) rm -f "$MARK" ;; esac
+app_compile
+exit 0

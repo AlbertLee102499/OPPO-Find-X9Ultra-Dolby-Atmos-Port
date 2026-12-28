@@ -335,7 +335,44 @@ features() {
     if enhance_on; then item feature good 'ColorOS 音乐增强' "${v:-重启后显示状态}（在杜比 App 的“音乐”页设置）"
     else item feature off 'ColorOS 音乐增强' "${v:-已关闭}"; fi
 
+    app_item "$(app_frames)"
+
     echo "oplus$tab$(/system/bin/sh "$M/oplus-center.sh" status)"
+}
+
+# ---- 杜比 App 界面顺不顺：有没有编译成本机代码，系统统计的掉帧 ----
+app_frames() { "$BB" timeout 5 dumpsys gfxinfo "$DOLBY_APP" 2>/dev/null; }   # App 没在运行就没有统计
+app_item() { # app_frames 的结果
+    local st f level=good
+    st=$(app_dexopt)
+    case "$st" in
+        speed|everything) st='已编译成本机代码' ;;
+        speed-profile) st='常用的部分已编译成本机代码' ;;
+        '') st='没查到编译状态'; level=off ;;
+        *) st="还没编译好（$st），界面可能不够顺；开机稳定两三分钟后会自动编译，再重启一次就能用上"; level=bad ;;
+    esac
+    if [ "$level" = good ] && [ "$(app_uses_compiled)" = no ]; then
+        st="$st，但正在运行的 App 是编译之前启动的，还没用上，重启手机后生效"; level=bad
+    fi
+    f=$(printf '%s\n' "$1" | awk -F': *' '
+        /^Total frames rendered/ && n == "" { n = $2 }
+        /^Janky frames:/ && j == "" { j = $2 }
+        END { if (n + 0 > 0) printf "打开以来画了 %d 帧，掉帧 %s", n, j }')
+    item feature "$level" '杜比 App 界面' "$st。${f:-App 没在运行，没有掉帧统计}"
+}
+app_log() { # 日志里的那一节
+    echo "编译状态：$(app_dexopt)"
+    case "$(app_uses_compiled)" in
+        yes) echo '正在运行的 App：用的是编译好的代码' ;;
+        no) echo '正在运行的 App：是编译之前启动的，还没用上' ;;
+        *) echo '正在运行的 App：没在运行，或看不出来' ;;
+    esac
+    cat "$R/app-compile.log" 2>/dev/null || echo '（没有单独编译过：安装时就编译好了，或还没装）'
+    echo "发热等级（0 正常，数字越大系统压得越狠）：$("$BB" timeout 3 dumpsys thermalservice 2>/dev/null | sed -n 's/^Thermal Status: *//p' | head -n 1)"
+    app_frames | awk '
+        /^Total frames rendered/ { if (seen++) exit }
+        /^(Total frames|Janky frames|[0-9]+th (gpu )?percentile|Number |Pipeline)/ { print; n++ }
+        END { if (!n) print "（App 没在运行，没有掉帧统计。先打开 App 滑一会儿，再回来看）" }'
 }
 
 # 每个游戏一行：game 包名 状态
@@ -425,6 +462,7 @@ logs() {
     echo; echo '—— 正在放的声音'; sound_log
     echo; echo '—— 虚拟低音和声场扩展'; field_log
     log '杜比 App 安装' "$R/app-install.log"
+    echo; echo '—— 杜比 App 界面'; app_log
     echo; echo '—— 出错存档'; echo "存放在 $LOGS"
     if [ "$(conf SAVE_LOG)" = 0 ]; then echo '设置为不存'; else tail -n 10 "$LOGS/errors.log" 2>/dev/null || echo '（无记录）'; fi
     echo; echo '—— 近期相关错误'

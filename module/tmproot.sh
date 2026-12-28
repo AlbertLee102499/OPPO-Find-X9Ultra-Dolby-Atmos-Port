@@ -303,7 +303,10 @@ fi
 # ---- 7. 杜比 App ------------------------------------------------------------
 step '7. 杜比 App'
 if do_it; then
-    if [ -r "$M/install-app.sh" ]; then /system/bin/sh "$M/install-app.sh" >/dev/null 2>&1 && say '  已安装/确认' || warn '  安装失败，看 $R/app-install.log'
+    if [ -r "$M/install-app.sh" ]; then
+        say '  安装时会一起编译成本机代码，可能要等一会儿（装过就跳过）'
+        /system/bin/sh "$M/install-app.sh" >/dev/null 2>&1 && say '  已安装/确认' || warn "  安装失败，看 $R/app-install.log"
+        app_compile || warn "  没编译成，不影响使用，界面可能不够顺。看 $R/app-compile.log"
     else say '  （此包未含 App 安装脚本，跳过）'; fi
 else
     say '  会安装杜比 App（已装则跳过）'

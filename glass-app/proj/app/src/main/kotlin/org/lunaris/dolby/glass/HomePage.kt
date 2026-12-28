@@ -16,14 +16,15 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,12 +39,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kyant.capsule.ContinuousRoundedRectangle
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
-import io.github.neoruaa.glasmio.core.LocalGlassColors
-import io.github.neoruaa.glasmio.glass.GlassEmphasis
-import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
@@ -94,7 +91,7 @@ fun HomePage(
     vm: DolbyViewModel,
     onOpenAppearance: () -> Unit,
     onOpenAppProfiles: () -> Unit,
-    listState: LazyListState = rememberLazyListState(),
+    listState: LazyListState = rememberPageListState(),
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     // 显示的场景以加载出的设置为准（settings.currentProfile：读之前已按保存的场景恢复杜比音效）。
@@ -106,6 +103,8 @@ fun HomePage(
     val loadedProfile = (state as? DolbyUiState.Success)?.settings?.currentProfile
     var pickedProfile by remember(loadedProfile) { mutableStateOf<Int?>(null) }
     LaunchedEffect(liveProfile) {
+        // 原 ViewModel 在主线程里读，要问杜比音效十来次；等页面搭完再读，不和它挤在同一帧
+        repeat(4) { withFrameNanos {} }
         DbgLog.i("DolbyGlass", "home: liveProfile=$liveProfile, reload settings")
         vm.loadSettings()
     }
@@ -349,32 +348,30 @@ private fun SceneRow(profile: Int, enabled: Boolean, onPick: (Int) -> Unit) {
             val selected = p.id == profile
             val color = sceneColor(p.id, enabled)
             // 选中的块用场景自己的颜色，和环境光、声场图一致
-            CompositionLocalProvider(LocalGlassColors provides GlasmioTheme.colors.copy(prominentContainer = color.tile)) {
-                GlassSurface(
-                    modifier = Modifier.size(width = 92.dp * scale, height = 92.dp * scale)
-                        .glassGlow(SceneShape, tint = if (selected) color.glow else null, enabled = enabled)
-                        .semantics { this.selected = selected; role = Role.RadioButton },
-                    shape = SceneShape,
-                    emphasis = if (selected) GlassEmphasis.Prominent else GlassEmphasis.Regular,
-                    enabled = enabled,
-                    onClick = { if (!selected) { haptic.tick(); onPick(p.id) } },
-                ) {
-                    val fg = if (selected) Color.White else GlasmioTheme.colors.content
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        SfIcon(p.symbol, null, tint = fg, size = 25.dp * scale)
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            stringResource(p.name), color = fg, maxLines = 1,
-                            style = IosTypography.subheadline.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
-                        )
-                    }
+            GlassTile(
+                onClick = { if (!selected) { haptic.tick(); onPick(p.id) } },
+                modifier = Modifier.size(92.dp * scale)
+                    .glassGlow(SceneShape, tint = if (selected) color.glow else null, enabled = enabled)
+                    .semantics { this.selected = selected; role = Role.RadioButton },
+                shape = SceneShape,
+                prominent = if (selected) color.tile else null,
+                enabled = enabled,
+            ) {
+                val fg = if (selected) Color.White else GlasmioTheme.colors.content
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    SfIcon(p.symbol, null, tint = fg, size = 25.dp * scale)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        stringResource(p.name), color = fg, maxLines = 1,
+                        style = IosTypography.subheadline.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
+                    )
                 }
             }
         }
     }
 }
 
-private val SceneShape = ContinuousRoundedRectangle(24.dp)
+private val SceneShape = RoundedCornerShape(24.dp)
 
 /** 当前输出设备的名字：扬声器，或蓝牙/有线耳机的产品名。 */
 private fun outputDeviceName(context: Context, onSpeaker: Boolean): String {

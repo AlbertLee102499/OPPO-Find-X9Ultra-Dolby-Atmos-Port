@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,12 +46,9 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import com.kyant.capsule.ContinuousRoundedRectangle
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
-import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.icons.SfIcon
-import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -68,17 +66,24 @@ private const val STARTING_MILLIS = 150_000L
 
 private val MusicTint = Color(0xFFFF375F)
 
+/** 上次看到的状态。再进这一页先照它显示，读到新的再换，不用每次都从“正在加载”开始 */
+private object MusicMemo {
+    var state: MusicState? = null
+    var pinned: String? = null
+}
+
 /**
  * “ColorOS 音乐”页：并入模块的“ColorOS 音乐增强”的设置，内容和它原来的 KernelSU 网页一致，界面换成液态玻璃。
  * 上面一个分段切“直通 / 音效”；网页“关于”里的实验室开关并进了直通的通用设置，版本和作者在页尾。
  */
 @Composable
-fun MusicPage(listState: LazyListState = rememberLazyListState()) {
+fun MusicPage(listState: LazyListState = rememberPageListState()) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptic = rememberHaptics()
 
-    var state by remember { mutableStateOf<MusicState?>(null) }
+    var state by remember { mutableStateOf(MusicMemo.state) }
+    var fresh by remember { mutableStateOf(false) }   // 这次进来读到过没有
     // 连不上小程序：null 还没试过；刚开机时它要等系统起来，和真的没在跑分开说
     var offline by remember { mutableStateOf<Int?>(null) }
     // 没改成功时加一，让开关、分段、滑杆弹回实际的值
@@ -87,7 +92,7 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
     val changes = remember { Mutex() }
     var section by rememberSaveable { mutableStateOf(MusicSection.Direct) }
     var picker by remember { mutableStateOf<PickerFor?>(null) }
-    val unfolded = remember { mutableStateOf(setOf<String>()) }
+    val unfolded = remember { mutableStateOf(setOfNotNull(MusicMemo.pinned?.takeIf { it.isNotEmpty() })) }
     var pinned by remember { mutableStateOf<String?>(null) }
 
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
@@ -97,15 +102,19 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
         val r = withContext(Dispatchers.IO) { EnhanceClient.ask("state") }
         if (r == null) {
             offline = if (SystemClock.elapsedRealtime() < STARTING_MILLIS) R.string.music_starting else R.string.music_no_helper
+            if (!fresh) state = null   // 一进来就连不上：不拿旧状态充数
             return false
         }
         offline = null
         val s = MusicState.parse(r.lines)
         state = s
+        MusicMemo.state = s
+        fresh = true
         // 打开页面时正在放的那个播放器排第一、展开
         if (pinned == null) {
             pinned = s.playing.firstNotNullOfOrNull { p -> s.apps.firstOrNull { it.uid != null && it.uid % 100000 == p.uid } }?.name ?: ""
-            pinned?.takeIf { it.isNotEmpty() }?.let { unfolded.value = unfolded.value + it }
+            if (pinned != MusicMemo.pinned) unfolded.value = unfolded.value - setOfNotNull(MusicMemo.pinned) + setOfNotNull(pinned?.takeIf { it.isNotEmpty() })
+            MusicMemo.pinned = pinned
         }
         return true
     }
@@ -193,7 +202,8 @@ fun MusicPage(listState: LazyListState = rememberLazyListState()) {
                 item { SectionHeader(stringResource(R.string.music_players)) }
                 item {
                     // 打开页面时正在放的那个排第一
-                    val ordered = s.apps.sortedBy { if (it.name == pinned) 0 else 1 }
+                    val top = pinned ?: MusicMemo.pinned
+                    val ordered = s.apps.sortedBy { if (it.name == top) 0 else 1 }
                     GlassGroup {
                         ordered.forEachIndexed { i, app ->
                             PlayerRows(
@@ -423,8 +433,7 @@ private fun NowPlayingCard(name: String, p: MusicPlaying) {
                     style = IosTypography.footnote,
                     color = if (direct) Color.White else GlasmioTheme.colors.secondaryContent,
                     modifier = Modifier
-                        .clip(CapsuleShape)
-                        .then(if (direct) Modifier.glassTint(MusicTint) else Modifier.glassTint(GlasmioTheme.colors.separator))
+                        .background(if (direct) MusicTint else GlasmioTheme.colors.separator, CapsuleShape)
                         .padding(horizontal = 10.dp, vertical = 3.dp),
                 )
             },
@@ -432,8 +441,6 @@ private fun NowPlayingCard(name: String, p: MusicPlaying) {
         )
     }
 }
-
-private fun Modifier.glassTint(color: Color): Modifier = this.then(Modifier.background(color))
 
 /** 一个播放器：一行，点开在下面展开走法、音量补偿和移除 */
 @Composable
@@ -598,11 +605,11 @@ private fun RestartRow() {
             title = stringResource(R.string.music_restart_needed),
             leading = { IconTile("arrow.clockwise", TileColors.treble) },
             trailing = {
-                GlasmioButton(
+                GlassChip(
                     onClick = {
                         if (armed) scope.launch(Dispatchers.IO) { EnhanceClient.ask("reboot") } else armed = true
                     },
-                    emphasis = GlassEmphasis.Prominent,
+                    prominent = true,
                 ) {
                     Text(stringResource(if (armed) R.string.music_restart_again else R.string.music_restart))
                 }
@@ -633,7 +640,7 @@ fun AppIcon(name: String, size: Int = 30) {
     }
     val b = icon
     if (b != null) {
-        Image(b, null, Modifier.size(size.dp).clip(ContinuousRoundedRectangle((size * 0.24f).dp)))
+        Image(b, null, Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.24f).dp)))
     } else {
         IconTile("app.fill", TileColors.leveler, size)
     }
