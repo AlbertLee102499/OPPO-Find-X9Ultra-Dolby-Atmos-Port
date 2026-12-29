@@ -148,8 +148,10 @@ fun ambientBase(dark: Boolean): Color = if (UiStyle.music) musicBase(dark) else 
 /**
  * 页面的环境光。页面自己那层和玻璃控件取样的那层要画得一模一样。
  * 默认风格：场景色从顶上照下来，不到半屏就淡完，列表那一片是干净的底色，字好认。
+ * 自己选了背景图就画图。
  */
 private fun DrawScope.drawAmbient(dark: Boolean, music: Boolean, tint: AmbientTint?, page: Size) {
+    if (BackgroundImage.on) { with(BackgroundImage) { drawPhoto(dark, ambientBase(dark), page) }; return }
     if (music) { drawMusicBlobs(dark, page); return }
     drawRect(ambientBase(dark), size = page)
     val glow = tint?.glow?.value ?: return
@@ -183,12 +185,13 @@ private class Ambient(val layer: GraphicsLayer) {
     fun DrawScope.record(base: Color, draw: DrawScope.(Size) -> Unit) {
         val full = this@record.size
         this@Ambient.size = full
+        val scale = if (BackgroundImage.on) 1f else AmbientScale   // 照片有细节，按原大小存
         layer.pivotOffset = Offset.Zero
-        layer.scaleX = 1f / AmbientScale
-        layer.scaleY = 1f / AmbientScale
-        layer.record(IntSize(ceil(full.width * AmbientScale).toInt() + 1, ceil(full.height * AmbientScale).toInt() + 1)) {
+        layer.scaleX = 1f / scale
+        layer.scaleY = 1f / scale
+        layer.record(IntSize(ceil(full.width * scale).toInt() + 1, ceil(full.height * scale).toInt() + 1)) {
             drawRect(base)
-            scale(AmbientScale, Offset.Zero) { draw(full) }
+            scale(scale, Offset.Zero) { draw(full) }
         }
     }
 

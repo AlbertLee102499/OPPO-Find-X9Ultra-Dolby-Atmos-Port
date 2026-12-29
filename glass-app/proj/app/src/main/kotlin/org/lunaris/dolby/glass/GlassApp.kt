@@ -43,6 +43,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import io.github.neoruaa.glasmio.core.GlassAppearance
 import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.core.defaultGlassColors
 import io.github.neoruaa.glasmio.core.glasmioColorScheme
 import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
@@ -59,6 +60,7 @@ private const val ROUTE_MAIN = "main_pager"
 private const val ROUTE_APP_PROFILES = "app_profiles"
 const val ROUTE_IMPORT_EXPORT = "import_export"
 private const val ROUTE_APPEARANCE = "appearance"
+private const val ROUTE_CROP = "background_crop"
 
 /** 底栏的页面和图标；底栏和“外观”里的预览共用。图标用实心的，和系统标签栏一致 */
 enum class Tab(val symbol: String) {
@@ -72,7 +74,7 @@ enum class Tab(val symbol: String) {
 @Composable
 fun DolbyGlassApp(dolbyVm: DolbyViewModel, eqVm: EqualizerViewModel, dark: Boolean) {
     val context = LocalContext.current
-    val prefs = remember { DockPrefs.load(context.applicationContext); GlassPrefs(context.applicationContext) }
+    val prefs = remember { DockPrefs.load(context.applicationContext); BackgroundImage.load(context.applicationContext); GlassPrefs(context.applicationContext) }
     var transparency by remember { mutableIntStateOf(prefs.transparency) }
     val glow = remember { GlowState(context.applicationContext) }
     // Apple Music 风格：主色换成 Apple Music 红（标签栏选中、滑杆、勾选、选中的场景块都跟着变）
@@ -80,6 +82,8 @@ fun DolbyGlassApp(dolbyVm: DolbyViewModel, eqVm: EqualizerViewModel, dark: Boole
     GlasmioTheme(
         isDark = dark,
         colorScheme = remember(dark, accent) { glasmioColorScheme(dark, accent) },
+        // 背景是照片时，次要文字加深一点：照片上哪里亮哪里暗说不准
+        colors = defaultGlassColors(dark, accent).let { if (BackgroundImage.on) it.copy(secondaryContent = it.content.copy(alpha = 0.75f)) else it },
         appearance = GlassAppearance(glassDiffusion = GlassPrefs.diffusion(transparency)),
     ) {
         // 环境光跟着当前场景走；杜比关着时是中性的灰
@@ -87,7 +91,7 @@ fun DolbyGlassApp(dolbyVm: DolbyViewModel, eqVm: EqualizerViewModel, dark: Boole
         val tint = rememberAmbientTint(ui?.settings?.currentProfile ?: 0, ui?.settings?.enabled ?: true)
         CompositionLocalProvider(LocalGlow provides glow, LocalAmbientTint provides tint) {
             val nav = rememberNavController()
-            AmbientClockDriver(UiStyle.music)   // 放在各页外面：推入“外观”页时背景接着流动
+            AmbientClockDriver(UiStyle.music && !BackgroundImage.on)   // 放在各页外面：推入“外观”页时背景接着流动
             // 进子页面像 iOS 的推入：新页从右边滑进来，底下那页往左让开三分之一并稍微变暗；返回时反过来。
             // 系统返回手势（预测性返回）拖动时，同一套动画跟着手指走。
             val push = tween<IntOffset>(IosMotion.PUSH_MILLIS, easing = IosMotion.pushEasing)
@@ -111,9 +115,11 @@ fun DolbyGlassApp(dolbyVm: DolbyViewModel, eqVm: EqualizerViewModel, dark: Boole
                         transparency = transparency,
                         onTransparencyChange = { transparency = it },
                         onTransparencyCommit = { prefs.transparency = transparency },
+                        onCrop = { nav.navigate(ROUTE_CROP) { launchSingleTop = true } },
                         onBack = { nav.popBackStack() },
                     )
                 }
+                composable(ROUTE_CROP) { BackgroundCropPage(onDone = { nav.popBackStack(ROUTE_CROP, inclusive = true) }) }
                 composable(ROUTE_APP_PROFILES) {
                     AppProfilesPage(vm = viewModel(), onBack = { nav.popBackStack() })
                 }
@@ -133,7 +139,7 @@ fun OldTheme(dark: Boolean, content: @Composable () -> Unit) {
 
 /**
  * 标签栏随滚动收起展开（iOS 26 / Apple Music 的做法）：往下翻内容时收成左下角一个小圆钮，
- * 往上翻、拉到顶、点小圆钮、换页时展开。滚动时背景暂停流动，帧留给列表和玻璃。
+ * 往上翻、拉到顶、点小圆钮、换页时展开。“外观”里可以关掉，关了就一直展开。滚动时背景暂停流动，帧留给列表和玻璃。
  */
 private class TabBarMinimizer(
     private val scope: kotlinx.coroutines.CoroutineScope,
@@ -143,7 +149,7 @@ private class TabBarMinimizer(
     private var acc = 0f
 
     fun expand() = animate(0f)
-    private fun minimize() = animate(1f)
+    private fun minimize() { if (DockPrefs.minimize) animate(1f) }
     private fun animate(target: Float) {
         if (progress.targetValue == target) return
         scope.launch { progress.animateTo(target, IosMotion.snappy(0.001f)) }
@@ -210,6 +216,8 @@ private fun MainShell(
     val compact = remember { androidx.compose.animation.core.Animatable(0f) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val minimizer = remember(scope, density) { TabBarMinimizer(scope, compact, with(density) { 28.dp.toPx() }) }
+
+    LaunchedEffect(DockPrefs.minimize) { if (!DockPrefs.minimize) minimizer.expand() }
 
     fun select(t: Tab) {
         if (t != tab) {

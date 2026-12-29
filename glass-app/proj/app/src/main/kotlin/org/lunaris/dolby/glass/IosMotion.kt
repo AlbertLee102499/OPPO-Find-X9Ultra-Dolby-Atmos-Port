@@ -93,8 +93,10 @@ private val GroupShape = RoundedCornerShape(26.dp)
 fun Modifier.glassCard(shape: CornerBasedShape = GroupShape): Modifier {
     val dark = GlasmioTheme.colors.isDark
     val diffusion = LocalGlassAppearance.current.resolvedGlassDiffusion
-    val fill = if (dark) Color(0xFF1C1C1E).copy(alpha = 0.28f + 0.42f * diffusion)
-        else Color.White.copy(alpha = 0.30f + 0.45f * diffusion)
+    // 背景是照片时卡片至少有六成实：里面的字压在照片上也要看得清
+    val least = if (BackgroundImage.on) 0.60f else 0f
+    val fill = if (dark) Color(0xFF1C1C1E).copy(alpha = (0.28f + 0.42f * diffusion).coerceAtLeast(least))
+        else Color.White.copy(alpha = (0.30f + 0.45f * diffusion).coerceAtLeast(least))
     val sheenTop = if (dark) 0.06f else 0.28f
     val rimTop = if (dark) 0.30f else 0.95f
     val rimBottom = if (dark) 0.10f else 0.50f

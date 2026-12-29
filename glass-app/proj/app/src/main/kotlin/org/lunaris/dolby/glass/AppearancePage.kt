@@ -40,12 +40,18 @@ fun AppearancePage(
     transparency: Int,
     onTransparencyChange: (Int) -> Unit,
     onTransparencyCommit: () -> Unit,
+    onCrop: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val haptic = rememberHaptics()
     SubPage(title = stringResource(R.string.glass_appearance), onBack = onBack) {
         item { GlassGroup { UiStyleGlassRows() } }
+
+        item { SectionHeader(stringResource(R.string.bg_section)) }
+        item { GlassGroup { BackgroundRows(onCrop) } }
+        item { Footer(stringResource(if (BackgroundImage.on) R.string.bg_hint_on else R.string.bg_hint)) }
+        if (BackgroundImage.on) item { DestructiveRow(stringResource(R.string.bg_remove)) { BackgroundImage.remove(context) } }
 
         item { SectionHeader(stringResource(R.string.appearance_glass)) }
         item {
@@ -102,6 +108,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.dockItems(context: an
                 stringResource(R.string.dock_lift), "${DockPrefs.lift} dp", DockPrefs.lift, DockPrefs.MAX_LIFT, null, null,
                 { DockPrefs.lift = it }, { DockPrefs.commit(context) },
             )
+            SwitchRow(
+                stringResource(R.string.dock_minimize), stringResource(R.string.dock_minimize_hint), "arrow.down.right.and.arrow.up.left",
+                TileColors.apps, DockPrefs.minimize, { DockPrefs.minimize = it; DockPrefs.commit(context) },
+            )
             ActionRow(
                 stringResource(R.string.dock_reset), "arrow.counterclockwise", { DockPrefs.reset(context) },
                 tint = TileColors.leveler, enabled = !DockPrefs.isDefault,
@@ -112,7 +122,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.dockItems(context: an
 
 /** 名字和数值一行，下面是滑杆；[low]、[high] 写在两头，说明往哪边拖是什么 */
 @Composable
-private fun LookSlider(
+fun LookSlider(
     title: String, shown: String, value: Int, max: Int, low: String?, high: String?,
     onChange: (Int) -> Unit, onDone: () -> Unit, first: Boolean = false,
 ) {
