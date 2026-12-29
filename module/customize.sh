@@ -20,6 +20,24 @@ problem=$(mount_problem)
 [ -d /metadata ] || abort '没有 /metadata 分区'
 
 sha() { set -- $(sha256sum "$1" 2>/dev/null); echo "$1"; }
+# 系统里已有同名库：说清楚是谁放的、该怎么办，再停下
+lib_abort() { # 目标路径 包里的文件
+    f=${1##*/}; mods=; gone=
+    for d in /data/adb/modules/*/; do
+        [ -d "$d" ] || continue
+        n=${d%/}; n=${n##*/}; mods="$mods $n"
+        [ "$n" != "$ID" ] && [ -n "$(find "$d" -name "$f" 2>/dev/null | head -n 1)" ] || continue
+        # 停用或标记卸载后没重启，文件还挂着
+        if [ -e "$d/disable" ] || [ -e "$d/remove" ]; then gone=$n; continue; fi
+        abort "系统里已有同名库，来自模块 $n：$1。两套杜比不能同时装：请在 KernelSU 里卸载 $n，重启后再装本模块"
+    done
+    [ -z "$gone" ] || abort "系统里已有同名库，来自模块 $gone：$1。它已停用或卸载，但要重启才会撤掉：请重启后再装本模块"
+    ui_print "- 已装的模块：${mods:- 无}"
+    if cmp -s "$1" "$MODPATH/$2"; then
+        abort "系统里已有同名库：$1。内容和本模块的相同，多半是卸载后没重启留下的：请重启后再装。重启后还这样，把这份日志发给作者"
+    fi
+    abort "系统里已有同名库：$1（$(sha "$1" | cut -c1-12)），没找到是哪个模块放的。请卸载其他杜比模块，重启后再装；还这样就把这份日志发给作者"
+}
 # 解码器的库直接放进 /system_ext/lib64，系统里不能已有同名文件（本模块自己放的除外）
 rules=
 if is_nomount; then rules=$("$NM_DIR/bin/nm" rule list 2>/dev/null); fi
@@ -27,10 +45,10 @@ while IFS="$tab" read -r source target size label; do
     case "$target" in /system_ext/lib64/*/*) continue ;; /system_ext/lib64/*) ;; *) continue ;; esac
     [ -e "$target" ] || continue
     if is_nomount; then
-        echo "$rules" | grep -qF "$target -> /data/adb/modules/$ID/" || abort "系统里已有同名库：$target"
+        echo "$rules" | grep -qF "$target -> /data/adb/modules/$ID/" || lib_abort "$target" "$source"
     else
         # 其他元模块：已装本模块时读到的就是本模块的文件
-        cmp -s "$target" "/data/adb/modules/$ID/$source" || abort "系统里已有同名库：$target"
+        cmp -s "$target" "/data/adb/modules/$ID/$source" || lib_abort "$target" "$source"
     fi
 done < "$MODPATH/files.tsv"
 # 已装本模块时读到的是替换后的内容，也算正常

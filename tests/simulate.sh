@@ -1314,6 +1314,21 @@ rm -rf "$N"; mkdir -p "$ROOT/data/adb/modules/dolby_pjz110_nm"; flash; rm -rf "$
 ok '还装着测试版：拒绝刷入' 'grep -q "ABORT 请先卸载之前的测试版" "$ROOT/flash.log"'
 rm -rf "$N"; echo stock1 > "$ROOT/$MAN1"; other_meta; flash
 ok '其他元模块：可以刷入并提示' '! grep -q ABORT "$ROOT/flash.log" && grep -q "元模块：其他元模块" "$ROOT/flash.log" && grep -q "不是 NoMount" "$ROOT/flash.log"'
+# 系统里已有同名库：说清楚是谁放的
+LIB=android.hardware.media.c2-V1-ndk_dolby.so; SL64="$ROOT/system_ext/lib64"; X="$ROOT/data/adb/modules/other_dolby"
+row=$(grep "^system/system_ext/lib64/$LIB" "$ROOT/pkg/files.tsv" | cut -f1); cp "$ROOT/pkg/customize.sh" "$ROOT/cust.bak"
+sed -i "s# /system_ext/lib64/# $ROOT/system_ext/lib64/#g; s#;; /system_ext/lib64/#;; $ROOT/system_ext/lib64/#g" "$ROOT/pkg/customize.sh"
+mkdir -p "$SL64" "$D/${row%/*}"; cp "$ROOT/pkg/$row" "$SL64/$LIB"; cp "$ROOT/pkg/$row" "$D/$row"; rm -rf "$N"; flash
+ok '同名库：是本模块自己的，照常更新' '[ -n "$row" ] && ! grep -q ABORT "$ROOT/flash.log"'
+mv "$D/$row" "$ROOT/own.bak"; rm -rf "$N"; flash
+ok '同名库：内容和本模块相同但没有来源，提示重启' 'grep -q "ABORT 系统里已有同名库：.*$LIB。内容和本模块的相同.*请重启后再装" "$ROOT/flash.log" && grep -q "已装的模块：.*meta_x" "$ROOT/flash.log"'
+echo other > "$SL64/$LIB"; rm -rf "$N"; flash
+ok '同名库：找不到来源，列出已装模块' 'grep -q "ABORT 系统里已有同名库：.*没找到是哪个模块" "$ROOT/flash.log" && grep -q "已装的模块：.*meta_x" "$ROOT/flash.log"'
+mkdir -p "$X/system/system_ext/lib64"; cp "$SL64/$LIB" "$X/system/system_ext/lib64/"; rm -rf "$N"; flash
+ok '同名库：别的模块放的，点名并请卸载' 'grep -q "ABORT 系统里已有同名库，来自模块 other_dolby：.*卸载 other_dolby，重启后再装" "$ROOT/flash.log"'
+touch "$X/remove"; rm -rf "$N"; flash
+ok '同名库：那个模块已卸载但没重启，请重启' 'grep -q "ABORT 系统里已有同名库，来自模块 other_dolby：.*请重启后再装" "$ROOT/flash.log" && ! grep -q "请在 KernelSU 里卸载" "$ROOT/flash.log"'
+rm -rf "$X"; rm -f "$SL64/$LIB"; mv "$ROOT/own.bak" "$D/$row"; cp "$ROOT/cust.bak" "$ROOT/pkg/customize.sh"
 rm -rf "$N"; touch "$ROOT/data/adb/modules/meta_x/disable"; flash
 ok '其他元模块已停用：拒绝刷入' 'grep -q "ABORT 元模块不可用：元模块已停用" "$ROOT/flash.log"'
 rm -rf "$N"; rm -f "$ROOT/metamodule"; flash
