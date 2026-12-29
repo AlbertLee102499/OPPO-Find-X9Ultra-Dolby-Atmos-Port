@@ -1,0 +1,6 @@
+id=dolby_cleanup
+name=杜比模块清理（Find X9 Ultra）
+version=1.0
+versionCode=1
+author=Albet_Lee
+description=清掉杜比全景声模块（dolby_pjz110_fix）的全部残留。只运行一次，不会留在模块列表里。

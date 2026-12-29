@@ -8,7 +8,7 @@ fi
 SECONDS=0
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
-ZIP=$(ls -t "$HERE"/dist/*.zip | head -1)
+ZIP=$(ls -t "$HERE"/dist/dolby_x9ultra-*.zip | head -1)
 echo "测试 ${ZIP##*/}"
 pass=0
 fail=0

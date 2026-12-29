@@ -54,6 +54,14 @@
 - **玩游戏的**：重启后在杜比 App 的“高级 → 游戏全景声”里确认游戏在名单里。
 - **没生效时**：在 KernelSU 里打开模块页面看原因，反馈时附上“日志”页复制的全部内容。
 
+## 装不上或出问题：清理残留
+
+在 KernelSU 里刷 `dolby_cleanup-1.0.zip`，重启，等一两分钟再重装模块。它会清掉本模块的文件、杜比 App（含 App 里的设置）、早期启动文件、存档和杜比数据库，并恢复由本模块关掉的音效中心和空间音频。
+
+- 显示“安装失败”是正常的，它只负责清理，不会装成模块。
+- 清理前的情况和旧日志会存到“下载”目录，报错时可以发来。
+- 别的模块带着杜比文件时只点名，不会动它，要自己卸载。
+
 ## 构建
 
 模块（需要 Python 3、Android NDK/clang）：
@@ -61,6 +69,8 @@
 ```sh
 python3 build.py              # 产物在 dist/
 bash tests/simulate.sh        # 安装和开机流程的模拟测试
+python3 cleaner/build.py      # 打包清理包
+bash tests/cleanup.sh         # 清理包的模拟测试
 python3 tests/test_swdap.py   # 杜比音效核心的内存检查（需要 pip install unicorn）
 python3 tests/test_leveler.py # 响度平衡五档的实测（另需 numpy、scipy）
 python3 tests/test_wide.py    # 声场扩展、虚拟低音、横屏环绕、空间风格的实测
