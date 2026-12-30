@@ -17,7 +17,8 @@
 #     - AudioFlinger（/system/lib64/libaudioflinger.so）只在 ro.oplus.audio.effect.type 等于 dolby 时
 #       才让混音线程用游戏音效：把读这个开关的三处 b.ne 改成 nop。不改属性，免得别的地方跟着变。
 #     游戏音效本身（vendor 里的库和音效配置）由模块平时就加载，只有上面三样按档位挂。
-# 拿手机上的原厂文件改这几个字节，再用 NoMount 的路径规则让系统读到改好的文件。规则只在内存里，重启就没了。
+# 拿手机上的原厂文件改这几个字节，再让系统读到改好的文件：NoMount 用它的路径规则，
+# 其他元模块用 bind 挂载（要等元模块加载完，所以在 post-mount.sh 里做；新增的 libgameextimpl.so 由元模块加载）。重启就没了。
 # 应用进程都从 zygote 分出来，zygote 一启动就加载了 libwilhelm，所以必须在 post-fs-data（zygote 之前）设好；
 # audioserver 也在这之后才启动。
 # 用法：atmosgame.sh        按设置设一次（开机时由 post-fs-data.sh 调用）
@@ -25,7 +26,7 @@
 #       atmosgame.sh status 输出 "atmosgame <设置> <现在>"
 M=${0%/*}
 . "$M/common.sh"
-NM="$NM_DIR/bin/nm"
+NM="$(nm_dir)/bin/nm"
 L=/system/lib64/libwilhelm.so
 STOCK_SHA=c08c48db4a1dff28c0c254fe6343d62593b59f640449eefb219bb8380db2e270   # PJZ110 原厂（17.0.1.202 与 17.0.2.300 相同）
 OUT_SHA1=cfe814813c1f979687bef715d812fb0517d1f02a615319a279151783b83b8d65    # 两处都改
@@ -91,7 +92,7 @@ sync_games() {
     return "$rc"
 }
 if [ "$1" = games ]; then
-    if timeout 3 "$NM" rule list | grep -qxF "$GX -> $GX_FILE"; then echo 'GAMES all'; exit 0; fi
+    if timeout 3 "$NM" rule list | grep -qxF "$GX -> $GX_FILE" || { ! is_nomount && [ "$(sha "$GX")" = "$GX_SHA" ]; }; then echo 'GAMES all'; exit 0; fi
     # 档位 3 本次开机没挂上（设置不同、保护触发、系统库变了）：只存名单，下次开机再放行
     if ! timeout 3 "$NM" rule list | grep -qxF "$GX -> $GX_FILE [UID: $NM_SYS_UID]"; then echo 'GAMES later'; exit 0; fi
     sync_games || { echo 'GAMES fail'; exit 1; }
@@ -146,12 +147,15 @@ if [ "$v" = 3 ]; then
     eval "af_stock=\$AF_STOCK_$n af_out=\$AF_OUT_$n"
     make "$AF" "$af_stock" "$AOUT" "$af_out" "1352804:$NOP" "1364172:$NOP" "1383612:$NOP" || fail "$(why $? '系统 AudioFlinger 库')"
     [ "$(sha "$GX_FILE")" = "$GX_SHA" ] || fail '模块里的 libgameextimpl.so 不对'
-    [ ! -e "$GX" ] || fail '系统已有 libgameextimpl.so，不覆盖'
-    mount_rule "$AF" "$AOUT" "$af_out" || fail 'AudioFlinger 规则没挂上'
-    mount_rule "$GX" "$GX_FILE" "$GX_SHA" || { del "$AF"; fail 'libgameextimpl 规则没挂上'; }
+    # 已经在的，只认本模块放进 system/ 由元模块加载的那份
+    gx=$(sha "$GX")
+    [ ! -e "$GX" ] || [ "$gx" = "$GX_SHA" ] || fail '系统已有 libgameextimpl.so，不覆盖'
+    [ -e "$GX" ] || is_nomount || fail '元模块没有加载 libgameextimpl.so，重装一次模块再重启试试'
+    mount_rule "$AF" "$AOUT" "$af_out" || fail 'AudioFlinger 没换上'
+    [ "$gx" = "$GX_SHA" ] || mount_rule "$GX" "$GX_FILE" "$GX_SHA" || { del "$AF"; fail 'libgameextimpl 规则没挂上'; }
     sync_games || { del "$AF" "$GX"; fail '游戏放行失败'; }
 fi
 # zygote64 预加载 libwilhelm.so，子进程继承其 VMA。限制 UID 后，普通应用查找会触发
 # d_drop() 摘除共享 dentry，导致 /proc/*/maps 显示 (deleted)，故此处保持全局规则。
-mount_rule "$L" "$OUT" "$want" global || { del "$AF" "$GX"; fail 'OpenSL ES 规则没挂上'; }
+mount_rule "$L" "$OUT" "$want" global || { del "$AF" "$GX"; fail 'OpenSL ES 没换上'; }
 echo "ATMOS_GAME $v ok"

@@ -101,6 +101,9 @@ SMALI = [
      r'    iget-boolean v3, p0, ' + REPO + r';->volumeLevelerSupported:Z\n\n'
      r'    invoke-static {v0, v1, p1, v2, v3}, Lorg/lunaris/dolby/fix/SceneFix;->apply(Lorg/lunaris/dolby/audio/DolbyAudioEffect;Landroid/content/Context;IZZ)V\n\n'
      r'    return-void\n'),
+    # 同一个音效只有优先级最高的 App 能改。原来是 100，被别的音效 App 占住时，均衡器这些设置全都写不进去，也没有提示
+    ('org/lunaris/dolby/data/DolbyRepository.smali', ' createDolbyEffect()',
+     r'const/16 (v\d+), 0x64\n', r'const/16 \1, 0x2710\n'),
     # 响度平衡五档换成 LevelerTuning（原来的问题见 app/src/org/lunaris/dolby/fix/LevelerTuning.java 的说明）
     ('org/lunaris/dolby/data/DolbyRepository.smali', ' applyVolumeLevelerTuning(II)V',
      r'\.registers 7\n[\s\S]*',

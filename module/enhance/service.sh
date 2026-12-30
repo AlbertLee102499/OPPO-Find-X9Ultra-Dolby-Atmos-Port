@@ -41,7 +41,7 @@ failed=0
 core_failed=0
 
 if ! policy_nomount_ready; then
-    STATUS="NoMount不可用，请检查元模块"
+    STATUS="换不了系统文件，请检查元模块"
     policy_log "Diagnostic: NoMount disabled or API unavailable"
 elif [ -n "$boot_id" ] && [ "$prepared_boot" = "$boot_id" ] && [ "$completed_boot" = "$boot_id" ] && [ -s "$state/manifest" ]; then
     # Late service can start before system_server is available.

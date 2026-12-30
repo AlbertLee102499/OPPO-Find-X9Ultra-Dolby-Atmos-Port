@@ -12,7 +12,7 @@ umask 022
 mkdir -p "$MODDIR/.policy_state" || exit 1
 boot_id=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
 [ -n "$boot_id" ] || exit 1
-policy_nomount_ready || { echo 'ColorOS 音乐增强：直通要用 NoMount 元模块，这次跳过'; exit 0; }
+policy_nomount_ready || { echo 'ColorOS 音乐增强：现在换不了系统文件，直通这次跳过'; exit 0; }
 real_audio_pid() { pidof audioserver 2>/dev/null | awk '{print $1}'; }
 # 马上就要重启 audioserver：这一刻不算“已经在跑”
 direct_audio_pid() { :; }

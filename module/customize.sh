@@ -196,7 +196,7 @@ set_perm_recursive "$MODPATH" 0 0 0755 0644
 while IFS="$tab" read -r source mode label; do
     set_perm "$MODPATH/$source" 0 0 "$mode" "$label"
 done < "$MODPATH/labels.tsv"
-for f in "$MODPATH"/*.sh "$MODPATH"/early/*.sh "$MODPATH/audioinfo" "$MODPATH/atmosprobe"; do set_perm "$f" 0 0 0755; done
+for f in "$MODPATH"/*.sh "$MODPATH"/early/*.sh "$MODPATH/audioinfo" "$MODPATH/atmosprobe" "$MODPATH/bindmap/bin/nm"; do set_perm "$f" 0 0 0755; done
 
 P=$(pick_preinit_dir)
 [ ! -L "$P" ] || abort '早期目录是链接，已停止'
@@ -243,14 +243,19 @@ if [ -f "$games" ]; then cp "$games" "$MODPATH/games.list" || abort '保留游�
 else
     for g in $(dolby_games); do echo "$g" >> "$MODPATH/games.list" && games_auto=$((games_auto+1)); done
 fi
-# 默认不加载，由 post-fs-data.sh 决定怎么加载
-touch "$MODPATH/skip_mount" || abort '无法禁止全局加载'
+# NoMount：默认不加载，由 post-fs-data.sh 决定怎么加载。
+# 其他元模块不能留这个标记：官方的 meta-overlayfs 只在安装时把文件复制进自己的镜像，见到它就整个跳过，开机后一个文件都没有
+if is_nomount; then touch "$MODPATH/skip_mount" || abort '无法禁止全局加载'
+else gx_place || abort '准备加载文件失败'; fi
 [ ! -d "/data/adb/modules/$ID/.runtime" ] || cp -a "/data/adb/modules/$ID/.runtime" "$MODPATH/"
 rm -f "$MODPATH/.runtime/player.off"
 
 ui_print "- 已适配 $model 当前系统，元模块：$(meta_name)"
 if is_nomount && ! nm_scoped; then ui_print '- NoMount 低于 2.4.0：能用，但模块文件对所有应用可见；更新 NoMount 后只给系统进程看'; fi
-is_nomount || ui_print '- 不是 NoMount：两个系统清单开机后会保留挂载，能被检测软件看到'
+is_nomount || {
+    ui_print '- 不是 NoMount：功能一样，用挂载的方式换文件，元模块漏掉的由本模块自己补；挂载能被检测软件看到'
+    ui_print '  以后换了元模块，要重新安装一次本模块'
+}
 ui_print '- 开机失败一次，下次会自动停用'
 ui_print '- 系统更新后会自动停用，重新安装即可'
 ui_print '- 重启进桌面后，可在 KernelSU 里打开本模块的页面，查看状态和日志、添加游戏'
@@ -287,7 +292,8 @@ else
         ui_print '  只对名单里的游戏放行：在杜比 App 的“游戏全景声”或模块页面里添加，重开游戏生效'
         [ "$games_auto" = 0 ] || ui_print "  已自动加入 $games_auto 个带杜比插件的游戏"
     fi
-    ui_print '  （别在 NoMount 里排除游戏，否则游戏看不到本模块）'
+    if is_nomount; then ui_print '  （别在 NoMount 里排除游戏，否则游戏看不到本模块）'
+    else ui_print '  （游戏里打不开全景声时，在 KernelSU 里把这个游戏的“卸载模块”关掉）'; fi
 fi
 # ---- ColorOS 音乐增强（Andrea-lyz 的独立模块 4.3.0，并入 enhance/）--------------------------
 # 设置按这个顺序找：本模块上一版的 enhance/、独立模块 coloros_music_enhance、更早的 SaltMusicEnhance。
@@ -346,7 +352,7 @@ else
     )
     case "$en" in
         broken) abort 'ColorOS 音乐增强的脚本不完整，安装包可能损坏' ;;
-        nomount) ui_print '- ColorOS 音乐增强要用 NoMount 元模块，当前不可用：这部分不生效，杜比照常' ;;
+        nomount) ui_print '- ColorOS 音乐增强：现在换不了系统文件，这部分可能不生效，杜比照常' ;;
         packages) ui_print '- ColorOS 音乐增强：enhance/packages.txt 有写错的行，音效名单这部分开机时会报错' ;;
         direct_off) ui_print '- ColorOS 音乐增强：音效名单照常；88.2kHz 直通设置为关闭' ;;
         direct_unsupported) ui_print '- ColorOS 音乐增强：系统音频策略库和适配的版本不同，直通不改，音效名单照常' ;;

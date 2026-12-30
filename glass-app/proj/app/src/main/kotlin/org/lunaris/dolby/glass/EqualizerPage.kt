@@ -95,6 +95,23 @@ fun EqualizerPage(vm: EqualizerViewModel, onImportExport: () -> Unit, listState:
     var confirmDelete by remember { mutableStateOf<EqualizerPreset?>(null) }
 
     LaunchedEffect(Unit) { vm.initAutoEq(context) }
+    // 点过的预设：写进去没有要读回来才知道。没写进去就再试一次，还不行就把原因摆出来，不能让人觉得“点了没反应”
+    val latest by rememberUpdatedState(state)
+    var tapped by remember { mutableStateOf<EqualizerPreset?>(null) }
+    var before by remember { mutableStateOf(emptyList<BandGain>()) }
+    var taps by remember { mutableStateOf(0) }
+    var failure by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(Unit) { failure = EqDoctor.blocked(context) }
+    LaunchedEffect(taps) {
+        val want = tapped ?: return@LaunchedEffect
+        val old = before
+        fun ok() = (latest as? EqualizerUiState.Success)?.let { !EqDoctor.ignored(it, want, old) } == true
+        kotlinx.coroutines.delay(600)
+        if (!ok()) { DbgLog.w("DolbyGlass", "eq: preset ${want.name} not applied, retry"); vm.setPreset(want); kotlinx.coroutines.delay(900) }
+        failure = if (ok()) null else EqDoctor.blocked(context) ?: R.string.eq_fail_busy
+        DbgLog.i("DolbyGlass", "eq: preset ${want.name} applied=${ok()}")
+    }
+    val choose: (EqualizerPreset) -> Unit = { before = (latest as? EqualizerUiState.Success)?.bandGains.orEmpty(); tapped = it; taps++; vm.setPreset(it) }
     var showAutoEq by remember { mutableStateOf(false) }
     var appliedName by remember { mutableStateOf<String?>(null) }
     val autoEqNames = rememberAutoEqNames(vm)
@@ -110,16 +127,22 @@ fun EqualizerPage(vm: EqualizerViewModel, onImportExport: () -> Unit, listState:
     ) {
         val ui = state as? EqualizerUiState.Success
         if (ui == null) {
-            item { LoadingText(stringResource(R.string.loading)) }
+            // 读取出错时原来一直停在“正在加载”
+            val error = state as? EqualizerUiState.Error
+            if (error == null) item { LoadingText(stringResource(R.string.loading)) }
+            else item { EqFailure(stringResource(failure ?: R.string.eq_fail_read) + "\n" + error.message) { vm.loadEqualizer() } }
             return@DolbyPage
         }
+        failure?.let { why -> item(key = "eqFailure") { EqFailure(stringResource(why)) { val t = tapped; if (t != null) choose(t) else { failure = EqDoctor.blocked(context); vm.loadEqualizer() } } } }
         val editable = vm.canEditCurrentPreset()
         val current = ui.currentPreset
 
         // 预设：一行横向滑动，自动滚到当前那个
         item {
             val rowState = rememberLazyListState()
-            val sel = ui.presets.indexOfFirst { it.name == current.name }
+            // 几个预设的增益一样时，按增益只认得出排在前面的那个：刚点的那个也对得上，就算它
+            val sel = tapped?.takeIf { EqDoctor.applied(ui, it) }?.let { t -> ui.presets.indexOfFirst { it.name == t.name } }?.takeIf { it >= 0 }
+                ?: ui.presets.indexOfFirst { it.name == current.name }
             LaunchedEffect(sel) { if (sel >= 0) rowState.animateScrollToItem((sel - 1).coerceAtLeast(0)) }
             LazyRow(
                 state = rowState,
@@ -130,7 +153,7 @@ fun EqualizerPage(vm: EqualizerViewModel, onImportExport: () -> Unit, listState:
                 items(ui.presets.size) { i ->
                     val p = ui.presets[i]
                     GlassChip(
-                        onClick = { vm.setPreset(p) },
+                        onClick = { choose(p) },
                         prominent = i == sel,
                         modifier = Modifier.glassGlow(CapsuleShape, tint = if (i == sel) TileColors.accent else null).semantics { selected = i == sel },
                     ) {
@@ -300,6 +323,22 @@ fun EqualizerPage(vm: EqualizerViewModel, onImportExport: () -> Unit, listState:
         onApplied = { appliedName = it.name; showAutoEq = false; vm.updateSearchQuery("") },
         onDismiss = { showAutoEq = false; vm.updateSearchQuery("") },
     )
+}
+
+/** 均衡器写不进杜比、或读不出来：说清原因，给一个重试 */
+@Composable
+private fun EqFailure(why: String, onRetry: () -> Unit) {
+    GlassGroup {
+        GlasmioListRow(
+            title = stringResource(R.string.eq_fail_title),
+            subtitle = why,
+            leading = { IconTile("exclamationmark.triangle.fill", TileColors.treble) },
+            showTopSeparator = false,
+        )
+        GlassChip(onClick = onRetry, prominent = true, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
+            Text(stringResource(R.string.eq_fail_retry))
+        }
+    }
 }
 
 /** 滑杆模式的一行：频率、滑杆、当前增益。拖动时只改显示，松手才写入。 */

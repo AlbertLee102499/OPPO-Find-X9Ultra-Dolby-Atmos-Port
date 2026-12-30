@@ -130,6 +130,7 @@ policy_version() {
 }
 
 policy_is_mounted() {
+    [ -z "$POLICY_BIND" ] || return 1
     [ -r "${2:-/proc/self/mountinfo}" ] || return 2
     POLICY_MOUNT_TARGET="$1" awk '
     function decode(value,    result, i, token, c) {

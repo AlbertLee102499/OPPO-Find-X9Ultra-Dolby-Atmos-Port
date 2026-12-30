@@ -23,6 +23,7 @@ if [ -z "$(getprop init.svc.mio-dolby-early)" ] && [ ! -e "$M/disable" ] && [ -z
         chcon "$label" "$M/$source" || bad=$((bad+1))
     done < "$M/files.tsv"
     rm -f "$M/skip_mount"
+    gx_place
     echo "LATE_LOAD 临时 root：交给元模块加载 label_failures=$bad"
     exit 0
 fi
@@ -65,6 +66,7 @@ if nm_scoped; then
 else
     rm -f "$M/skip_mount"
 fi
+gx_place || echo 'GX 放不进 system/'
 # 双声道进空间音频：库替换了才打开系统开关；开关不写进系统，重启后按设置重来
 if [ "$(conf STEREO_SPAT)" != 0 ] && grep -q '/libOplusSpatializerAidl\.so	' "$M/files.tsv"; then
     rp=/data/adb/ksu/bin/resetprop
@@ -74,4 +76,5 @@ if [ "$(conf STEREO_SPAT)" != 0 ] && grep -q '/libOplusSpatializerAidl\.so	' "$M
 fi
 echo "LOAD label_failures=$bad"
 # 游戏杜比全景声：系统 OpenSL ES 库要在 zygote 启动前换好（见 atmosgame.sh）
-/system/bin/sh "$M/atmosgame.sh" | tail -n 1
+# 其他元模块：现在挂的话会被它随后的挂载盖住，等它加载完再换（post-mount.sh，同样在 zygote 之前）
+if is_nomount; then /system/bin/sh "$M/atmosgame.sh" | tail -n 1; else echo 'ATMOS_GAME 等元模块加载完再换'; fi

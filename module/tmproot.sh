@@ -55,6 +55,7 @@ detect_backend() {
         BACKEND=nm; return
     fi
     BACKEND=bind; pick_nsenter || true
+    export DOLBY_BIND=1   # hrir.sh、atmosgame.sh、音乐增强跟着用挂载的方式
 }
 # 把一个文件替换到目标位置：sub 目标 源文件
 sub() {
@@ -147,6 +148,8 @@ done < "$VT"
 # ---- 2. 主替换文件（音效配置、杜比音效库、soundfx 等）：nm 规则 -------------------
 step '2. 音效文件（配置 / 杜比音效库 / soundfx）'
 good=0; miss=0; done_n=0; nonexist=0
+# 普通挂载不能新增文件：先让 fill.sh 把缺的用 overlayfs 叠上去
+if do_it && [ "$BACKEND" = bind ]; then gx_place; /system/bin/sh "$M/fill.sh" 2>&1 | tail -n 3 | sed 's/^/  /'; fi
 while IFS="$tab" read -r source target size label; do
     [ -n "$target" ] || continue
     [ -e "$M/$source" ] || { warn "模块缺文件：$source"; miss=$((miss+1)); continue; }
@@ -165,7 +168,7 @@ while IFS="$tab" read -r source target size label; do
 done < "$M/files.tsv"
 if do_it; then say "  已在位 $good，新替换 $done_n，失败/缺失 $miss"
 else say "  已在位 $good，待替换 $done_n，缺失 $miss"; fi
-[ "$nonexist" = 0 ] || warn "有 $nonexist 个是系统里原本没有的新文件，普通挂载加不上，要靠元模块（$(meta_name)）加载"
+[ "$nonexist" = 0 ] || warn "有 $nonexist 个是系统里原本没有的新文件，叠加目录也没成功，要靠元模块（$(meta_name)）加载"
 # 杜比解码服务都不在，后面的都白做：如实报错
 if do_it && ! cmp -s "$M/system/system_ext/bin/hw/dolbycodecservice" /system_ext/bin/hw/dolbycodecservice; then
     die "杜比的文件没有加载上（元模块 $(meta_name) 这次没加载本模块的文件）。请确认元模块正常、本模块没被排除，再重启试试"
@@ -236,7 +239,7 @@ restart_svc() { # 服务名：先 ctl.restart，不行就直接杀，init 会拉
 if do_it; then
     # 杜比服务先起，音频 HAL 重启时就能连上
     start_daemons
-    # ColorOS 音乐增强的直通：两个音频策略库要在 audioserver 重启前挂好（只能用 NoMount 路径规则）
+    # ColorOS 音乐增强的直通：两个音频策略库要在 audioserver 重启前挂好
     if enhance_on; then /system/bin/sh "$M/enhance_late.sh" 2>&1 | tail -n 1 | sed 's/^/  /'; fi
     sleep 1
     for s in vendor.audio-hal-aidl audioserver; do restart_svc "$s"; done
@@ -267,11 +270,7 @@ if do_it; then
         t=$(conf_tune AC4_TUNE); [ -n "$t" ] || t=2; setprop debug.mio.dolby.ac4tune "$t"
         say "  AC4 多声道属性已设（ac4mc=12）"
     fi
-    if [ "$BACKEND" = nm ]; then
-        /system/bin/sh "$M/hrir.sh" | tail -n 1 | sed 's/^/  头部模型：/'
-    else
-        say '  头部模型：跳过（换头部模型要 NoMount 路径规则，普通 bind 模式暂不支持；用原厂头部模型）'
-    fi
+    /system/bin/sh "$M/hrir.sh" | tail -n 1 | sed 's/^/  头部模型：/'
     svc_start mio-dolby-spat once /system/bin/sh "$M/spat.sh"
     svc_known mio-dolby-crash && setprop ctl.start mio-dolby-crash 2>/dev/null
     svc_known mio-dolby-log && setprop ctl.start mio-dolby-log 2>/dev/null
@@ -286,9 +285,7 @@ fi
 
 # ---- 6. 游戏杜比全景声（可选，要重启 zygote）---------------------------------
 step '6. 游戏杜比全景声'
-if [ "$GAME" = game ] && [ "$BACKEND" != nm ]; then
-    warn '游戏杜比全景声要换系统库（atmosgame.sh 用 NoMount 路径规则），普通 bind 模式暂不支持，跳过'
-elif [ "$GAME" = game ]; then
+if [ "$GAME" = game ]; then
     if do_it; then
         /system/bin/sh "$M/atmosgame.sh" | tail -n 1 | sed 's/^/  /'
         warn '重启 zygote（界面会软重启一次）'

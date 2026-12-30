@@ -1,7 +1,19 @@
 #!/system/bin/sh
 # shellcheck shell=sh
-# NoMount owns VFS delivery. Never fall back to a real mount.
-POLICY_NOMOUNT_MODULE=${POLICY_NOMOUNT_MODULE:-/data/adb/modules/nomount}
+# NoMount owns VFS delivery. Dolby port: with any other metamodule, the bundled stand-in for nm
+# (same commands, bind mounts of single files) takes its place. Only our own mounts count as rules then;
+# whether something else is mounted on a target is not asked, that is how those metamodules work.
+# A mounted file in /data cannot be replaced by the system: a new policy from the cloud waits until this module is off.
+POLICY_BIND=
+if [ -z "$POLICY_NOMOUNT_MODULE" ]; then
+    POLICY_NOMOUNT_MODULE=/data/adb/modules/nomount
+    if [ -x "${MODDIR%/*}/bindmap/bin/nm" ] &&
+        { [ -n "$DOLBY_BIND" ] || [ "$(readlink -f /data/adb/metamodule 2>/dev/null)" != "$POLICY_NOMOUNT_MODULE" ]; }; then
+        POLICY_NOMOUNT_MODULE="${MODDIR%/*}/bindmap"
+        POLICY_NOMOUNT_DATA="$POLICY_NOMOUNT_MODULE"
+        POLICY_BIND=1
+    fi
+fi
 POLICY_NOMOUNT_DATA=${POLICY_NOMOUNT_DATA:-/data/adb/nomount}
 
 policy_nomount_ready() {

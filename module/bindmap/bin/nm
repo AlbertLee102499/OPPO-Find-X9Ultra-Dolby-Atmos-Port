@@ -1,0 +1,64 @@
+#!/system/bin/sh
+# NoMount 的 nm 的替身，给其他元模块用：命令写法、输出格式和 nm 一样，底下是普通的 bind 挂载。
+# 这样换头部模型、游戏全景声、ColorOS 音乐增强的脚本不用分两套写法。
+# 和 nm 不同的地方：
+#   - 只能替换已经有的文件，不能新增（新增的文件放在模块的 system/ 里由元模块加载，漏了的由 fill.sh 补）；
+#   - 不分应用：--uid-range 当成对所有进程生效，--uid（单独放行某个应用）没有意义，直接算成功；
+#   - 只认、只撤脚本自己挂的。别人的挂载不碰；元模块从本模块的 system/ 挂出来的也不碰（magic mount 类就是逐个文件挂的）。
+M=${0%/bindmap/bin/nm}
+. "$M/common.sh" || exit 1
+enter_init_ns "$@"
+MODS=/data/adb/modules/$ID/
+mark=/adb/modules/$ID/   # mountinfo 里记的是文件在 data 分区里的路径
+
+list() {
+    awk -v mark="$mark" -v base="$MODS" '{
+        i = index($4, mark)
+        if (!i) next
+        r = substr($4, i + length(mark)); sub(/\/\/deleted$/, "", r)
+        if (r !~ /^system\//) print $5 " -> " base r
+    }' /proc/1/mountinfo
+}
+# 盖在最上面的那层是不是本模块挂的；是就输出对应的文件
+top() {
+    awk -v t="$1" -v mark="$mark" -v base="$MODS" '
+        $5 == t { i = index($4, mark); r = i ? substr($4, i + length(mark)) : ""; sub(/\/\/deleted$/, "", r) }
+        END { if (r != "" && r !~ /^system\//) print base r }' /proc/1/mountinfo
+}
+del() {
+    local n=0
+    while [ -n "$(top "$1")" ]; do
+        [ "$n" -lt 8 ] || return 1
+        umount "$1" 2>/dev/null || umount -l "$1" || return 1
+        n=$((n+1))
+    done
+}
+add() {
+    local now label
+    [ -f "$1" ] && [ -f "$2" ] || return 1
+    now=$(top "$1")
+    [ "$now" != "$2" ] || return 0
+    [ -z "$now" ] || del "$1" || return 1
+    # 挂上以后看到的是我们这个文件的标签，要和原文件一样，系统进程才读得到
+    label=$(stat -c %C "$1") && chcon "$label" "$2" || return 1
+    mount -o bind "$2" "$1"
+}
+
+case "$1 $2" in
+    'version '*) echo 'bind'; exit 0 ;;
+    'rule list') list; exit ;;
+    'rule add'|'rule del') op=$2; shift 2 ;;
+    *) exit 2 ;;
+esac
+case "$1" in
+    --uid-range) shift 2 ;;
+    --uid) exit 0 ;;
+esac
+[ "$#" -gt 0 ] || exit 2
+rc=0
+if [ "$op" = del ]; then
+    for t; do del "$t" || rc=1; done
+else
+    while [ "$#" -ge 2 ]; do add "$1" "$2" || exit 1; shift 2; done
+fi
+exit "$rc"

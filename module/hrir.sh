@@ -4,11 +4,11 @@
 #
 # 空间音频从 /odm/etc/spatializer/SPAT_AUDIOX_ROOMMODEL_{MUSIC,MOVIE}.bin 读头部模型，只在耳机连上、音效新建时读一次。
 # 做法：拿手机上的原厂文件，只把其中直达声 HRIR 那一段（0x10010 起 256008 字节）换成模块里的 SADIE / FABIAN 数据，
-# 早期反射、混响、查表都不动；再用 NoMount 的路径规则让上面两个路径读到拼好的文件。
-# 规则只在内存里，重启就没了；开机时 service.sh 会按设置再设一次。不改系统文件，不挂载。
+# 早期反射、混响、查表都不动；再让上面两个路径读到拼好的文件：
+# NoMount 用它的路径规则，其他元模块用 bind 挂载。重启就没了；开机时 service.sh 会按设置再设一次。不改系统文件。
 M=${0%/*}
 . "$M/common.sh"
-NM="$NM_DIR/bin/nm"
+NM="$(nm_dir)/bin/nm"
 D=/odm/etc/spatializer
 STOCK_SHA=8564c14bb98b2adc7ad1e30d5b894afb19c31c50e2e4a520adb650abd70beb13   # PJZ110 原厂房间模型（17.0.1.202 与 17.0.2.300 相同）
 OUT_SHA1=109f3ebc2a8c7457b8563f0763d8654b2040eb670949e96cb16b1cf89705595e      # 拼好的 D1
@@ -53,6 +53,6 @@ chmod 644 "$out"
 chcon u:object_r:vendor_configs_file:s0 "$out" || fail '设标签失败'
 nm_add_system "$music" "$out" "$movie" "$out" || {
     nm_remove "$music" "$movie"
-    fail 'NoMount 规则没加上'
+    fail '没换上'
 }
 echo "HRIR $v ok"

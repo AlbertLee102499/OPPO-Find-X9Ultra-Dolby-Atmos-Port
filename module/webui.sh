@@ -335,6 +335,7 @@ features() {
     if enhance_on; then item feature good 'ColorOS 音乐增强' "${v:-重启后显示状态}（在杜比 App 的“音乐”页设置）"
     else item feature off 'ColorOS 音乐增强' "${v:-已关闭}"; fi
 
+    eq_item
     app_item "$(app_frames)"
 
     echo "oplus$tab$(/system/bin/sh "$M/oplus-center.sh" status)"
@@ -360,6 +361,28 @@ app_item() { # app_frames 的结果
         END { if (n + 0 > 0) printf "打开以来画了 %d 帧，掉帧 %s", n, j }')
     item feature "$level" '杜比 App 界面' "$st。${f:-App 没在运行，没有掉帧统计}"
 }
+# 均衡器、低音这些设置能不能写进杜比：要用系统的隐藏接口，只有系统应用能用；系统应用的身份来自模块加载的那份 APK
+eq_item() {
+    local flags
+    flags=$("$BB" timeout 5 dumpsys package "$DOLBY_APP" 2>/dev/null | sed -n 's/^ *\(pkgF\|f\)lags=\[\(.*\)\].*/\2/p' | head -n 1)
+    case " $flags " in
+        '  ') item feature off '杜比 App 控制杜比' '没查到 App，可能还没安装' ;;
+        *' SYSTEM '*) item feature good '杜比 App 控制杜比' '正常，均衡器等设置能写进去' ;;
+        *) item feature bad '杜比 App 控制杜比' '系统没把 App 当成系统应用，均衡器等设置都写不进去：重启手机；还不行就重装模块' ;;
+    esac
+}
+eq_log() { # 日志里的那一节：各场景存的均衡器，谁在控制杜比音效（Ctrl 是 yes 的那个）
+    local p v
+    echo "段数 $(pref dolby_prefs dolby_band_mode)"
+    for p in 0 1 2 3 4 5 6; do
+        v=$(pref "profile_$p" dolby_preset); [ -z "$v" ] || echo "场景 $p $(scene_name "$p")：$v"
+    done
+    "$BB" timeout 5 dumpsys media.audio_flinger 2>/dev/null | awk '
+        /[Ee]ffect ID|Effect [0-9]+/ { if (show) print block; block = ""; show = 0 }
+        length(block) < 1500 { block = block $0 "\n" }
+        tolower($0) ~ /9d4921da|dolby|dap/ { show = 1 }
+        END { if (show) print block }' | head -n 60
+}
 app_log() { # 日志里的那一节
     echo "编译状态：$(app_dexopt)"
     case "$(app_uses_compiled)" in
@@ -379,13 +402,15 @@ app_log() { # 日志里的那一节
 #   ok 已放行   excluded 在 NoMount 里被排除，看不到模块   missing 没安装   closed 还没放行
 games() {
     local rules
-    rules=$("$NM_DIR/bin/nm" rule list 2>/dev/null)
+    rules=$("$(nm_dir)/bin/nm" rule list 2>/dev/null)
     {
         awk '{ sub(/\r$/, "") } NF == 1 && $1 !~ /^#/ { print "G", $1 }' "$G" 2>/dev/null
         awk '{ print "P", $1, $2 }' /data/system/packages.list 2>/dev/null
         echo "$rules" | grep -q "^[^ ]* -> $GX_FILE\$" && echo A
+        # 其他元模块：和模块的其他文件一起加载，所有应用都看得到
+        is_nomount || { cmp -s "/${GX_SRC#system/}" "$GX_FILE" && echo A; }
         echo "$rules" | sed -n "s|^.* -> $GX_FILE \[UID: \([0-9][0-9]*\)\]\$|R \1|p"
-        "$NM_DIR/bin/nm" uid list 2>/dev/null | grep -oE '[0-9]+' | sed 's/^/X /'
+        is_nomount && "$NM_DIR/bin/nm" uid list 2>/dev/null | grep -oE '[0-9]+' | sed 's/^/X /'
     } | awk '
         $1 == "G" && !seen[$2]++ { list[++n] = $2 }
         $1 == "P" { uid[$2] = $3 }
@@ -422,7 +447,11 @@ state() {
     if [ -n "$problem" ]; then item run bad 元模块 "$(meta_name)：$problem"
     elif nm_scoped; then item run good 元模块 "$(meta_name) 正常，模块文件只给系统进程看"
     elif is_nomount; then item run good 元模块 "$(meta_name) 正常。更新到 2.4.0 后，模块文件可以只给系统进程看"
-    else item run good 元模块 "$(meta_name) 正常"; fi
+    else
+        last=$(grep '^FILL ' "$R/fill.log" 2>/dev/null | tail -n 1)
+        case "$last" in 'FILL 元'*) last="；${last#FILL }" ;; *) last= ;; esac
+        item run good 元模块 "$(meta_name) 正常$last"
+    fi
     if is_active; then
         # service.sh 开机时重写这份日志；还没有结论就是还在观察
         last=$(grep -E '^(STABLE|UNSTABLE|LATE OK)' "$R/service.log" 2>/dev/null | tail -n 1)
@@ -451,6 +480,7 @@ logs() {
     log 早期检查 "$P/early.log"
     log 启动前检查 "$P/gate.log"
     log 文件加载 "$R/post-fs-data.log"
+    [ ! -s "$R/fill.log" ] || log 补上元模块漏掉的文件 "$R/fill.log"
     log '音乐增强的开机准备（开机后的秒数，正常不到 1 秒）' "$R/post-mount.log"
     log 稳定检查 "$R/service.log"
     [ ! -s "$R/tmproot.log" ] || log '临时 root 补应用' "$R/tmproot.log"
@@ -462,6 +492,7 @@ logs() {
     echo; echo '—— 正在放的声音'; sound_log
     echo; echo '—— 虚拟低音和声场扩展'; field_log
     log '杜比 App 安装' "$R/app-install.log"
+    echo; echo '—— 均衡器'; eq_log
     echo; echo '—— 杜比 App 界面'; app_log
     echo; echo '—— 出错存档'; echo "存放在 $LOGS"
     if [ "$(conf SAVE_LOG)" = 0 ]; then echo '设置为不存'; else tail -n 10 "$LOGS/errors.log" 2>/dev/null || echo '（无记录）'; fi

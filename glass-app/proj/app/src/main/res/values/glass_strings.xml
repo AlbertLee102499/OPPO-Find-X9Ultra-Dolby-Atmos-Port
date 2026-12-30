@@ -48,7 +48,7 @@
     <string name="hrir_ku100_desc">KU100 (SADIE II D1). A studio dummy head: natural and open, with clear front and back</string>
     <string name="hrir_kemar_desc">KEMAR (SADIE II D2), recommended. Average adult build, the smoothest as you turn</string>
     <string name="hrir_fabian_desc">FABIAN. Cast from a real head: truer up and down, slightly dark near 8 kHz. Non-commercial use only</string>
-    <string name="hrir_footer">Changes the direct sound only; the room stays. Reconnect the headphones afterwards. Needs NoMount.</string>
+    <string name="hrir_footer">Changes the direct sound only; the room stays. Reconnect the headphones afterwards.</string>
     <string name="hrir_changed">Switched: disconnect and reconnect your headphones to apply</string>
     <string name="hrir_not_applied">Not applied yet (see the module\'s page in KernelSU). Reboot, or pick it again</string>
     <string name="hrir_failed">Switch failed, still on the previous setting. The module\'s page in KernelSU shows why (e.g. this phone\'s stock room model is not adapted yet)</string>
@@ -94,7 +94,7 @@
     <string name="game_section">Game Atmos</string>
     <string name="game_title">Dolby Atmos in games</string>
     <string name="game_on">Active for the games below</string>
-    <string name="game_on_all">Active for every game: this metamodule cannot limit it to a list (NoMount 2.4.0 can)</string>
+    <string name="game_on_all">Active for every game, whatever the list says. If one can’t use it, turn off “Umount modules” for it in KernelSU</string>
     <string name="game_on_other">Active for every game, the list is not used</string>
     <string name="game_off">Off in the module’s config.conf (ATMOS_GAME=0)</string>
     <string name="game_not_active">Not active since this boot. %1$s</string>
@@ -220,4 +220,10 @@
     <string name="bg_move_down">Move frame down</string>
     <string name="dock_minimize">Minimize on scroll down</string>
     <string name="dock_minimize_hint">Shrinks to a round button at the bottom left. Tap it to expand.</string>
+    <string name="eq_fail_title">The equalizer didn’t change</string>
+    <string name="eq_fail_retry">Try again</string>
+    <string name="eq_fail_not_system">The system doesn’t treat this app as a system app, so it can’t control Dolby. The module probably didn’t load: restart the phone, then check its page in KernelSU.</string>
+    <string name="eq_fail_no_dolby">The system has no Dolby effect, so the module isn’t active. Check its page in KernelSU for the reason.</string>
+    <string name="eq_fail_busy">Dolby didn’t take the setting. Another audio effect app may be holding it. Close other effect apps and try again, or restart the phone.</string>
+    <string name="eq_fail_read">Can’t read the current Dolby settings.</string>
 </resources>

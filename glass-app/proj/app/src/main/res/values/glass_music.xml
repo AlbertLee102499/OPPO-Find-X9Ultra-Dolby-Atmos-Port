@@ -5,7 +5,7 @@
     <string name="music_master">ColorOS Music Enhance</string>
     <string name="music_master_off">Off. Turn on and restart to use direct output and the music-effect list</string>
     <string name="music_solo_running">The standalone module is still installed, so this built-in copy stays idle. Uninstall it and restart</string>
-    <string name="music_need_nomount">Needs the NoMount metamodule, which is not available</string>
+    <string name="music_need_nomount">The metamodule isn’t working, so system files can’t be replaced</string>
     <string name="music_status_after_reboot">Status shows after a restart</string>
     <string name="music_no_helper">Can’t reach the module’s background helper; retrying. If this stays, make sure the Dolby module is enabled in KernelSU and restart</string>
     <string name="music_change_failed">Not changed. See enhance.log in the module folder</string>

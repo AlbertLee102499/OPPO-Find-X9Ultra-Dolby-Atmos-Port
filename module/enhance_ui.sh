@@ -32,7 +32,8 @@ if [ "$1" = state ]; then
     on=0; enhance_on && on=1
     printf 'running=%s\n' "$on"
     if enhance_pending; then echo masterpending=1; else echo masterpending=0; fi
-    if [ -x /data/adb/modules/nomount/bin/nm ] && [ ! -e /data/adb/modules/nomount/disable ]; then echo nomount=1; else echo nomount=0; fi
+    # nomount=0：现在换不了系统文件。不是 NoMount 时用模块自带的挂载方式，也算能用
+    if (MODDIR="$EN"; . "$EN/common/nomount.sh" && policy_nomount_ready) 2>/dev/null; then echo nomount=1; else echo nomount=0; fi
 fi
 out=$(/system/bin/sh "$EN/common/webui.sh" "$@" 2>&1)
 rc=$?

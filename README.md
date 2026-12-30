@@ -2,7 +2,7 @@
 
 给 **OPPO Find X9 Ultra（PMA110 / PMA120）· ColorOS 17 · KernelSU** 用的杜比模块：全景声解码、杜比音效、液态玻璃界面的 App，并入 ColorOS 音乐增强。
 
-当前版本：`2.1.0`，更新记录见 [CHANGELOG.md](CHANGELOG.md)。从 2.0.0 起，本项目独立更新，版本号自己编；1.7.0 及以前跟随 [dolby-pjz110-fix](https://github.com/Andrea-lyz/dolby-pjz110-fix)，来源见[最后一节](#来源和许可)。
+当前版本：`2.1.1`，更新记录见 [CHANGELOG.md](CHANGELOG.md)。从 2.0.0 起，本项目独立更新，版本号自己编；1.7.0 及以前跟随 [dolby-pjz110-fix](https://github.com/Andrea-lyz/dolby-pjz110-fix)，来源见[最后一节](#来源和许可)。
 
 ## 功能
 
@@ -20,7 +20,7 @@
 - **横屏环绕**（外放，试验）：横拿手机、正对着听时更宽，人声不变
 - 低音、高音、中音、对白增强，智能均衡器；图形均衡器 10 / 15 / 20 段，AutoEQ 有 8000 多个耳机配置
 
-**ColorOS 音乐增强**（[4.3.0](https://github.com/Andrea-lyz/ColorOS-Audio-Policy-Patcher-Enhancer)，需要 NoMount）
+**ColorOS 音乐增强**（[4.3.0](https://github.com/Andrea-lyz/ColorOS-Audio-Policy-Patcher-Enhancer)）
 - 88.2 kHz 起直通，可按播放器指定，带音量补偿
 - 让选中的音乐应用用上系统音乐音效和空间音频
 - 高精度重采样、Tidal 24 位输出
@@ -48,7 +48,7 @@
 
 ## 安装和更新
 
-从 [Releases](../../releases) 下载模块 zip，在 KernelSU 里安装（推荐 NoMount 2.4.0 或更新），重启。
+从 [Releases](../../releases) 下载模块 zip，在 KernelSU 里安装，重启。要先装一个元模块：NoMount、meta-overlayfs、Hybrid Mount、Magic Mount、Mountify 等都可以，推荐 NoMount 2.4.0 或更新（不留挂载，文件只给系统进程看）。以后换了元模块，要重新安装一次本模块。
 
 - **从旧版更新**：直接覆盖安装，设置都保留。模块 ID 没有变（`dolby_pjz110_fix`），KernelSU 里也会照常提示更新。它和 dolby-pjz110-fix 共用这个 ID，两个只能装一个。
 - **玩游戏的**：重启后在杜比 App 的“高级 → 游戏全景声”里确认游戏在名单里。

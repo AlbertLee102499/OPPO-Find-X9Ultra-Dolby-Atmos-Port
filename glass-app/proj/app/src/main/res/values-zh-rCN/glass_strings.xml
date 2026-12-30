@@ -48,7 +48,7 @@
     <string name="hrir_ku100_desc">KU100（SADIE II D1）。录音棚常用的人工头，音色自然通透，前后分得清</string>
     <string name="hrir_kemar_desc">KEMAR（SADIE II D2），推荐。按成年人平均体型做的，转头时声像最平滑</string>
     <string name="hrir_fabian_desc">FABIAN。按真人头型取模，上下方向更像真人，8 kHz 附近稍暗；仅限非商业使用</string>
-    <string name="hrir_footer">只换直达声，房间感不变。换完断开耳机再连上。需要 NoMount。</string>
+    <string name="hrir_footer">只换直达声，房间感不变。换完断开耳机再连上。</string>
     <string name="hrir_changed">已切换：断开再连上耳机后生效</string>
     <string name="hrir_not_applied">设置还没生效（原因见 KernelSU 里本模块页面的“头部模型”），重启手机或再选一次</string>
     <string name="hrir_failed">没切成功，仍是之前的设置；原因见 KernelSU 里本模块的页面（例如这台手机的原厂房间模型还没适配）</string>
@@ -94,7 +94,7 @@
     <string name="game_section">游戏全景声</string>
     <string name="game_title">游戏杜比全景声</string>
     <string name="game_on">已生效，对下面的游戏放行</string>
-    <string name="game_on_all">已生效。现在的元模块不分应用，所有游戏都能打开；NoMount 更新到 2.4.0 后才按名单放行</string>
+    <string name="game_on_all">已生效，所有游戏都能打开，不看名单。某个游戏打不开时，在 KernelSU 里把它的“卸载模块”关掉</string>
     <string name="game_on_other">已生效，所有游戏都能打开，不看名单</string>
     <string name="game_off">已在模块的 config.conf 里关闭（ATMOS_GAME=0）</string>
     <string name="game_not_active">本次开机没有生效。%1$s</string>
@@ -220,4 +220,10 @@
     <string name="bg_move_down">画框下移</string>
     <string name="dock_minimize">往下翻时收起</string>
     <string name="dock_minimize_hint">收成左下角一个小圆钮，点它展开</string>
+    <string name="eq_fail_title">均衡器没有生效</string>
+    <string name="eq_fail_retry">再试一次</string>
+    <string name="eq_fail_not_system">系统没有把这个 App 当成系统应用，不让它控制杜比。多半是模块这次没有加载：重启手机，再到 KernelSU 里打开本模块的页面看状态。</string>
+    <string name="eq_fail_no_dolby">系统里没有杜比音效，模块这次没有生效。到 KernelSU 里打开本模块的页面，看状态里写的原因。</string>
+    <string name="eq_fail_busy">杜比没有收下这次设置，可能有别的音效 App 占着它。关掉其他音效 App 再试；还不行就重启手机。</string>
+    <string name="eq_fail_read">读不出杜比现在的设置。</string>
 </resources>

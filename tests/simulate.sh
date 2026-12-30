@@ -45,7 +45,7 @@ if [ "$2" = bind ]; then
   cp "$4" "$4.stock"
   cat "$3" > "$4"
   echo "$4|$(stat -c %C "$3")" >> "$ROOT/labels"
-  echo "1 2 0:1 / $4 rw" >> "$ROOT/proc/1/mountinfo"
+  echo "1 2 0:1 $3 $4 rw" >> "$ROOT/proc/1/mountinfo"
 fi
 exit 0
 E
@@ -230,7 +230,7 @@ new() { # 一台刚装好模块的手机
   NM="$ROOT/data/adb/modules/nomount"
   mkdir -p "$D" "$P" "$ROOT/dev" "$ROOT/proc/1" "$ROOT/data/adb/ksu/bin" "$ROOT/odm/etc" "$ROOT/vendor/etc/audio/sku_canoe" "$ROOT/proc/sys/kernel/random" "$ROOT/data/vendor" "$ROOT/data/adb/nomount" "$NM/bin" "$ROOT/system_ext/etc/vintf" "$ROOT/vendor/etc/vintf/manifest"
   cp -R "$TPL/." "$D/"
-  for f in "$D"/*.sh "$D"/early/*.sh; do
+  for f in "$D"/*.sh "$D"/early/*.sh "$D"/bindmap/bin/nm; do
     sed -i -E "s#/(data|metadata|proc)/#$ROOT/\1/#g; s#^L=/system/#L=$ROOT/system/#; s#^AF=/system/#AF=$ROOT/system/#; s#^GX=/system_ext/#GX=$ROOT/system_ext/#; s#/vendor/etc/media_codecs#$ROOT/vendor/etc/media_codecs#g; s#\"/[\$]VC\"#\"$ROOT/\$VC\"#g; s#t=\"/[\$]1\"#t=\"$ROOT/\$1\"#; s#=/dev/\.#=$ROOT/dev/.#; s#/system/bin/sh #bash #g; s#/odm/etc/#$ROOT/odm/etc/#g; s#=/odm/lib64/#=$ROOT/odm/lib64/#g; s#=/data/adb/ksu/bin/resetprop#=$ROOT/data/adb/ksu/bin/resetprop#; s#/vendor/etc/audio/#$ROOT/vendor/etc/audio/#g; s#-d /metadata ]#-d $ROOT/metadata ]#; s#/system_ext/lib64/libopl#$ROOT/system_ext/lib64/libopl#g; s#/system/lib64/libmediaplayer#$ROOT/system/lib64/libmediaplayer#g" "$f"
   done
   : > "$ROOT/proc/1/mountinfo"
@@ -252,7 +252,7 @@ new() { # 一台刚装好模块的手机
   echo "$P" > "$D/preinit-path"
   # 沙盒里的早期目录路径更长，让 preinit_dir 直接返回它
   printf 'preinit_dir() { echo "%s"; }\n' "$P" >> "$D/common.sh"
-  touch "$D/skip_mount"
+  touch "$D/skip_mount"; chmod() { /usr/bin/chmod "$@"; }; chmod 755 "$D/bindmap/bin/nm"
   while IFS=$'\t' read -r s t n l; do
     mkdir -p "$D/$(dirname "$s")"
     truncate -s "$n" "$D/$s"
@@ -533,6 +533,11 @@ new; other_meta; start_boot; early; pfd; inject; for m in "$ROOT/$MAN1" "$ROOT/$
 ok '其他元模块盖住了早期替换：重新挂载，正常开机' 'ours && [ "$(grep -c "^REBOUND" "$P/gate.log")" = 2 ] && grep -q GATE_OK "$P/gate.log" && [ ! -e "$ROOT/reboots" ]'
 new; other_meta; start_boot; early; pfd; inject; for m in "$ROOT/$MAN1" "$ROOT/$MAN2"; do cat "$m.stock" > "$m"; done; echo broken >> "$D/early/vintf/system_ext.xml"; gate
 ok '其他元模块盖住且备用清单坏了：停用并重启一次' 'grep -q 无法重新替换 "$P/blocked" && [ -e "$ROOT/reboots" ]'
+# 开机的完整顺序：游戏全景声等元模块加载完才换；post-mount 不出错
+new; other_meta; start_boot; early; pfd; inject; bash "$D/post-mount.sh"; gate
+ok '其他元模块：游戏全景声推迟到 post-mount，那时才换' 'grep -q "ATMOS_GAME 等元模块加载完再换" "$D/.runtime/post-fs-data.log" && tail -n 1 "$D/.runtime/post-fs-data.log" | grep -q "^ATMOS_GAME 3" && [ -s "$D/.runtime/fill.log" ] && grep -q GATE_OK "$P/gate.log"'
+new; start_boot; early; pfd; bash "$D/post-mount.sh"; gate
+ok 'NoMount：post-mount 不补文件，也不再换一次' '[ ! -s "$D/.runtime/fill.log" ] && ! grep -q 等元模块 "$D/.runtime/post-fs-data.log" && grep -q GATE_OK "$P/gate.log"'
 new; other_meta; touch "$ROOT/data/adb/modules/meta_x/disable"; start_boot; early; pfd; inject; gate
 ok '其他元模块已停用：停用并只重启一次' '[ -e "$P/blocked" ] && [ "$(wc -l < "$ROOT/reboots")" = 1 ] && [ -e "$D/skip_mount" ]'
 start_boot; early; pfd; inject; gate
@@ -648,7 +653,7 @@ echo 测试原因 > "$P/blocked"; : > "$P/rebooted"; start_boot; early; snap
 ok 'WebUI：没启用时说明原因，不逐项报错' 'grep -q "^active.no.保护已触发：测试原因" "$W/st" && grep -q "^blocked.测试原因" "$W/st" && ! grep -q "^item.feature" "$W/st"'
 ui unblock; start_boot; early
 ok 'WebUI：解除保护后下次开机恢复' 'bound && [ ! -e "$P/blocked" ] && [ ! -e "$P/rebooted" ]'
-ok 'WebUI：日志各节都在' '[ "$(ui logs | grep -c "^—— ")" = 16 ]'
+ok 'WebUI：日志各节都在' '[ "$(ui logs | grep -c "^—— ")" = 17 ]'
 # 问核心用的那个属性不算
 sums() { (cd "$ROOT" && find . -type f ! -name calls ! -name logcat.args ! -name pmlog ! -name props ! -name setprops -exec sha256sum {} + | sort; grep -v '^debug.mio.dolby.field=' props); }
 ok 'WebUI：看状态、看日志都不改任何文件' 'sums > "$W/before"; ui state > /dev/null; ui logs > /dev/null; sums | cmp - "$W/before"'
@@ -681,6 +686,8 @@ Janky frames: 1 (100.00%)
 E
 }
 svc; bash "$D/service.sh"; snap
+cp "$ROOT/dump.package" "$ROOT/dump.keep"; echo '    pkgFlags=[ SYSTEM HAS_CODE UPDATED_SYSTEM_APP ]' >> "$ROOT/dump.package"; bash "$D/webui.sh" state > "$ROOT/st1" 2>/dev/null; sed -i 's/ SYSTEM HAS/ HAS/' "$ROOT/dump.package"; bash "$D/webui.sh" state > "$ROOT/st2" 2>/dev/null; cp "$ROOT/dump.keep" "$ROOT/dump.package"
+ok '诊断：App 能不能控制杜比（系统应用身份）' 'grep -q "good.杜比 App 控制杜比.正常" "$ROOT/st1" && grep -q "bad.杜比 App 控制杜比.系统没把 App 当成系统应用" "$ROOT/st2"'
 ok '诊断：App 编译好了，没在运行就没有掉帧统计' 'it feature good "杜比 App 界面" "已编译成本机代码。App 没在运行，没有掉帧统计$"'
 gfx 1234 '56 (4.54%)' > "$ROOT/dump.gfxinfo"; snap; ui logs > "$W/log"
 ok '诊断：App 在运行时给出掉帧数' 'it feature good "杜比 App 界面" "已编译成本机代码。打开以来画了 1234 帧，掉帧 56 (4.54%)$"'
@@ -1262,7 +1269,8 @@ flash() { # 已有 $D 时相当于更新
     set_perm() { :; }; set_perm_recursive() { :; }
     . "$N/customize.sh" ) > "$ROOT/flash.log" 2>&1
 }
-new; cp -R "$D" "$ROOT/pkg"; echo fx > "$ROOT/odm/etc/audio_effects_config.xml"; sed -i "s/^EFFECTS_STOCK=.*/EFFECTS_STOCK=$(h "$ROOT/odm/etc/audio_effects_config.xml")/" "$ROOT/pkg/stock.conf"; echo sku > "$ROOT/vendor/etc/audio/sku_canoe/audio_effects_config.xml"; sed -i "s/^SKU_STOCK=.*/SKU_STOCK=$(h "$ROOT/vendor/etc/audio/sku_canoe/audio_effects_config.xml")/" "$ROOT/pkg/stock.conf"; rm -f "$ROOT/pkg/skip_mount"; real_codecs
+new; cp -R "$D" "$ROOT/pkg"; ( cd "$ROOT/pkg" && rm -f skip_mount )   # 包里不带这个标记
+echo fx > "$ROOT/odm/etc/audio_effects_config.xml"; sed -i "s/^EFFECTS_STOCK=.*/EFFECTS_STOCK=$(h "$ROOT/odm/etc/audio_effects_config.xml")/" "$ROOT/pkg/stock.conf"; echo sku > "$ROOT/vendor/etc/audio/sku_canoe/audio_effects_config.xml"; sed -i "s/^SKU_STOCK=.*/SKU_STOCK=$(h "$ROOT/vendor/etc/audio/sku_canoe/audio_effects_config.xml")/" "$ROOT/pkg/stock.conf"; rm -f "$ROOT/pkg/skip_mount"; real_codecs
 rm -rf "$D" "$P"; flash
 ok '首次刷入：成功，不动应用' '[ -e "$N/skip_mount" ] && [ -e "$P/gate.sh" ] && ! grep -q ABORT "$ROOT/flash.log" && [ ! -e "$ROOT/pmlog" ]'
 ok '首次刷入：带杜比插件的游戏自动进名单' 'grep -qx com.dolby.game "$N/games.list"'
@@ -1313,6 +1321,7 @@ ok '系统清单不同：拒绝刷入' 'grep -q "ABORT 系统清单与适配版�
 rm -rf "$N"; mkdir -p "$ROOT/data/adb/modules/dolby_pjz110_nm"; flash; rm -rf "$ROOT/data/adb/modules/dolby_pjz110_nm"
 ok '还装着测试版：拒绝刷入' 'grep -q "ABORT 请先卸载之前的测试版" "$ROOT/flash.log"'
 rm -rf "$N"; echo stock1 > "$ROOT/$MAN1"; other_meta; flash
+ok '其他元模块刷入：不留禁止加载的标记（meta-overlayfs 见到就不复制文件），游戏库放进 system/' '! grep -q ABORT "$ROOT/flash.log" && [ ! -e "$N/skip_mount" ] && [ -f "$N/system/system_ext/lib64/libgameextimpl.so" ] && grep -q "不是 NoMount：功能一样" "$ROOT/flash.log"'
 ok '其他元模块：可以刷入并提示' '! grep -q ABORT "$ROOT/flash.log" && grep -q "元模块：其他元模块" "$ROOT/flash.log" && grep -q "不是 NoMount" "$ROOT/flash.log"'
 # 系统里已有同名库：说清楚是谁放的
 LIB=android.hardware.media.c2-V1-ndk_dolby.so; SL64="$ROOT/system_ext/lib64"; X="$ROOT/data/adb/modules/other_dolby"
@@ -1337,7 +1346,8 @@ ok '没有元模块：拒绝刷入' 'grep -q "ABORT 元模块不可用：没有�
 # 双声道空间音频：实验性，默认关闭；设成 1 并重刷才会装库 + 开机开开关
 SL=odm/lib64/soundfx/libOplusSpatializerAidl.so
 spat_label() { echo "$ROOT/$SL|u:object_r:vendor_file:s0" >> "$ROOT/labels"; echo "$ROOT/odm/lib64/soundfx/libother.so|u:object_r:vendor_file:s0" >> "$ROOT/labels"; }
-new; cp -R "$D" "$ROOT/pkg"; echo fx > "$ROOT/odm/etc/audio_effects_config.xml"; sed -i "s/^EFFECTS_STOCK=.*/EFFECTS_STOCK=$(h "$ROOT/odm/etc/audio_effects_config.xml")/" "$ROOT/pkg/stock.conf"; echo sku > "$ROOT/vendor/etc/audio/sku_canoe/audio_effects_config.xml"; sed -i "s/^SKU_STOCK=.*/SKU_STOCK=$(h "$ROOT/vendor/etc/audio/sku_canoe/audio_effects_config.xml")/" "$ROOT/pkg/stock.conf"; rm -f "$ROOT/pkg/skip_mount"; real_codecs
+new; cp -R "$D" "$ROOT/pkg"; ( cd "$ROOT/pkg" && rm -f skip_mount )   # 包里不带这个标记
+echo fx > "$ROOT/odm/etc/audio_effects_config.xml"; sed -i "s/^EFFECTS_STOCK=.*/EFFECTS_STOCK=$(h "$ROOT/odm/etc/audio_effects_config.xml")/" "$ROOT/pkg/stock.conf"; echo sku > "$ROOT/vendor/etc/audio/sku_canoe/audio_effects_config.xml"; sed -i "s/^SKU_STOCK=.*/SKU_STOCK=$(h "$ROOT/vendor/etc/audio/sku_canoe/audio_effects_config.xml")/" "$ROOT/pkg/stock.conf"; rm -f "$ROOT/pkg/skip_mount"; real_codecs
 mkdir -p "$ROOT/odm/lib64/soundfx" "$ROOT/pkg/system/odm/lib64/soundfx"
 echo spat > "$ROOT/$SL"; echo x > "$ROOT/odm/lib64/soundfx/libother.so"; spat_label
 sed -i "s/^SPAT_STOCK=.*/SPAT_STOCK=$(h "$ROOT/$SL")/" "$ROOT/pkg/stock.conf"
@@ -1426,7 +1436,7 @@ ok '游戏自检：先自己填了、随后收到扬声器' 'achk "$W0$D0(000000
 # ColorOS 音乐增强（并入 enhance/）
 SOLO="$ROOT/data/adb/modules/coloros_music_enhance"
 rm -rf "$N"; flash
-ok '音乐增强：装进 enhance/，没有 NoMount 时只提示不中止' '! grep -q ABORT "$ROOT/flash.log" && [ -f "$N/enhance/common/direct.sh" ] && [ -f "$N/enhance/common/reload.dex" ] && grep -q "ColorOS 音乐增强要用 NoMount 元模块" "$ROOT/flash.log" && grep -qx MUSIC_ENHANCE=1 "$N/config.conf"'
+ok '音乐增强：装进 enhance/，不是 NoMount 也不中止' '! grep -q ABORT "$ROOT/flash.log" && [ -f "$N/enhance/common/direct.sh" ] && [ -f "$N/enhance/common/reload.dex" ] && grep -q "ColorOS 音乐增强" "$ROOT/flash.log" && grep -qx MUSIC_ENHANCE=1 "$N/config.conf"'
 rm -rf "$D/enhance"; echo DIRECT_88K=0 >> "$D/config.conf"; rm -rf "$N"; flash
 ok '音乐增强：1.5.6 的 DIRECT_88K 设置沿用' 'grep -qx DIRECT_88K=0 "$N/enhance/config.conf"'
 sed -i '/^DIRECT_88K=/d' "$D/config.conf"

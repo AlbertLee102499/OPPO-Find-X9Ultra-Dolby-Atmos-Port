@@ -24,38 +24,52 @@ nm_scoped() {
     [ "$nm_scope" = 1 ]
 }
 NM_SYS_UID=0-9999
+# 用谁来换系统里已有的文件：NoMount 用它自己的 nm；其他元模块用模块自带的替身（bind 挂载，见 bindmap/bin/nm）。
+# DOLBY_BIND 非空时一律用替身（tmproot.sh 的 bind 模式）
+nm_dir() { if [ -z "$DOLBY_BIND" ] && is_nomount; then echo "$NM_DIR"; else echo "$M/bindmap"; fi; }
 nm_add_system() { # 目标 文件 [目标 文件…]
-    if nm_scoped; then timeout 3 "$NM_DIR/bin/nm" rule add --uid-range "$NM_SYS_UID" "$@"; return; fi
+    if nm_scoped; then timeout 3 "$(nm_dir)/bin/nm" rule add --uid-range "$NM_SYS_UID" "$@"; return; fi
     while [ "$#" -ge 2 ]; do
-        timeout 3 "$NM_DIR/bin/nm" rule add "$1" "$2" || return 1
+        timeout 3 "$(nm_dir)/bin/nm" rule add "$1" "$2" || return 1
         shift 2
     done
 }
 nm_del_system() {
-    if nm_scoped; then timeout 3 "$NM_DIR/bin/nm" rule del --uid-range "$NM_SYS_UID" "$1"
-    else timeout 3 "$NM_DIR/bin/nm" rule del "$1"; fi
+    if nm_scoped; then timeout 3 "$(nm_dir)/bin/nm" rule del --uid-range "$NM_SYS_UID" "$1"
+    else timeout 3 "$(nm_dir)/bin/nm" rule del "$1"; fi
 }
 
 # 仅撤回本模块的映射。全局规则（含 libwilhelm.so 和旧版规则）无后缀，单 UID 必须按上次实际注册值删除。
 nm_remove() {
     local rules path arrow real suffix scope rc=0
-    rules=$(timeout 3 "$NM_DIR/bin/nm" rule list) || return 1
+    rules=$(timeout 3 "$(nm_dir)/bin/nm" rule list) || return 1
     while read -r path arrow real suffix; do
         [ "$arrow" = '->' ] || continue
         case "$real" in "$M"/*) ;; *) continue ;; esac
         case " $* " in *" $path "*) ;; *) continue ;; esac
         case "$suffix" in
-            '') timeout 3 "$NM_DIR/bin/nm" rule del "$path" || rc=1 ;;
-            "[UID: $NM_SYS_UID]") timeout 3 "$NM_DIR/bin/nm" rule del --uid-range "$NM_SYS_UID" "$path" || rc=1 ;;
+            '') timeout 3 "$(nm_dir)/bin/nm" rule del "$path" || rc=1 ;;
+            "[UID: $NM_SYS_UID]") timeout 3 "$(nm_dir)/bin/nm" rule del --uid-range "$NM_SYS_UID" "$path" || rc=1 ;;
             "[UID: "*"]")
                 scope=$(printf '%s\n' "$suffix" | sed -n 's/^\[UID: \([0-9][0-9]*\)\]$/\1/p')
-                [ -n "$scope" ] && timeout 3 "$NM_DIR/bin/nm" rule del --uid "$scope" "$path" || rc=1 ;;
+                [ -n "$scope" ] && timeout 3 "$(nm_dir)/bin/nm" rule del --uid "$scope" "$path" || rc=1 ;;
             *) rc=1 ;;
         esac
     done <<EOF
 $rules
 EOF
     return "$rc"
+}
+
+# 挂载要落在 init 的命名空间里，系统进程才看得到。不在那里就进去，把当前脚本重新跑一遍
+enter_init_ns() {
+    [ -z "$IN_INIT_NS" ] || return 0
+    [ "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)" ] || return 0
+    local c
+    for c in nsenter "$BB nsenter"; do
+        $c -t 1 -m -- true >/dev/null 2>&1 || continue
+        IN_INIT_NS=1 exec $c -t 1 -m -- /system/bin/sh "$0" "$@"
+    done
 }
 
 boot_id() { cat /proc/sys/kernel/random/boot_id; }
@@ -108,6 +122,19 @@ mount_problem() {
     [ "$d" != "$NM_DIR" ] || { nomount_problem; return; }
     [ -d "$d" ] || { echo '元模块目录不存在'; return; }
     [ ! -e "$d/disable" ] && [ ! -e "$d/remove" ] || { echo '元模块已停用'; return; }
+}
+
+# 游戏全景声要新增一个系统库（见 atmosgame.sh）。NoMount 用规则加；其他元模块不能临时新增文件，
+# 所以把它放进模块的 system/，和杜比的文件一起加载。以后改了档位也留着：系统自己的检查没改时没人用它
+GX_SRC=system/system_ext/lib64/libgameextimpl.so
+GX_LABEL=u:object_r:system_lib_file:s0
+gx_place() {
+    ! is_nomount && [ "$(sed -n 's/^ATMOS_GAME=\([0-3]\).*/\1/p' "$M/config.conf" 2>/dev/null | tail -n 1)" = 3 ] || return 0
+    cmp -s "$M/atmosgame/libgameextimpl.so" "$M/$GX_SRC" || cp "$M/atmosgame/libgameextimpl.so" "$M/$GX_SRC" || return 1
+    chown 0:0 "$M/$GX_SRC" && chmod 0644 "$M/$GX_SRC" && chcon "$GX_LABEL" "$M/$GX_SRC"
+}
+gx_row() { # 放了就输出一行，格式同 files.tsv
+    [ ! -f "$M/$GX_SRC" ] || printf '%s\t%s\t%s\t%s\n' "$GX_SRC" "/${GX_SRC#system/}" "$(stat -c %s "$M/$GX_SRC")" "$GX_LABEL"
 }
 
 # 读配置，只认 0 和 1
