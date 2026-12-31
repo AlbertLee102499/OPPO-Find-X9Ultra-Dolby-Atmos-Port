@@ -38,6 +38,27 @@ if [ -n "$problem" ]; then
     echo "REFUSE $problem"
     exit 0
 fi
+# 软重启：内核没换，开机编号不变，但各阶段脚本会再跑一遍（开机最早那步不会）。
+# 更新过模块的话，两个系统清单的 NoMount 规则还指着已经删掉的旧文件，等于没换；在这里照现在的文件重新换上
+rm -f "$R/soft" "$R/vintf.fixed"
+[ "$(cat "$R/session" 2>/dev/null)" != "$(boot_id)" ] || { : > "$R/soft"; echo SOFT_REBOOT; }
+boot_id > "$R/session"
+if [ -e "$R/soft" ]; then
+    vsha() { set -- $(sha256sum "$1" 2>/dev/null); echo "$1"; }
+    vt=$(printf '\t')
+    while IFS="$vt" read -r source target stock ours label; do
+        [ -n "$target" ] && [ "$(vsha "$target")" != "$ours" ] || continue
+        real="$M/early/$source"
+        nm_remove "$target"
+        if [ "$(vsha "$target")" = "$stock" ] && [ "$(vsha "$real")" = "$ours" ] &&
+            chown 0:0 "$real" && chmod 0644 "$real" && chcon "$label" "$real" &&
+            nm_add_system "$target" "$real" && [ "$(vsha "$target")" = "$ours" ]; then
+            : > "$R/vintf.fixed"; echo "VINTF 重新换上：$target"
+        else
+            nm_remove "$target"; echo "VINTF 没能重新换上：$target"
+        fi
+    done < "$M/early/vintf.tsv"
+fi
 # 文件标签决定杜比进程能否读取，每次加载前重设一遍；同一种标签的一次设完，这时系统在等
 tab=$(printf '\t')
 bad=0

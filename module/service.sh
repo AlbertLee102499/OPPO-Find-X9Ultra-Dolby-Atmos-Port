@@ -35,7 +35,9 @@ late_watch() {
 # 软重启不会结束上一轮留下的常驻脚本：不先停掉，音频信息的端口被占着，新的起不来，看守的也越攒越多
 late_stop_old() {
     local p c
-    for c in "$M/audioinfo.sh" "$M/audioinfo" "$M/spat.sh" "$M/spkwatch.sh" org.lunaris.dolby.info.SpeakerSpat; do
+    # 杜比的三个服务连同守着它们的脚本一起停，补应用时会重新拉起（旧版的守护脚本会让起不来的服务一直崩溃下去）
+    for c in "$M/audioinfo.sh" "$M/audioinfo" "$M/spat.sh" "$M/spkwatch.sh" org.lunaris.dolby.info.SpeakerSpat \
+        /system_ext/bin/hw/vendor.dolby.dms.service /vendor/bin/hw/vendor.dolby.hardware.dms@2.0-service /system_ext/bin/hw/dolbycodecservice; do
         for p in $(proc_of "$c"); do kill "$p" 2>/dev/null; done
     done
     p=$(cat "$R/late-watch.pid" 2>/dev/null)
@@ -132,6 +134,7 @@ sha() { set -- $(sha256sum "$1" 2>/dev/null); echo "$1"; }
 pid_of() { getprop "init.svc_debug_pid.$1"; }
 # 进程启动时间比首次启动晚 2 秒以上，说明中途重启过
 restarted() {
+    [ -z "$soft" ] || return 1
     local pid ticks first
     pid=$(pid_of "$1")
     first=$(getprop "ro.boottime.$1")
@@ -157,6 +160,16 @@ vintf_kept() {
 }
 # 游戏杜比全景声自检：不开游戏，按游戏的参数放一小段静音 5.1.2，看链路通不通（见 atmoscheck.sh）
 game_check() { [ "$(conf_tune ATMOS_GAME)" = 0 ] || /system/bin/sh "$M/atmoscheck.sh"; }
+# 软重启（见 post-fs-data.sh）：音频服务的启动时间当然比第一次开机晚，不能算“重启过”，更不能因此下次停用
+soft=
+if [ -e "$R/soft" ]; then
+    soft=1; echo SOFT_REBOOT
+    if [ -e "$R/vintf.fixed" ]; then
+        # 清单刚换回来，之前起来的服务没登记上，按开机的次序再起一遍
+        for s in mio-dolby-hidl mio-dolby-dms mio-dolby-codec vendor.audio-hal-aidl; do setprop ctl.restart "$s"; done
+        sleep 5
+    fi
+fi
 bad=
 # 服务在开机动画时就已启动，到这里都跑了十几秒；一次都没重启过，就不用再等
 if ! audio_restarted && codec_running && ! restarted mio-dolby-codec && vintf_kept; then

@@ -24,7 +24,7 @@ sha() { set -- $(sha256sum "$1" 2>/dev/null); echo "$1"; }
 item() { echo "item$tab$1$tab$2$tab$3$tab$4"; }
 
 # 临时 root 下 init 不认识模块的服务，是模块直接拉起的：按进程看
-direct() { [ -n "$(proc_of "$1")" ]; }
+direct() { case "$1" in *.sh) [ -n "$(proc_of "$1")" ] ;; *) [ -n "$(main_of "$1")" ] ;; esac; }
 svc_state() { # 服务名：init 的状态；init 不认识时看进程
     local st b=
     st=$(getprop "init.svc.$1")
@@ -40,12 +40,20 @@ svc_state() { # 服务名：init 的状态；init 不认识时看进程
 }
 
 services() {
-    local s v bad
+    local s v bad late
     for s in hwservicemanager mio-dolby-hidl mio-dolby-dms mio-dolby-codec vendor.audio-hal-aidl audioserver; do
         v=$(svc_state "$s")
+        # 临时 root：起不来已经停下的（见 tmproot.sh 的 svc_start），或正在反复重启
+        if is_late && { [ -e "$R/svc.$s" ] || { [ "$s" = mio-dolby-dms ] && [ "$v" != running ]; }; }; then
+            if [ "$s" = mio-dolby-dms ]; then late="$late；mio-dolby-dms 登记不上（临时 root 的限制），只影响杜比格式的解码，不影响均衡器和音效"; continue; fi
+            v='反复退出，已停止重试'
+        fi
+        if is_late && [ "$s" = mio-dolby-hidl ] && [ "$v" = running ] && [ -n "$(command -v lshal)" ] && ! hidl_ok; then v='在运行，但没有登记上，均衡器和音效不起作用'; fi
         [ "$v" = running ] || bad="$bad；$s：${v:-没有启动}"
     done
-    if [ -z "$bad" ]; then item run good 系统服务 '6 个都在运行'; else item run bad 系统服务 "${bad#；}"; fi
+    if [ -z "$bad" ]; then
+        if [ -z "$late" ]; then item run good 系统服务 '6 个都在运行'; else item run good 系统服务 "其余 5 个都在运行$late"; fi
+    else item run bad 系统服务 "${bad#；}"; fi
 }
 
 # 系统读到的每个文件都要和模块里的一模一样。一次算完两边的校验值，比逐个比对快得多
@@ -491,6 +499,13 @@ logs() {
     log 稳定检查 "$R/service.log"
     log 音乐增强重新应用 "$R/reapply.log"
     [ ! -s "$R/tmproot.log" ] || log '临时 root 补应用' "$R/tmproot.log"
+    if is_late; then
+        echo; echo '—— 临时 root 的杜比服务'
+        for s in hidl dms codec; do echo "$s：$(tail -n 3 "$R/svc.mio-dolby-$s.log" 2>/dev/null | tr '\n' ' ')"; done
+        if [ -n "$(command -v lshal)" ]; then timeout 8 lshal list -it 2>/dev/null | grep -i dolby || echo 'lshal：没有杜比的服务'; else echo '没有 lshal'; fi
+        timeout 5 service list 2>/dev/null | grep -iE 'dolby|IComponentStore'
+        "$BB" timeout 5 logcat -d -v time -t 4000 2>/dev/null | grep -iE 'DolbyEffectService|DolbySceneFix|DolbyGlass|dolby service|DolbyManagerService|IDms|hwservicemanager.*dolby|VINTF.*dolby' | tail -n 30
+    fi
     log 系统播放器 "$R/player.log"
     log 空间音频 "$R/spat.log"
     log 外放保护 "$R/spkwatch.log"

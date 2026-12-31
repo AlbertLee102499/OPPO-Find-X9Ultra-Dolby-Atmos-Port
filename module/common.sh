@@ -82,6 +82,16 @@ proc_of() {
     # 参数和 -e 连着写，grep 自己的命令行就对不上，不会找到自己
     ( cd /proc/ && timeout 5 grep -lzxF "-e$1" $list 2>/dev/null ) | while IFS=/ read -r p _; do [ "$p" = $$ ] || echo "$p"; done
 }
+# 同上，但只要程序本身在跑的（第一个参数就是它），不算守着它的外层脚本
+main_of() {
+    local p a
+    for p in $(proc_of "$1"); do
+        a=$(tr '\0' '\n' < "/proc/$p/cmdline" 2>/dev/null | head -n 1)
+        [ "$a" != "$1" ] || echo "$p"
+    done
+}
+# 杜比音效服务（HIDL）登记上没有
+hidl_ok() { timeout 8 lshal list -i 2>/dev/null | grep -q 'vendor\.dolby\.hardware\.dms@2\.0::IDms/default'; }
 # 临时 root：KernelSU 开机后才装上，init 没读过模块的启动配置，不认识早期检查这个服务
 is_late() { [ -z "$(getprop init.svc.mio-dolby-early)" ]; }
 

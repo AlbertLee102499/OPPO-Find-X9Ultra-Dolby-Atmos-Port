@@ -613,12 +613,28 @@ bash -c 'exec -a "/system/bin/sh /data/other/service.sh" /usr/bin/sleep 60' & ot
 gone() { case "$(cut -d' ' -f3 "/proc/$1/stat" 2>/dev/null)" in ''|Z) return 0 ;; esac; return 1; }
 ok '临时 root：软重启后先停掉上一轮的常驻脚本，不碰别人的' 'gone $old1 && gone $old2 && ! gone $other && grep -qxE "[0-9]+" "$D/.runtime/late-watch.pid"'
 kill $other 2>/dev/null; late_end
+late_boot; for s in hwservicemanager mio-dolby-hidl mio-dolby-codec vendor.audio-hal-aidl audioserver; do echo "init.svc.$s=running" >> "$ROOT/props"; done
+echo 1 > "$D/.runtime/svc.mio-dolby-dms"; ( M="$D"; bash "$D/service.sh" ); echo 1 > "$D/.runtime/svc.mio-dolby-dms"; bash "$D/webui.sh" state > "$ROOT/st.late" 2>/dev/null
+ok '临时 root：解码用的服务登记不上时如实写明，不算音效出错' 'grep -q "系统服务.其余 5 个都在运行；mio-dolby-dms 登记不上" "$ROOT/st.late"'
+echo 1 > "$D/.runtime/svc.mio-dolby-hidl"; bash "$D/webui.sh" state > "$ROOT/st.late" 2>/dev/null
+ok '临时 root：音效服务起不来时报出来' 'grep -q "bad.系统服务.*mio-dolby-hidl：反复退出，已停止重试" "$ROOT/st.late"'
+late_end
 late_boot; touch "$D/disable"; bash "$D/service.sh"
 ok '临时 root：模块停用时不补应用' '[ ! -e "$ROOT/tmproot-runs" ]'
 late_end
 svc; echo stock1 > "$ROOT/$MAN1"; bash "$D/service.sh"
 ok '清单中途变回原样：下次停用' 'grep -q 没有保持替换 "$P/blocked"'
 ok '不稳定时：不装 App、不动音效中心' '[ ! -e "$ROOT/installs" ] && [ ! -e "$ROOT/pmlog" ]'
+
+# 正常 root 更新模块后只软重启：开机编号不变，早期检查不会再跑，清单的规则指着已删除的旧文件
+svc; cat "$ROOT/proc/sys/kernel/random/boot_id" > "$D/.runtime/session"; grep -v vintf "$ROOT/rules" > "$ROOT/r.n"; cat "$ROOT/r.n" > "$ROOT/rules"
+for m in "$MAN1" "$MAN2"; do rm -f "$ROOT/$m.nmorig"; done; echo stock1 > "$ROOT/$MAN1"; echo stock2 > "$ROOT/$MAN2"
+bash "$D/webui.sh" state > "$ROOT/st.soft" 2>/dev/null; pfd
+ok '软重启：清单换回来，不用整机重启' 'grep -q 没有替换 "$ROOT/st.soft" && ours && [ "$(grep -c "^VINTF 重新换上" "$D/.runtime/post-fs-data.log")" = 2 ]'
+sed -i -E 's/^(ro\.boottime\.vendor\.audio-hal-aidl)=.*/\1=1000000000/' "$ROOT/props"; : > "$ROOT/setprops"; bash "$D/service.sh"
+ok '软重启：音频服务启动得晚不算出错，不停用' 'grep -q "^STABLE" "$D/.runtime/service.log" && [ ! -e "$P/blocked" ] && grep -q "ctl.restart vendor.audio-hal-aidl" "$ROOT/setprops"'
+start_boot; early; pfd
+ok '真重启后不当成软重启' '[ ! -e "$D/.runtime/soft" ]'
 
 # 一进桌面先报结果，再观察；观察期出问题照样停用
 steps() { grep -oE '^(READY|ATMOS_CHECK|STABLE|UNSTABLE)' "$D/.runtime/service.log" | tr '\n' ' '; }

@@ -203,7 +203,16 @@ svc_start() { # 服务名 是否常驻(keep/once) 命令...
     if svc_known "$name"; then setprop ctl.start "$name" 2>/dev/null; return; fi
     svc_running_direct "$@" && return
     if [ "$mode" = keep ]; then
-        nohup /system/bin/sh -c 'while :; do "$@"; sleep 3; done' mio-dolby-$name "$@" >/dev/null 2>&1 &
+        # 起不来的不能无休止地重试（费电，系统还会不停报崩溃）：连续 5 次不到 10 秒就退出，就停下并记下来
+        rm -f "$R/svc.$name"
+        nohup /system/bin/sh -c 'f=$1; shift; n=0
+            while :; do
+                t=$(date +%s); "$@"; rc=$?
+                if [ $(($(date +%s) - t)) -lt 10 ]; then n=$((n+1)); else n=0; fi
+                echo "$(date +%T) 退出，返回 $rc" >> "$f.log"
+                if [ "$n" -ge 5 ]; then echo "$rc" > "$f"; exit; fi
+                sleep 3
+            done' "$name" "$R/svc.$name" "$@" >/dev/null 2>&1 &
     else
         nohup "$@" >/dev/null 2>&1 &
     fi
@@ -216,6 +225,19 @@ start_daemons() {
         say "  hwservicemanager：$(getprop init.svc.hwservicemanager)"
     fi
     svc_start mio-dolby-hidl keep /vendor/bin/hw/vendor.dolby.hardware.dms@2.0-service
+    # 均衡器、音效都靠它：在 hwservicemanager 里查得到才算数。查不到多半是 hwservicemanager 在清单换好之前就起来了，
+    # 手里还是旧清单，重启它一次（这台手机原厂没有别的服务用它）
+    if ! svc_known mio-dolby-hidl && [ -n "$(command -v lshal)" ]; then
+        sleep 2
+        if hidl_ok; then say '  杜比音效服务：已登记'
+        else
+            setprop ctl.restart hwservicemanager 2>/dev/null; sleep 2
+            for p in $(main_of /vendor/bin/hw/vendor.dolby.hardware.dms@2.0-service); do kill "$p" 2>/dev/null; done
+            sleep 5
+            if hidl_ok; then say '  杜比音效服务：重启 hwservicemanager 后登记上了'; else warn '  杜比音效服务没有登记上，均衡器和音效不会起作用'; fi
+        fi
+    fi
+    # 这个只给解码器用（它有备用的连接方式）。servicemanager 开机时就读好了清单，临时 root 换的它看不到，通常登记不上
     svc_start mio-dolby-dms keep /system_ext/bin/hw/vendor.dolby.dms.service
 }
 
