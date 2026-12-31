@@ -65,6 +65,8 @@ data class MusicState(
     val master: Boolean = true,
     /** 总开关改过但还没重启 */
     val masterPending: Boolean = false,
+    /** 临时 root：一重启 root 就没了，改动由模块当场应用 */
+    val late: Boolean = false,
     val running: Boolean = true,
     val nomount: Boolean = true,
     val version: String = "",
@@ -117,6 +119,7 @@ data class MusicState(
             return MusicState(
                 master = kv["master"] != "0",
                 masterPending = kv["masterpending"] == "1",
+                late = kv["late"] == "1",
                 running = kv["running"] != "0",
                 nomount = kv["nomount"] != "0",
                 version = kv["version"].orEmpty(),

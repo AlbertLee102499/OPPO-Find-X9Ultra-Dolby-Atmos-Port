@@ -369,7 +369,7 @@ app_item() { # app_frames 的结果
 # 均衡器、低音这些设置能不能写进杜比：要用系统的隐藏接口，只有系统应用能用；系统应用的身份来自模块加载的那份 APK
 eq_item() {
     local flags
-    flags=$("$BB" timeout 5 dumpsys package "$DOLBY_APP" 2>/dev/null | sed -n 's/^ *\(pkgF\|f\)lags=\[\(.*\)\].*/\2/p' | head -n 1)
+    flags=$("$BB" timeout 5 dumpsys package "$DOLBY_APP" 2>/dev/null | sed -nE 's/^ *(pkgF|f)lags=\[(.*)\].*/\2/p' | head -n 1)
     case " $flags " in
         '  ') item feature off '杜比 App 控制杜比' '没查到 App，可能还没安装' ;;
         *' SYSTEM '*) item feature good '杜比 App 控制杜比' '正常，均衡器等设置能写进去' ;;
@@ -488,6 +488,7 @@ logs() {
     [ ! -s "$R/fill.log" ] || log 补上元模块漏掉的文件 "$R/fill.log"
     log '音乐增强的开机准备（开机后的秒数，正常不到 1 秒）' "$R/post-mount.log"
     log 稳定检查 "$R/service.log"
+    log 音乐增强重新应用 "$R/reapply.log"
     [ ! -s "$R/tmproot.log" ] || log '临时 root 补应用' "$R/tmproot.log"
     log 系统播放器 "$R/player.log"
     log 空间音频 "$R/spat.log"

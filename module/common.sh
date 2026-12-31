@@ -47,6 +47,8 @@ nm_remove() {
         [ "$arrow" = '->' ] || continue
         case "$real" in "$M"/*) ;; *) continue ;; esac
         case " $* " in *" $path "*) ;; *) continue ;; esac
+        # 规则指向的文件后来被换掉了（没重启就更新过模块），NoMount 列出来时多一个 (deleted)
+        suffix=${suffix#'(deleted)'}; suffix=${suffix# }
         case "$suffix" in
             '') timeout 3 "$(nm_dir)/bin/nm" rule del "$path" || rc=1 ;;
             "[UID: $NM_SYS_UID]") timeout 3 "$(nm_dir)/bin/nm" rule del --uid-range "$NM_SYS_UID" "$path" || rc=1 ;;
@@ -73,6 +75,8 @@ enter_init_ns() {
 }
 
 boot_id() { cat /proc/sys/kernel/random/boot_id; }
+# 临时 root：KernelSU 开机后才装上，init 没读过模块的启动配置，不认识早期检查这个服务
+is_late() { [ -z "$(getprop init.svc.mio-dolby-early)" ]; }
 
 preinit_dir() {
     local p

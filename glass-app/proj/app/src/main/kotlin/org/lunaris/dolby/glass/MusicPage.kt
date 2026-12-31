@@ -149,7 +149,15 @@ fun MusicPage(listState: LazyListState = rememberPageListState()) {
         }
     }
 
-    val restartText = stringResource(R.string.music_restart_saved)
+    val late = state?.late == true
+    // 名单和模板：临时 root 下模块自己当场应用。直通、总开关要重启音频服务，得点一下
+    val listText = stringResource(if (late) R.string.music_late_saved else R.string.music_restart_saved)
+    val restartText = stringResource(if (late) R.string.music_late_all_saved else R.string.music_restart_saved)
+    // 正在应用时隔几秒看一眼，好了提示就自己消失
+    val waiting = late && state?.restartNeeded == true
+    LaunchedEffect(lifecycle, waiting) {
+        if (waiting) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { delay(5000); changes.withLock { load() } } }
+    }
     val routeSaved = stringResource(R.string.music_route_saved)
 
     val now = state?.let { nowPlaying(it) }
@@ -182,7 +190,7 @@ fun MusicPage(listState: LazyListState = rememberPageListState()) {
                 )
             }
         }
-        if (s.restartNeeded) item(key = "restart") { RestartRow() }
+        if (s.restartNeeded) item(key = "restart") { RestartRow(s.late) }
         now?.let { (name, p) -> item(key = "now") { NowPlayingCard(name, p) } }
 
         item {
@@ -298,7 +306,7 @@ fun MusicPage(listState: LazyListState = rememberPageListState()) {
                                 trailing = {
                                     RemoveButton(label) {
                                         if (s.policy.size == 1) toast(context.getString(R.string.music_keep_one))
-                                        else { haptic.tick(); change("policy", "remove", name, done = restartText) }
+                                        else { haptic.tick(); change("policy", "remove", name, done = listText) }
                                     }
                                 },
                                 showTopSeparator = i > 0,
@@ -343,7 +351,7 @@ fun MusicPage(listState: LazyListState = rememberPageListState()) {
                                 onClick = {
                                     if (!picked) {
                                         haptic.tick()
-                                        change("template", key, done = restartText)
+                                        change("template", key, done = listText)
                                     }
                                 },
                                 // 这是三选一，不是进下一页，不能有箭头
@@ -378,7 +386,7 @@ fun MusicPage(listState: LazyListState = rememberPageListState()) {
         has = { name -> if (p == PickerFor.Effect) state?.policy?.any { it.first == name } == true else state?.apps?.any { it.name == name } == true },
         onPick = { name ->
             picker = null
-            if (p == PickerFor.Effect) change("policy", "add", name, done = restartText)
+            if (p == PickerFor.Effect) change("policy", "add", name, done = listText)
             else {
                 unfolded.value = unfolded.value + name
                 change("app", name, "direct", "global", done = context.getString(R.string.music_player_added, appLabel(context, name)))
@@ -594,15 +602,16 @@ private fun VolumeControl(modes: List<Pair<String, String>>, value: String, reve
     }
 }
 
-/** 有改动要重启才生效：点两下才重启，免得手滑 */
+/** 有改动要重启才生效：点两下才重启，免得手滑。临时 root 下换成“应用”，不重启手机 */
 @Composable
-private fun RestartRow() {
+private fun RestartRow(late: Boolean) {
     val scope = rememberCoroutineScope()
     var armed by remember { mutableStateOf(false) }
     LaunchedEffect(armed) { if (armed) { delay(3000); armed = false } }
     GlassGroup {
         GlasmioListRow(
-            title = stringResource(R.string.music_restart_needed),
+            title = stringResource(if (late) R.string.music_late_needed else R.string.music_restart_needed),
+            subtitle = if (late) stringResource(R.string.music_late_hint) else null,
             leading = { IconTile("arrow.clockwise", TileColors.treble) },
             trailing = {
                 GlassChip(
@@ -611,7 +620,7 @@ private fun RestartRow() {
                     },
                     prominent = true,
                 ) {
-                    Text(stringResource(if (armed) R.string.music_restart_again else R.string.music_restart))
+                    Text(stringResource(when { armed -> R.string.music_restart_again; late -> R.string.music_late_apply; else -> R.string.music_restart }))
                 }
             },
             showTopSeparator = false,

@@ -197,7 +197,7 @@ svc_running_direct() { # 有进程的命令行包含这整条命令（脚本要�
     local p want="$*"
     for p in /proc/[0-9]*; do
         [ "$p" = "/proc/$$" ] && continue
-        tr '\0' ' ' < "$p/cmdline" 2>/dev/null | grep -qF -- "$want" && return 0
+        { tr '\0' ' ' < "$p/cmdline"; } 2>/dev/null | grep -qF -- "$want" && return 0
     done
     return 1
 }
@@ -231,7 +231,9 @@ restart_svc() { # 服务名：先 ctl.restart，不行就直接杀，init 会拉
     sleep 1
     local now=$(getprop "init.svc_debug_pid.$s" 2>/dev/null)
     if [ -n "$pid" ] && [ "$now" = "$pid" ]; then
-        kill -9 "$pid" 2>/dev/null && say "  $s：已杀，等 init 拉起" || warn "  $s：重启没成功（SELinux 权限？）"
+        if kill -9 "$pid" 2>/dev/null; then say "  $s：已杀，等 init 拉起"
+        elif [ ! -d "/proc/$pid" ]; then say "  $s：已重启"   # 音频 HAL 一重启它就跟着退出了，属性还没更新
+        else warn "  $s：重启没成功（SELinux 权限？）"; fi
     else
         say "  $s：已重启"
     fi

@@ -32,7 +32,25 @@ late_watch() {
         fi
     done
 }
-if [ -z "$(getprop init.svc.mio-dolby-early)" ] && [ ! -e "$M/disable" ] && [ ! -e "$M/remove" ]; then
+# 软重启不会结束上一轮留下的常驻脚本：不先停掉，音频信息的端口被占着，新的起不来，看守的也越攒越多
+late_stop_old() {
+    local p c
+    for p in /proc/[0-9]*; do
+        [ "$p" != "/proc/$$" ] || continue
+        c=
+        { c=$(tr '\0' ' ' < "$p/cmdline"); } 2>/dev/null
+        case "$c" in
+            *"$M/audioinfo.sh"*|"$M/audioinfo "*|*"$M/spat.sh"*|*"$M/spkwatch.sh"*|*'org.lunaris.dolby.info.SpeakerSpat watch'*) kill "${p##*/}" 2>/dev/null ;;
+        esac
+    done
+    p=$(cat "$R/late-watch.pid" 2>/dev/null)
+    case "$p" in ''|*[!0-9]*|$$) return ;; esac
+    c=
+    { c=$(tr '\0' ' ' < "/proc/$p/cmdline"); } 2>/dev/null
+    case "$c" in *"$M/service.sh"*) kill "$p" 2>/dev/null ;; esac
+}
+if is_late && [ ! -e "$M/disable" ] && [ ! -e "$M/remove" ]; then
+    late_stop_old
     n=0
     while [ "$(getprop sys.boot_completed)" != 1 ] && [ "$n" -lt 150 ]; do n=$((n+1)); sleep 2; done
     [ "$(getprop sys.boot_completed)" = 1 ] || { echo 'LATE BOOT_NOT_COMPLETED'; exit 0; }
@@ -56,6 +74,9 @@ if [ -z "$(getprop init.svc.mio-dolby-early)" ] && [ ! -e "$M/disable" ] && [ ! 
     if [ "$(conf FREEZE_OPLUS)" = 1 ]; then /system/bin/sh "$M/oplus-center.sh" disable
     else /system/bin/sh "$M/oplus-center.sh" restore; fi
     late_watch >> "$R/late-watch.log" 2>&1 &
+    echo $! > "$R/late-watch.pid"
+    # 系统可能在换好之前就读过旧名单：让它再读一遍
+    /system/bin/sh "$M/enhance_reapply.sh" reload
     exit 0
 fi
 # AC4 多声道开关（解码器补丁读这个属性，每解一帧都看，什么时候设都生效）；属性重启就清，所以每次开机设一次。

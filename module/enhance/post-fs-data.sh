@@ -13,8 +13,14 @@ if [ -z "$boot_id" ]; then policy_log "ERROR: boot identity unavailable"; exit 0
 last_boot=''
 [ ! -f "$state/boot_id" ] || last_boot=$(cat "$state/boot_id")
 if [ "$last_boot" = "$boot_id" ]; then
-    policy_log "Early-boot preparation already attempted; reboot before retrying"
-    exit 0
+    # Dolby port: the same boot again is a soft reboot (temporary root). The rules of the previous session are still in
+    # the kernel and the list may have changed; a full reboot would take the root away, so start over instead.
+    policy_log "Soft reboot: preparing again"
+    policy_session_reset "$POLICY_KEEP"
+else
+    # Also when this copy knows nothing of an earlier session: after a module update and a soft reboot the rules of the
+    # replaced copy are still there. After a full reboot there are none.
+    policy_withdraw "$POLICY_KEEP"
 fi
 policy_meta_clean
 ( . "$MODDIR/common/direct.sh" && . "$MODDIR/common/resampler.sh" && resampler_apply )

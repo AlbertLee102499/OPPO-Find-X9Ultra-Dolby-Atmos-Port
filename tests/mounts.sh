@@ -127,6 +127,49 @@ cat /t/en.log
 ok '音乐增强：其他元模块下可用，策略换上了' '[ "$(tr "\n" " " < /t/en.ready)" = "ready 1 active=1 patched match u:object_r:oplus_file:s0 " ]'
 ok '撤回一条没有的规则：不算出错，也不动别人的挂载' 'n=$(wc -l < /proc/1/mountinfo); bash $M/bindmap/bin/nm rule del /system_ext/lib64/neighbor.so && [ "$(wc -l < /proc/1/mountinfo)" = $n ]'
 unshare -m --propagation private bash $M/hrir.sh 1 > /t/ns; ok '在别的挂载命名空间里运行：挂到 init 的命名空间' '[ "$(cat $S)" = hrir1 ]'
+# 临时 root 软重启：内核没换，NoMount 的规则还在，其余从头来过。假 nm 用硬链接，和真的一样认准加规则时的那个文件；
+# 文件被换掉以后，列出来带 (deleted)
+NMD=/data/adb/modules/nomount; mkdir -p $NMD/bin; echo versionCode=876 > $NMD/module.prop
+cat > $NMD/bin/nm <<'X'
+#!/bin/bash
+db=/t/nm.db; touch $db; real() { case "$1" in /data/*) echo "$1" ;; *) echo "/stock$1" ;; esac; }
+case "$1 $2" in 'version '*) echo 876; exit ;; esac
+op=$2; shift 2; uid=
+case "$1" in --uid-range|--uid) uid=" [UID: $2]"; shift 2 ;; esac
+case $op in
+  list) while IFS='|' read -r t r u; do d=; [ "$(/usr/bin/stat -c %i "$(real "$t")")" = "$(/usr/bin/stat -c %i "$r" 2>/dev/null)" ] || d=' (deleted)'; echo "$t -> $r$d$u"; done < $db ;;
+  add) while [ $# -ge 2 ]; do f=$(real "$1"); if grep -q "^$1|" $db; then grep -v "^$1|" $db > $db.n; cat $db.n > $db; else mv "$f" "$f.orig"; fi; rm -f "$f"; ln "$2" "$f" || exit 1; echo "$1|$2|$uid" >> $db; shift 2; done ;;
+  del) for t; do grep -qxF "$(grep "^$t|" $db | cut -d'|' -f1,2)|$uid" $db || continue; f=$(real "$t"); mv -f "$f.orig" "$f"; grep -v "^$t|" $db > $db.n; cat $db.n > $db; done ;;
+esac
+exit 0
+X
+/bin/chmod 755 $NMD/bin/nm; umount /data/oplus/multimedia/*.xml 2>/dev/null; rm -f /data/oplus/multimedia/*; boot; meta nomount; echo versionCode=876 >> $NMD/module.prop
+printf '#!/bin/bash\necho "$*" >> /t/reload.log\n' > /t/bin/app_process; printf '#!/bin/bash\n[ "$1" = init.svc.mio-dolby-early ] && cat /t/early 2>/dev/null\nexit 0\n' > /t/bin/getprop; printf '#!/bin/bash\necho 1\n' > /t/bin/pidof; printf '#!/bin/bash\necho reboot >> /t/reboots\n' > /t/bin/svc; /bin/chmod 755 /t/bin/*
+mkdir -p /stock/system_ext/etc
+mkxml() { printf '<?xml version="1.0" encoding="UTF-8" ?>\n<filter-conf>\n  <version>20260805</version>\n  <hires>\n    <name>com.tencent.qqmusic</name>\n    <attribute>q</attribute>\n  </hires>\n  <spatializer-whitelist>\n    <name>com.tencent.qqmusic</name>\n    <attribute>2,3</attribute>\n    <name>com.luna.music</name>\n    <attribute>2</attribute>\n  </spatializer-whitelist>\n</filter-conf>\n'; }
+X=/system_ext/etc/Multimedia_Daemon_List.xml; mkxml > /stock$X; cp /stock$X /t/x.stock
+E=$M/enhance; ST=$E/.policy_state; rm -rf /data/adb/modules/dolby_pjz110_fix/enhance/.policy_state; sed -i 's/^DIRECT_88K=.*/DIRECT_88K=0/' $E/config.conf; echo com.salt.music > $E/packages.txt
+stage() { bash $E/post-fs-data.sh; bash $E/post-mount.sh; }
+has() { grep -c "<name>$1</name>" $X; }
+stage; ok '软重启：第一次临时 root 照常交付' '[ "$(has com.salt.music)" -ge 1 ] && [ -s $ST/complete ]'
+echo com.example.new >> $E/packages.txt; stage
+ok '软重启：新加的播放器生效，待重启的提示消失' '[ "$(has com.example.new)" -ge 1 ] && [ "$(has com.salt.music)" -ge 1 ] && bash $E/common/webui.sh state 2>/dev/null | grep -qx policypending=0'
+ok '软重启：存下的系统名单仍是原版，没有把改过的当成原版' 'cmp -s $ST/multimedia_system_ext.source.xml /t/x.stock'
+# 覆盖安装模块后软重启：旧文件没了，规则还指着它
+cp -R $E /t/en.new; ( cd /t/en.new/.policy_state && rm -f boot_id complete manifest *.base.xml *.fingerprint ); mv $E /t/en.old; mv /t/en.new $E; ( cd $E/policy && rm -f *.xml )
+echo com.example.two >> $E/packages.txt
+ok '（前提）规则列出来带 (deleted)' 'bash $NMD/bin/nm rule list | grep -q "$X -> .*(deleted)"'
+stage; ok '更新模块后软重启：旧规则撤得掉，名单重新交付' '[ "$(has com.example.two)" -ge 1 ] && [ -s $ST/complete ] && cmp -s $ST/multimedia_system_ext.source.xml /t/x.stock && ! bash $NMD/bin/nm rule list | grep -q deleted'
+# App 里改名单：当场应用
+echo com.luna.music >> $E/packages.txt; mkdir -p $M/.runtime; echo "$(cat /proc/sys/kernel/random/boot_id)|active" > $ST/direct
+bash $M/enhance_ui.sh policy add com.example.three > /t/ui; n=0; while ! grep -q 完成 $M/.runtime/reapply.log 2>/dev/null && [ $n -lt 40 ]; do sleep 0.5; n=$((n+1)); done
+ok '临时 root：App 里加播放器，不用重启就换上，并让系统重读' 'grep -qx exit=0 /t/ui && [ "$(has com.example.three)" -ge 1 ] && grep -q "rom_update=true" /t/reload.log && [ ! -e /t/reboots ]'
+ok '临时 root：只改名单时，直通的状态不动' 'grep -q "|active$" $ST/direct'
+ok '临时 root：App 知道现在是临时 root' 'bash $M/enhance_ui.sh state | grep -qx late=1; echo stopped > /t/early; bash $M/enhance_ui.sh state | grep -qx late=0'
+rm -f /t/early; echo old > $M/hrir/d2.bin; echo new > /t/d2.new; sed -i "s/^OUT_SHA2=.*/OUT_SHA2=$(sum /t/d2.new)/" $M/hrir.sh
+$NMD/bin/nm rule add --uid-range 0-9999 $S $M/hrir/d2.bin; mv /t/d2.new $M/hrir/d2.bin
+ok '头部模型：旧规则带 (deleted) 也撤得掉，换上新的' 'bash $M/hrir.sh 2 | grep -qx "HRIR 2 ok" && [ "$(cat $S)" = new ]'
+rm -f /t/bin/getprop /t/bin/app_process /t/bin/pidof /t/bin/svc
 # 是 NoMount 时用它自己的 nm
 mkdir -p /data/adb/modules/nomount/bin; printf '#!/bin/bash\necho real "$@"\n' > /data/adb/modules/nomount/bin/nm; /bin/chmod 755 /data/adb/modules/nomount/bin/nm; meta nomount
 ok 'NoMount：用它自己的 nm，不用替身' '[ "$(nm_dir)" = /data/adb/modules/nomount ] && [ "$(MODDIR=$M/enhance; . $M/enhance/common/nomount.sh; echo $POLICY_NOMOUNT_MODULE$POLICY_BIND)" = /data/adb/modules/nomount ]'

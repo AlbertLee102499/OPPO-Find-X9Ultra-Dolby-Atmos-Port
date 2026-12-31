@@ -24,13 +24,19 @@ case "$1" in
         rc=$?
         [ -z "$out" ] || printf '%s\n' "$out"
         echo "exit=$rc"; exit 0 ;;
-    reboot) echo exit=0; sleep 1; svc power reboot || reboot; exit 0 ;;
+    # 临时 root 一重启就没了：改成当场重新应用
+    reboot)
+        echo exit=0
+        if is_late; then nohup /system/bin/sh "$M/enhance_reapply.sh" all </dev/null >/dev/null 2>&1 &
+        else sleep 1; svc power reboot || reboot; fi
+        exit 0 ;;
     *) echo exit=2; exit 0 ;;
 esac
 if [ "$1" = state ]; then
     printf 'master=%s\n' "$(enhance_setting)"
     on=0; enhance_on && on=1
     printf 'running=%s\n' "$on"
+    if is_late; then echo late=1; else echo late=0; fi
     if enhance_pending; then echo masterpending=1; else echo masterpending=0; fi
     # nomount=0：现在换不了系统文件。不是 NoMount 时用模块自带的挂载方式，也算能用
     if (MODDIR="$EN"; . "$EN/common/nomount.sh" && policy_nomount_ready) 2>/dev/null; then echo nomount=1; else echo nomount=0; fi
@@ -38,4 +44,8 @@ fi
 out=$(/system/bin/sh "$EN/common/webui.sh" "$@" 2>&1)
 rc=$?
 [ -z "$out" ] || printf '%s\n' "$out"
+# 临时 root：名单、模板改完当场应用，不用重启
+case "$rc $1" in
+    '0 policy'|'0 template') if is_late; then nohup /system/bin/sh "$M/enhance_reapply.sh" policy </dev/null >/dev/null 2>&1 & fi ;;
+esac
 echo "exit=$rc"

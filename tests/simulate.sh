@@ -606,6 +606,13 @@ late_end
 late_boot; touch "$ROOT/late_fail"; bash "$D/service.sh"
 ok '临时 root：补应用失败如实显示' 'grep -q "^LATE FAIL" "$D/.runtime/service.log" && grep -qF "测试失败原因" "$D/module.prop"'
 late_end
+late_boot; mkdir -p "$D/.runtime"; bash -c 'exec -a "/system/bin/sh $1/audioinfo.sh" /usr/bin/sleep 60' _ "$D" & old1=$!
+bash -c 'exec -a "/system/bin/sh $1/service.sh" /usr/bin/sleep 60' _ "$D" & old2=$!; echo $old2 > "$D/.runtime/late-watch.pid"
+bash -c 'exec -a "/system/bin/sh /data/other/service.sh" /usr/bin/sleep 60' & other=$!
+/usr/bin/sleep 0.3; for p in $old1 $old2 $other; do ln -s /proc/$p "$ROOT/proc/$p"; done; bash "$D/service.sh"; /usr/bin/sleep 0.2
+gone() { case "$(cut -d' ' -f3 "/proc/$1/stat" 2>/dev/null)" in ''|Z) return 0 ;; esac; return 1; }
+ok '临时 root：软重启后先停掉上一轮的常驻脚本，不碰别人的' 'gone $old1 && gone $old2 && ! gone $other && grep -qxE "[0-9]+" "$D/.runtime/late-watch.pid"'
+kill $other 2>/dev/null; late_end
 late_boot; touch "$D/disable"; bash "$D/service.sh"
 ok '临时 root：模块停用时不补应用' '[ ! -e "$ROOT/tmproot-runs" ]'
 late_end
@@ -653,7 +660,7 @@ echo 测试原因 > "$P/blocked"; : > "$P/rebooted"; start_boot; early; snap
 ok 'WebUI：没启用时说明原因，不逐项报错' 'grep -q "^active.no.保护已触发：测试原因" "$W/st" && grep -q "^blocked.测试原因" "$W/st" && ! grep -q "^item.feature" "$W/st"'
 ui unblock; start_boot; early
 ok 'WebUI：解除保护后下次开机恢复' 'bound && [ ! -e "$P/blocked" ] && [ ! -e "$P/rebooted" ]'
-ok 'WebUI：日志各节都在' '[ "$(ui logs | grep -c "^—— ")" = 17 ]'
+ok 'WebUI：日志各节都在' '[ "$(ui logs | grep -c "^—— ")" = 18 ]'
 # 问核心用的那个属性不算
 sums() { (cd "$ROOT" && find . -type f ! -name calls ! -name logcat.args ! -name pmlog ! -name props ! -name setprops -exec sha256sum {} + | sort; grep -v '^debug.mio.dolby.field=' props); }
 ok 'WebUI：看状态、看日志都不改任何文件' 'sums > "$W/before"; ui state > /dev/null; ui logs > /dev/null; sums | cmp - "$W/before"'

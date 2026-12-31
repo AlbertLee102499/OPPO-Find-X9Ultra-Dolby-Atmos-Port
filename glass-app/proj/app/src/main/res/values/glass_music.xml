@@ -14,6 +14,11 @@
     <string name="music_next_song">Saved. Takes effect when you change songs</string>
     <string name="music_restart_needed">Changes take effect after a restart</string>
     <string name="music_restart">Restart</string>
+    <string name="music_late_saved">Saved and being applied. Change songs in about half a minute</string>
+    <string name="music_late_all_saved">Saved. Tap “Apply” above to use it</string>
+    <string name="music_late_needed">Changes not in effect yet</string>
+    <string name="music_late_hint">Applying mutes sound for a moment. A restart would lose temporary root</string>
+    <string name="music_late_apply">Apply</string>
     <string name="music_restart_again">Tap again</string>
     <string name="music_section_direct">Direct</string>
     <string name="music_section_effect">Effects</string>

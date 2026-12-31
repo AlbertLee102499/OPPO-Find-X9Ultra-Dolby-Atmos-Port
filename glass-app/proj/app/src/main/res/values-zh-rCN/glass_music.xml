@@ -14,6 +14,11 @@
     <string name="music_next_song">已保存，手动切歌后生效</string>
     <string name="music_restart_needed">有改动，重启后生效</string>
     <string name="music_restart">重启</string>
+    <string name="music_late_saved">已保存，正在应用，约半分钟后切歌生效</string>
+    <string name="music_late_all_saved">已保存，点上面的“应用”生效</string>
+    <string name="music_late_needed">有改动还没生效</string>
+    <string name="music_late_hint">应用时会短暂无声。临时 root 不要重启手机</string>
+    <string name="music_late_apply">应用</string>
     <string name="music_restart_again">再点一次</string>
     <string name="music_section_direct">直通</string>
     <string name="music_section_effect">音效</string>

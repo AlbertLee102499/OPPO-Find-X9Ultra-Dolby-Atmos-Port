@@ -243,6 +243,12 @@ policy_prepare() (
     mkdir -p "$state" "$MODDIR/policy" || return 1
     packages=$(policy_packages "$MODDIR/packages.txt" 2>> "$LOG") || { policy_log "$id ERROR: invalid package configuration"; return 1; }
     source_hash=$(policy_hash "$target") || { policy_log "$id ERROR: source hash unavailable"; return 1; }
+    # Dolby port: never take our own result for the system's policy.
+    if [ -f "$output" ] && [ -f "$original" ] && [ "$(policy_hash "$output")" = "$source_hash" ] &&
+        [ "$(policy_hash "$original")" != "$source_hash" ]; then
+        policy_log "$id ERROR: the previous result is still in place; source will not be saved"
+        return 1
+    fi
     cp "$target" "$source_tmp" && chmod 0644 "$source_tmp" || return 1
     snapshot_hash=$(policy_hash "$source_tmp") || return 1
     current_hash=$(policy_hash "$target") || return 1

@@ -57,6 +57,39 @@ policy_delivery_path() {
     esac
 }
 
+# Dolby port: NoMount keeps its rules in the kernel, so they outlive a soft reboot (temporary root) while everything
+# else starts over. Takes back the rules that point into this directory, also those whose file was replaced since
+# (NoMount lists them with "(deleted)", as after a module update), and those of the standalone module it replaced.
+# "direct" keeps the audio libraries in place.
+policy_withdraw() (
+    policy_nomount_ready || return 1
+    nm="$POLICY_NOMOUNT_MODULE/bin/nm"
+    rules=$("$nm" rule list 2>/dev/null) || return 1
+    rc=0
+    while read -r path arrow real rest; do
+        [ "$arrow" = '->' ] || continue
+        case "$real" in
+            "$MODDIR"/direct/*) [ "$1" != direct ] || [ "$rest" = '(deleted)' ] || continue ;;
+            "$MODDIR"/*) ;;
+            */modules/coloros_music_enhance/*|*/modules/SaltMusicEnhance/*) [ "$rest" = '(deleted)' ] || continue ;;
+            *) continue ;;
+        esac
+        "$nm" rule del "$path" >> "$LOG" 2>&1 || rc=1
+    done <<EOF
+$rules
+EOF
+    return "$rc"
+)
+
+# Forget that this boot was prepared already, so that it is done again with the current settings.
+policy_session_reset() {
+    policy_withdraw "$1" || policy_log "ERROR: rules of the previous session could not be taken back"
+    state="$MODDIR/.policy_state"
+    rm -f "$state/boot_id" "$state/complete" "$state/atlas_verified" "$state/manifest" "$state/errors"
+    rmdir "${state:?}"/*.lock 2>/dev/null
+    return 0
+}
+
 policy_delivery_clear_tree() {
     # Only our two generated files; no directory deletion or unrelated module data.
     rm -f "$MODDIR/system/system_ext/etc/Multimedia_Daemon_List.xml" \

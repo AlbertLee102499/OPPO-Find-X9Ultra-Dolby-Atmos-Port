@@ -15,8 +15,8 @@ android {
         applicationId = "org.lunaris.dolby"
         minSdk = 35
         targetSdk = 36
-        versionCode = 20191   // 和模块的 versionCode 一样：2.1.0 → 20100，2.1.3 → 20103
-        versionName = "2.2.0-test1"
+        versionCode = 20192   // 和模块的 versionCode 一样：2.1.0 → 20100，2.1.3 → 20103
+        versionName = "2.2.0-test2"
         ndk { abiFilters += "arm64-v8a" }   // 模块只支持 64 位 ARM 的机型
     }
     buildTypes {
