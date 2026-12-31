@@ -617,6 +617,10 @@ late_boot; for s in hwservicemanager mio-dolby-hidl mio-dolby-codec vendor.audio
 echo 1 > "$D/.runtime/svc.mio-dolby-dms"; ( M="$D"; bash "$D/service.sh" ); echo 1 > "$D/.runtime/svc.mio-dolby-dms"; bash "$D/webui.sh" state > "$ROOT/st.late" 2>/dev/null
 printf '%s\n' '	Effect ID 59:' '		Session State Registered Internal Enabled Suspended:' '		00000   000   y          n        n       n' '		- UUID: 9d4921da-8225-4f29-aefa-39537a04bcaa' > "$ROOT/dump.media.audio_flinger"
 ds() { ( M="$D"; . "$D/common.sh"; dap_state ); }; d1=$(ds); sed -i 's/n        n       n/n        y       n/' "$ROOT/dump.media.audio_flinger"; d2=$(ds); rm -f "$ROOT/dump.media.audio_flinger"; d3=$(ds)
+so() { ( . "$D/common.sh"; spk() { echo "调用 $1"; }; spat_off_again ); }
+sf="$ROOT/data/user_de/0/org.lunaris.dolby/files"; mkdir -p "$sf"; printf '  Available output devices (2):\n   1. Type: AUDIO_DEVICE_OUT_SPEAKER\n  Available input devices (1):\n   x BLUETOOTH_A2DP\n' > "$ROOT/dump.media.audio_policy"
+s0=$(so); echo 1 > "$sf/spatial_speaker_choice"; s1=$(so); echo 0 > "$sf/spatial_speaker_choice"; s2=$(so); sed -i 's/OUT_SPEAKER/OUT_BLUETOOTH_A2DP/' "$ROOT/dump.media.audio_policy"; s3=$(so); rm -rf "$sf" "$ROOT/dump.media.audio_policy"
+ok '空间音频：只有上次外放时关掉的才再关，接着耳机不动' '[ -z "$s0$s1$s3" ] && [ "${s2##* }" = all-off ]'
 ok '认得出杜比音效启用没有' '[ "$d1 $d2 $d3" = "off on none" ]'
 ok '临时 root：解码用的服务登记不上时如实写明，不算音效出错' 'grep -q "系统服务.其余 5 个都在运行；mio-dolby-dms 登记不上" "$ROOT/st.late"'
 echo 1 > "$D/.runtime/svc.mio-dolby-hidl"; bash "$D/webui.sh" state > "$ROOT/st.late" 2>/dev/null

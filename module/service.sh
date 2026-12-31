@@ -26,6 +26,7 @@ late_watch() {
         h=$(getprop init.svc_debug_pid.vendor.audio-hal-aidl); m=$(getprop init.svc_debug_pid.media)
         if [ -n "$h" ] && [ "$h" != "$hal" ]; then
             hal=$h; sleep 3; echo "$(date +%T) 音频 HAL 重启过，重设空间音频"; /system/bin/sh "$M/spat.sh" >/dev/null 2>&1
+            spat_off_again
         fi
         if [ -n "$m" ] && [ "$m" != "$media" ]; then
             media=$m; sleep 3; echo "$(date +%T) 系统播放器重启过，重打补丁"; /system/bin/sh "$M/player.sh" >/dev/null 2>&1
@@ -72,6 +73,7 @@ if is_late && [ ! -e "$M/disable" ] && [ ! -e "$M/remove" ]; then
     else /system/bin/sh "$M/oplus-center.sh" restore; fi
     late_watch >> "$R/late-watch.log" 2>&1 &
     echo $! > "$R/late-watch.pid"
+    spat_off_again; { sleep 20; spat_off_again; } >> "$R/late-watch.log" 2>&1 &
     # 系统可能在换好之前就读过旧名单：让它再读一遍
     /system/bin/sh "$M/enhance_reapply.sh" reload
     exit 0
@@ -112,6 +114,7 @@ elif [ -e "$SPAT_MARK" ]; then
     echo "SPATIAL all-on: $(spk all-on)"
     rm -f "$SPAT_MARK"
 fi
+if is_active && [ "$(conf STEREO_SPAT)" = 0 ]; then { sleep 10; spat_off_again; } & fi
 if ! is_active; then
     why=$(cat "$P/skip" 2>/dev/null)
     # 早期检查是写在模块 initrc 里、由 init 在 early-init 运行的；init 连这个服务都不认识，说明启动配置根本没被加载

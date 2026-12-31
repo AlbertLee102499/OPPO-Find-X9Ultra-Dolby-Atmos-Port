@@ -90,6 +90,14 @@ main_of() {
         [ "$a" != "$1" ] || echo "$p"
     done
 }
+# ColorOS 在开机、音频服务重启后会自己把空间音频打开。用户上次在杜比 App 里外放时关掉的，这里再关一次。
+# 接着耳机时不动（系统对外放和耳机分开记）
+spat_off_again() {
+    [ "$(cat "/data/user_de/0/$DOLBY_APP/files/spatial_speaker_choice" 2>/dev/null)" = 0 ] || return 0
+    ! "$BB" timeout 5 dumpsys media.audio_policy 2>/dev/null | sed -n '/Available output devices/,/Available input devices/p' |
+        grep -qE 'BLUETOOTH_A2DP|BLE_HEADSET|BLE_HEADPHONE|WIRED_HEAD|USB_HEADSET|USB_DEVICE|HEARING_AID' || return 0
+    echo "SPATIAL 照上次的选择关掉：$(spk all-off)"
+}
 # 停掉进程。临时 root 拉起来的进程会忽略普通的停止信号（kill 返回成功，进程却还在），所以直接强制停
 stop_pids() { local p; for p; do kill -9 "$p" 2>/dev/null; done; }
 # 杜比音效在系统里启用了没有：on / off / none（没有这个音效）

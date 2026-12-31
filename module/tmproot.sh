@@ -218,24 +218,36 @@ svc_start() { # 服务名 是否常驻(keep/once) 命令...
     fi
     say "  $name：init 不认得这个服务，已直接启动"
 }
+# 杜比音效库要在 hwservicemanager 里查到杜比服务才工作，查的时候要对照清单；清单它只在启动后读一次。
+# 它比换清单更早起来的话（临时 root 常见），服务登记得上，却谁也查不到，写什么设置都被拒绝（-4）。所以让它重新起一次。
+# 用 stop 再 start：直接 restart 会触发系统写好的连带动作，把界面和其他服务也一起重启。
+hwsm_refresh() {
+    local pid others n=0
+    pid=$(getprop init.svc_debug_pid.hwservicemanager)
+    if [ "$(getprop init.svc.hwservicemanager)" = running ]; then
+        [ "$(cat "$R/hwsm" 2>/dev/null)" != "$(boot_id) $pid" ] || return 0
+        # 还有别的服务登记在它那里的话不能动：它重启后那些服务不会自己重新登记
+        others=$(timeout 8 lshal list --types=binderized -i 2>/dev/null | grep -oE '[a-z][A-Za-z0-9_.]*@[0-9.]+::I[A-Za-z0-9]+/[^ ]+' | grep -vE '^(android\.hidl\.|vendor\.dolby\.)' | sort -u | tr '\n' ' ')
+        if [ -n "$others" ]; then warn "hwservicemanager 用的是旧清单，但还有别的服务在用它，没有重启：$others"; return 1; fi
+        stop_pids $(main_of /vendor/bin/hw/vendor.dolby.hardware.dms@2.0-service)
+        setprop ctl.stop hwservicemanager 2>/dev/null
+        while [ "$(getprop init.svc.hwservicemanager)" = running ] && [ "$n" -lt 20 ]; do sleep 0.3; n=$((n+1)); done
+        setprop hwservicemanager.ready false 2>/dev/null
+    fi
+    setprop ctl.start hwservicemanager 2>/dev/null; n=0
+    while [ "$(getprop hwservicemanager.ready)" != true ] && [ "$n" -lt 20 ]; do sleep 0.3; n=$((n+1)); done
+    echo "$(boot_id) $(getprop init.svc_debug_pid.hwservicemanager)" > "$R/hwsm"
+    say "  hwservicemanager：$(getprop init.svc.hwservicemanager)，已按新清单启动"
+}
 start_daemons() {
     # 杜比的 HIDL 服务要注册到 hwservicemanager；这台机器原厂没 HIDL 服务时它不常驻，先拉起来
-    if [ "$(getprop init.svc.hwservicemanager)" != running ]; then
-        setprop ctl.start hwservicemanager 2>/dev/null; sleep 1
-        say "  hwservicemanager：$(getprop init.svc.hwservicemanager)"
-    fi
+    if svc_known mio-dolby-hidl; then
+        [ "$(getprop init.svc.hwservicemanager)" = running ] || { setprop ctl.start hwservicemanager 2>/dev/null; sleep 1; }
+    else hwsm_refresh; fi
     svc_start mio-dolby-hidl keep /vendor/bin/hw/vendor.dolby.hardware.dms@2.0-service
-    # 均衡器、音效都靠它：在 hwservicemanager 里查得到才算数。查不到多半是 hwservicemanager 在清单换好之前就起来了，
-    # 手里还是旧清单，重启它一次（这台手机原厂没有别的服务用它）
     if ! svc_known mio-dolby-hidl && [ -n "$(command -v lshal)" ]; then
-        sleep 2
-        if hidl_ok; then say '  杜比音效服务：已登记'
-        else
-            setprop ctl.restart hwservicemanager 2>/dev/null; sleep 2
-            stop_pids $(main_of /vendor/bin/hw/vendor.dolby.hardware.dms@2.0-service)
-            sleep 5
-            if hidl_ok; then say '  杜比音效服务：重启 hwservicemanager 后登记上了'; else warn '  杜比音效服务没有登记上，均衡器和音效不会起作用'; fi
-        fi
+        sleep 4
+        if hidl_ok; then say '  杜比音效服务：已登记'; else warn '  杜比音效服务没有登记上，均衡器和音效不会起作用'; fi
     fi
     # 这个只给解码器用（它有备用的连接方式）。servicemanager 开机时就读好了清单，临时 root 换的它看不到，通常登记不上
     svc_start mio-dolby-dms keep /system_ext/bin/hw/vendor.dolby.dms.service
@@ -243,6 +255,7 @@ start_daemons() {
 
 # ---- 3. 重启音频链路：让 audioserver / HAL / 杜比解码服务重新加载换好的文件 --------
 step '3. 重启音频链路'
+T0=$(date '+%m-%d %H:%M:%S.000')
 restart_svc() { # 服务名：先 ctl.restart，不行就直接杀，init 会拉起
     local s=$1 pid
     pid=$(getprop "init.svc_debug_pid.$s" 2>/dev/null)
@@ -329,7 +342,6 @@ if do_it; then
         # （总开关关着就不用；那时服务不会转到前台，用这种方式启动反而会被系统判为出错）
         if grep -q 'name="dolby_enable" value="true"' "/data/user_de/0/$DOLBY_APP/shared_prefs/dolby_prefs.xml" 2>/dev/null; then
             wake() { "$BB" timeout 10 am start-foreground-service --user 0 -n "$DOLBY_APP/.service.DolbyEffectService" --es reason audio-restarted 2>&1 | tail -n 1; }
-            t=$(date '+%m-%d %H:%M:%S.000')
             r=$(wake); sleep 3; d=$(dap_state)
             say "  已通知 App 重新连接杜比，杜比音效：$d"
             if [ "$d" != on ]; then
@@ -339,8 +351,9 @@ if do_it; then
                 say "  重开 App 的后台服务后，杜比音效：$d"
                 [ "$d" = on ] || {
                     warn "杜比音效没有启用。启动服务：$r"
-                    "$BB" timeout 5 logcat -d -v time -T "$t" 2>/dev/null |
-                        grep -iE 'DolbyEffectService|DolbySceneFix|dolby effect|connectDolbyService|dolby service|DlbDap|IDms|AudioEffect.*(9d4921da|dolby)' | tail -n 25 | cut -c1-260 | sed 's/^/    /'
+                    "$BB" timeout 5 logcat -d -v time -T "$T0" 2>/dev/null |
+                        grep -vE '\): ?.?at ' |
+                        grep -iE 'DolbyEffectService|DolbySceneFix|dolby effect|connectDolbyService|dolby (native )?service|DlbDap|IDms|hwservicemanager|HidlServiceManagement|avc:.*(dolby|hwservice)|AudioEffect.*(9d4921da|dolby)' | awk '!seen[substr($0, 20)]++' | tail -n 40 | cut -c1-260 | sed 's/^/    /'
                 }
             fi
         fi

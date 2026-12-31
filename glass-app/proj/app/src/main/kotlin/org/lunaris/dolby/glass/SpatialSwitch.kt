@@ -136,6 +136,8 @@ fun SpatialSwitchRow(onSpeaker: Boolean, first: Boolean = false) {
                         // 外放时手动打开：告诉模块的外放保护别再自动关（换到耳机后它会删掉这个标记）
                         val manual = java.io.File(c.filesDir, "spatial_speaker_manual")
                         try { if (onSpeaker && want) manual.createNewFile() else manual.delete() } catch (_: Throwable) {}
+                        // 外放时的选择记下来：ColorOS 重启后会自己打开，模块照这个再关掉
+                        if (onSpeaker) try { java.io.File(c.filesDir, "spatial_speaker_choice").writeText(if (want) "1" else "0") } catch (_: Throwable) {}
                         val why = SpatialControl.setEnabled(c, want)
                         why to SpatialControl.isEnabled(c)
                     }

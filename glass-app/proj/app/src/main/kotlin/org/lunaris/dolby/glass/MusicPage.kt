@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -634,7 +635,8 @@ private val iconCache = HashMap<String, ImageBitmap?>()
 @Composable
 fun AppIcon(name: String, size: Int = 30) {
     val context = LocalContext.current
-    val icon by produceState(synchronized(iconCache) { iconCache[name] }, name) {
+    // 列表换了次序时，这一格会换成别的应用：连同图标一起重来，不能还显示原来那个的
+    val icon by key(name) { produceState(synchronized(iconCache) { iconCache[name] }, name) {
         if (value == null && !synchronized(iconCache) { iconCache.containsKey(name) }) {
             val got = withContext(Dispatchers.IO) {
                 try {
@@ -646,7 +648,7 @@ fun AppIcon(name: String, size: Int = 30) {
             synchronized(iconCache) { iconCache[name] = got }
             value = got
         }
-    }
+    } }
     val b = icon
     if (b != null) {
         Image(b, null, Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.24f).dp)))
