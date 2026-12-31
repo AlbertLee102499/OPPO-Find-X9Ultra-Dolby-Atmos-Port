@@ -35,13 +35,8 @@ late_watch() {
 # 软重启不会结束上一轮留下的常驻脚本：不先停掉，音频信息的端口被占着，新的起不来，看守的也越攒越多
 late_stop_old() {
     local p c
-    for p in /proc/[0-9]*; do
-        [ "$p" != "/proc/$$" ] || continue
-        c=
-        { c=$(tr '\0' ' ' < "$p/cmdline"); } 2>/dev/null
-        case "$c" in
-            *"$M/audioinfo.sh"*|"$M/audioinfo "*|*"$M/spat.sh"*|*"$M/spkwatch.sh"*|*'org.lunaris.dolby.info.SpeakerSpat watch'*) kill "${p##*/}" 2>/dev/null ;;
-        esac
+    for c in "$M/audioinfo.sh" "$M/audioinfo" "$M/spat.sh" "$M/spkwatch.sh" org.lunaris.dolby.info.SpeakerSpat; do
+        for p in $(proc_of "$c"); do kill "$p" 2>/dev/null; done
     done
     p=$(cat "$R/late-watch.pid" 2>/dev/null)
     case "$p" in ''|*[!0-9]*|$$) return ;; esac

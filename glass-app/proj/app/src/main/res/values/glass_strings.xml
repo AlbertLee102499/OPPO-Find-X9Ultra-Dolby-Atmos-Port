@@ -190,7 +190,9 @@
     <string name="presets_title">Import and export presets</string>
     <string name="presets_import">Import</string>
     <string name="presets_from_file">Import from a file</string>
-    <string name="presets_import_hint">A file can hold one preset or several.</string>
+    <string name="presets_import_hint">Takes presets exported from this app (a file can hold several) and ViPER .vdc files. A .vdc is converted to the current band count: tone only, without its overall level.</string>
+    <string name="vdc_bad">This .vdc file can’t be read. It may be incomplete</string>
+    <string name="vdc_flat">This .vdc has no tone curve. It only changes the overall level by %1$s dB, so there is nothing to import</string>
     <string name="presets_mine">Custom presets</string>
     <string name="presets_empty">No custom presets yet</string>
     <string name="presets_empty_hint">Tap + on the equalizer page to make one, then export it here</string>
@@ -234,6 +236,7 @@
     <string name="eq_fail_retry">Try again</string>
     <string name="eq_fail_not_system">The system doesn’t treat this app as a system app, so it can’t control Dolby. The module probably didn’t load: restart the phone, then check its page in KernelSU.</string>
     <string name="eq_fail_no_dolby">The system has no Dolby effect, so the module isn’t active. Check its page in KernelSU for the reason.</string>
-    <string name="eq_fail_busy">Dolby didn’t take the setting. Another audio effect app may be holding it. Close other effect apps and try again, or restart the phone.</string>
+    <string name="eq_fail_busy">Dolby still didn’t accept the setting after reconnecting. Close other sound-effect apps and try again. If that fails, report it with this screenshot and the log from the module’s page in KernelSU.</string>
+    <string name="eq_fail_detail">Details: %1$s</string>
     <string name="eq_fail_read">Can’t read the current Dolby settings.</string>
 </resources>

@@ -21,7 +21,7 @@ fail() { echo "HRIR $v fail $*"; exit 1; }   # 只记在开机日志里；原厂
 v=$(sed -n 's/^HRIR=\([0-3]\).*/\1/p' "$M/config.conf" 2>/dev/null | tail -n 1)
 case "$v" in 0|1|2|3) ;; *) v=2 ;; esac
 if [ "$1" = status ]; then   # 设置里的档、现在实际生效的档
-    case "$("$NM" rule list 2>/dev/null | grep "ROOMMODEL_MUSIC.bin ->")" in
+    case "$(timeout 3 "$NM" rule list 2>/dev/null | grep "ROOMMODEL_MUSIC.bin ->")" in
         *"/hrir/d1.bin"*) now=1 ;;
         *"/hrir/d2.bin"*) now=2 ;;
         *"/hrir/d3.bin"*) now=3 ;;

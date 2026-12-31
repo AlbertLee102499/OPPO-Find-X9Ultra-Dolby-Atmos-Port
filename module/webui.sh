@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # WebUI 的后台：页面（webroot/）只通过这里读状态、改设置。
-# 用法：webui.sh state               当前状态，一行一条，各栏用制表符隔开（只读）
+# 用法：webui.sh state [fast]        当前状态，一行一条，各栏用制表符隔开（只读）；fast 只报版本、元模块、启用没有
 #       webui.sh games state         只看游戏这部分（杜比 App 的“游戏全景声”用）
 #       webui.sh logs                各份日志（只读）
 #       webui.sh games add 包名      加一个游戏；档位 3 已生效时马上放行，重开游戏即可，不用重启手机
@@ -24,7 +24,7 @@ sha() { set -- $(sha256sum "$1" 2>/dev/null); echo "$1"; }
 item() { echo "item$tab$1$tab$2$tab$3$tab$4"; }
 
 # 临时 root 下 init 不认识模块的服务，是模块直接拉起的：按进程看
-direct() { local p; for p in /proc/[0-9]*; do tr '\0' ' ' < "$p/cmdline" 2>/dev/null | grep -qF -- "$1" && return 0; done; return 1; }
+direct() { [ -n "$(proc_of "$1")" ]; }
 svc_state() { # 服务名：init 的状态；init 不认识时看进程
     local st b=
     st=$(getprop "init.svc.$1")
@@ -444,7 +444,7 @@ game_state() {
     dolby_games | sed "s/^/dolby$tab/"
 }
 
-state() {
+state() { # fast：只要一眼能看到的，不做费时的逐项检查；页面先显示它，再等完整的
     local problem last
     echo "version$tab$(sed -n 's/^version=//p' "$M/module.prop")"
     if [ -n "$P" ] && [ -e "$P/blocked" ]; then echo "blocked$tab$(cat "$P/blocked")"; fi
@@ -462,6 +462,7 @@ state() {
         last=$(grep -E '^(STABLE|UNSTABLE|LATE OK)' "$R/service.log" 2>/dev/null | tail -n 1)
         case "$last" in STABLE|LATE*) phase=stable; last= ;; UNSTABLE*) phase=unstable ;; *) phase=checking ;; esac
         echo "active$tab$phase$tab${last#*STABLE}"
+        [ "$1" != fast ] || return 0
         # 等核心回应要 1 秒左右，和校验文件同时进行
         FIELD="$R/field.$$"
         field_live > "$FIELD" &
@@ -555,7 +556,7 @@ edit_games() {
 }
 
 case "$1" in
-    state) state ;;
+    state) state "$2" ;;
     logs) logs ;;
     games) if [ "$2" = state ]; then game_state; else edit_games "$2" "$3"; fi ;;
     oplus) set_oplus "$2" ;;

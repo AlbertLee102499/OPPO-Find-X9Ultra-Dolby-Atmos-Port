@@ -193,13 +193,10 @@ fi
 # 常驻服务（杜比三个守护进程、外放保护、音频信息）用一个小循环包着，挂了 3 秒后自己再起；
 # 一次性脚本（spat）直接跑一遍。已经在跑的不重复起。
 svc_known() { [ -n "$(getprop "init.svc.$1")" ]; }
-svc_running_direct() { # 有进程的命令行包含这整条命令（脚本要连同脚本路径一起比，只比 /system/bin/sh 会误认）
-    local p want="$*"
-    for p in /proc/[0-9]*; do
-        [ "$p" = "/proc/$$" ] && continue
-        { tr '\0' ' ' < "$p/cmdline"; } 2>/dev/null | grep -qF -- "$want" && return 0
-    done
-    return 1
+svc_running_direct() { # 有进程的命令行里有这条命令的最后一个参数（程序或脚本的完整路径）
+    local want
+    for want; do :; done
+    [ -n "$(proc_of "$want")" ]
 }
 svc_start() { # 服务名 是否常驻(keep/once) 命令...
     local name=$1 mode=$2; shift 2
@@ -306,6 +303,12 @@ if do_it; then
     if [ -r "$M/install-app.sh" ]; then
         say '  安装时会一起编译成本机代码，可能要等一会儿（装过就跳过）'
         /system/bin/sh "$M/install-app.sh" >/dev/null 2>&1 && say '  已安装/确认' || warn "  安装失败，看 $R/app-install.log"
+        # 音频服务重启过，App 手里的连接已经断了：叫它的后台服务重新连上，并按保存的设置打开杜比
+        # （总开关关着就不用；那时服务不会转到前台，用这种方式启动反而会被系统判为出错）
+        if grep -q 'name="dolby_enable" value="true"' "/data/user_de/0/$DOLBY_APP/shared_prefs/dolby_prefs.xml" 2>/dev/null &&
+            "$BB" timeout 10 am start-foreground-service --user 0 -n "$DOLBY_APP/.service.DolbyEffectService" --es reason audio-restarted >/dev/null 2>&1; then
+            say '  已通知 App 重新连接杜比'
+        fi
         app_compile || warn "  没编译成，不影响使用，界面可能不够顺。看 $R/app-compile.log"
     else say '  （此包未含 App 安装脚本，跳过）'; fi
 else

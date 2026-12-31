@@ -34,7 +34,10 @@ function exec(command) {
 const script = args => `sh '${moduleDir}/webui.sh' ${args}`;
 // 读取的内容编码成一行传回来：行数多时快得多，日志里有什么字符都不怕
 async function read(args) {
-  const text = await exec(`${script(args)} | base64 -w 0`);
+  // 命令万一回不来，到时间就说明白，页面不能一直停在“正在读取”
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('手机太久没有回应，重新打开这个页面再试；还不行就把“日志”页的内容发来')), 40000); });
+  const text = await Promise.race([exec(`${script(args)} | base64 -w 0`), late]).finally(() => clearTimeout(timer));
   return new TextDecoder().decode(Uint8Array.from(atob(text.trim()), c => c.charCodeAt(0)));
 }
 
@@ -245,6 +248,11 @@ function load() {
   const before = changes;
   return loading ??= (async () => {
     try {
+      if (!state) {      // 第一次打开：先把一眼能看到的显示出来，逐项检查的结果随后补上
+        const first = parse(await read('state fast'));
+        state = first; drawStatus(); drawGames();
+        if (first.active[0] !== 'no') $('status').textContent = '正在逐项检查…';
+      }
       const next = parse(await read('state'));
       if (changes !== before) return;      // 读的时候又改过，这份已经旧了
       // 刚稳定时，音频信息小程序和自检的复查正要开始，过一会儿再看

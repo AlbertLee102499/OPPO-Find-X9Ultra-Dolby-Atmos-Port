@@ -65,8 +65,11 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.lunaris.dolby.R
 import org.lunaris.dolby.domain.models.BandGain
+import org.lunaris.dolby.fix.EffectFix
 import org.lunaris.dolby.domain.models.BandMode
 import org.lunaris.dolby.domain.models.EqualizerPreset
 import org.lunaris.dolby.domain.models.EqualizerUiState
@@ -101,15 +104,24 @@ fun EqualizerPage(vm: EqualizerViewModel, onImportExport: () -> Unit, listState:
     var before by remember { mutableStateOf(emptyList<BandGain>()) }
     var taps by remember { mutableStateOf(0) }
     var failure by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(Unit) { failure = EqDoctor.blocked(context) }
+    var detail by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        failure = EqDoctor.blocked(context)
+        // 音频服务重启过，手里的连接就断了，读出来全是 0：先连回去再显示
+        if (failure == null && withContext(Dispatchers.IO) { EffectFix.dead(vm) && EffectFix.reconnect(vm) }) vm.loadEqualizer()
+    }
     LaunchedEffect(taps) {
         val want = tapped ?: return@LaunchedEffect
         val old = before
         fun ok() = (latest as? EqualizerUiState.Success)?.let { !EqDoctor.ignored(it, want, old) } == true
         kotlinx.coroutines.delay(600)
-        if (!ok()) { DbgLog.w("DolbyGlass", "eq: preset ${want.name} not applied, retry"); vm.setPreset(want); kotlinx.coroutines.delay(900) }
-        failure = if (ok()) null else EqDoctor.blocked(context) ?: R.string.eq_fail_busy
-        DbgLog.i("DolbyGlass", "eq: preset ${want.name} applied=${ok()}")
+        // 连接断着时读回来全是 0，看着像“变了”，不能当成写进去了
+        suspend fun done() = ok() && !withContext(Dispatchers.IO) { EffectFix.dead(vm) }
+        if (!done()) { DbgLog.w("DolbyGlass", "eq: preset ${want.name} not applied, reconnect"); withContext(Dispatchers.IO) { EffectFix.reconnect(vm) }; vm.setPreset(want); kotlinx.coroutines.delay(900) }
+        val fine = done()
+        detail = if (fine) "" else withContext(Dispatchers.IO) { EffectFix.describe(vm) }
+        failure = if (fine) null else EqDoctor.blocked(context) ?: R.string.eq_fail_busy
+        DbgLog.i("DolbyGlass", "eq: preset ${want.name} applied=$fine")
     }
     val choose: (EqualizerPreset) -> Unit = { before = (latest as? EqualizerUiState.Success)?.bandGains.orEmpty(); tapped = it; taps++; vm.setPreset(it) }
     var showAutoEq by remember { mutableStateOf(false) }
@@ -133,7 +145,7 @@ fun EqualizerPage(vm: EqualizerViewModel, onImportExport: () -> Unit, listState:
             else item { EqFailure(stringResource(failure ?: R.string.eq_fail_read) + "\n" + error.message) { vm.loadEqualizer() } }
             return@DolbyPage
         }
-        failure?.let { why -> item(key = "eqFailure") { EqFailure(stringResource(why)) { val t = tapped; if (t != null) choose(t) else { failure = EqDoctor.blocked(context); vm.loadEqualizer() } } } }
+        failure?.let { why -> item(key = "eqFailure") { EqFailure(stringResource(why) + if (detail.isEmpty()) "" else "\n" + stringResource(R.string.eq_fail_detail, detail)) { val t = tapped; if (t != null) choose(t) else { failure = EqDoctor.blocked(context); vm.loadEqualizer() } } } }
         val editable = vm.canEditCurrentPreset()
         val current = ui.currentPreset
 

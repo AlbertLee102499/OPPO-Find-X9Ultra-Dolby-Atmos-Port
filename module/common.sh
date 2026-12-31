@@ -75,6 +75,13 @@ enter_init_ns() {
 }
 
 boot_id() { cat /proc/sys/kernel/random/boot_id; }
+# 命令行里有这个参数（要完全一样）的进程号，一行一个。一次读完所有进程，手机上有上千个，逐个去读要几十秒
+proc_of() {
+    local list
+    list=$(cd /proc/ && echo [0-9]*/cmdline)
+    # 参数和 -e 连着写，grep 自己的命令行就对不上，不会找到自己
+    ( cd /proc/ && timeout 5 grep -lzxF "-e$1" $list 2>/dev/null ) | while IFS=/ read -r p _; do [ "$p" = $$ ] || echo "$p"; done
+}
 # 临时 root：KernelSU 开机后才装上，init 没读过模块的启动配置，不认识早期检查这个服务
 is_late() { [ -z "$(getprop init.svc.mio-dolby-early)" ]; }
 

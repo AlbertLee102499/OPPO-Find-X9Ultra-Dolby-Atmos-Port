@@ -606,7 +606,7 @@ late_end
 late_boot; touch "$ROOT/late_fail"; bash "$D/service.sh"
 ok '临时 root：补应用失败如实显示' 'grep -q "^LATE FAIL" "$D/.runtime/service.log" && grep -qF "测试失败原因" "$D/module.prop"'
 late_end
-late_boot; mkdir -p "$D/.runtime"; bash -c 'exec -a "/system/bin/sh $1/audioinfo.sh" /usr/bin/sleep 60' _ "$D" & old1=$!
+late_boot; mkdir -p "$D/.runtime"; bash -c 'exec -a "$1/audioinfo.sh" /usr/bin/sleep 60' _ "$D" & old1=$!
 bash -c 'exec -a "/system/bin/sh $1/service.sh" /usr/bin/sleep 60' _ "$D" & old2=$!; echo $old2 > "$D/.runtime/late-watch.pid"
 bash -c 'exec -a "/system/bin/sh /data/other/service.sh" /usr/bin/sleep 60' & other=$!
 /usr/bin/sleep 0.3; for p in $old1 $old2 $other; do ln -s /proc/$p "$ROOT/proc/$p"; done; bash "$D/service.sh"; /usr/bin/sleep 0.2
@@ -746,6 +746,8 @@ ok '诊断：横屏环绕没用上，会指出来' 'it feature bad 声场扩展 
 prefs profile_2 '<boolean name="dolby_speaker_crosstalk" value="true" />' '<boolean name="dolby_spk_virtualizer" value="true" />'; core 'code=100 out=0' 'low=-120 add=-120 song=-120'
 ok '诊断：横屏环绕被虚拟环绕挤掉，说明原因' 'it feature bad 声场扩展 ".*“虚拟环绕”也开着，横屏环绕让开了"'
 prefs profile_2 '<int name="dolby_headphone_style" value="1" />' '<int name="dolby_headphone_width" value="2" />'; core 'code=126 out=1' 'low=-28 add=-120 song=-35'
+bash "$D/webui.sh" state fast > "$ROOT/st.fast" 2>/dev/null
+ok '诊断：快速状态只报版本、元模块和启用没有' 'grep -q "^version" "$ROOT/st.fast" && grep -q "^active.stable\|^active.checking" "$ROOT/st.fast" && ! grep -q "系统服务\|gamemode" "$ROOT/st.fast"'
 ok '诊断：空间音频声场默认原厂' 'it feature good 空间音频声场 "原厂$"'
 ok '诊断：耳机空间风格正在用，宽度也认得' 'it feature good 耳机空间风格 "“音乐”场景：“清澈”，核心正在用$" && it feature good 声场扩展 ".*现在接着耳机，核心正在用“宽”"'
 core 'code=122 out=1' 'low=-28 add=-120 song=-35'

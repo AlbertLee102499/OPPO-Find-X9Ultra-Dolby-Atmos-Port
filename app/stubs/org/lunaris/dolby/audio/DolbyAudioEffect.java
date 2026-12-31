@@ -9,5 +9,11 @@ public final void setDapPortParameter(DsParam p, int v, int profile, int port) {
 public final void setDapPort(int id, int v, int profile, int port) {}
 public final int[] getDapParameter(DsParam p, int profile) { return null; }
 public final int getDapParameterInt(DsParam p, int profile) { return 0; }
+public DolbyAudioEffect(int priority, int session) {}
+public final boolean hasControl() { return true; }
+public final void release() {}
+public final int getProfile() { return 0; }
+public final boolean getDsOn() { return true; }
+public final void setDsOn(boolean on) {}
 public final void resetProfileSpecificSettings(int profile) {}
 }

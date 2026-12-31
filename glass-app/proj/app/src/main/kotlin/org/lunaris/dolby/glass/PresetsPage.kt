@@ -20,8 +20,10 @@ import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
 import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.lunaris.dolby.R
 import org.lunaris.dolby.data.PresetExportManager
 import org.lunaris.dolby.domain.models.EqualizerPreset
@@ -70,7 +72,7 @@ fun PresetsPage(vm: EqualizerViewModel, onBack: () -> Unit) {
     var saving by remember { mutableStateOf<EqualizerPreset?>(null) }
     var deleting by remember { mutableStateOf<EqualizerPreset?>(null) }
 
-    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    fun toast(text: String) = Toast.makeText(context, text, if (text.length > 24) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
     /** 跑一件事，成功提示 [done]，失败说原因 */
     fun work(done: Int?, job: suspend () -> Unit) {
         scope.launch {
@@ -95,7 +97,12 @@ fun PresetsPage(vm: EqualizerViewModel, onBack: () -> Unit) {
     }
 
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) work(null) { keep(files.import(uri)) }
+        if (uri != null) work(null) {
+            // .vdc 按均衡器现在的段数换算，导入后可以直接编辑
+            val eq = state as? EqualizerUiState.Success
+            val vdc = eq?.let { withContext(Dispatchers.IO) { VdcImport.read(context, uri, it.bandMode, it.bandGains.map { b -> b.frequency }) } }
+            keep(if (vdc != null) listOf(vdc) else files.import(uri))
+        }
     }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val p = saving

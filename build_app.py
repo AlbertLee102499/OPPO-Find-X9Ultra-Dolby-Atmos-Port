@@ -104,6 +104,25 @@ SMALI = [
     # 同一个音效只有优先级最高的 App 能改。原来是 100，被别的音效 App 占住时，均衡器这些设置全都写不进去，也没有提示
     ('org/lunaris/dolby/data/DolbyRepository.smali', ' createDolbyEffect()',
      r'const/16 (v\d+), 0x64\n', r'const/16 \1, 0x2710\n'),
+    # 音频服务重启后连不回杜比（说明见 app/src/org/lunaris/dolby/fix/EffectFix.java）
+    ('org/lunaris/dolby/data/DolbyRepository.smali', ' checkEffect()V',
+     r'\.registers 5\n[\s\S]*',
+     r'.registers 4\n\n'
+     r'    iget-boolean v0, p0, ' + REPO + r';->isReleased:Z\n\n    if-eqz v0, :cond_0\n\n    return-void\n\n    :cond_0\n'
+     r'    iget-object v0, p0, ' + REPO + r';->dolbyEffect:Lorg/lunaris/dolby/audio/DolbyAudioEffect;\n\n'
+     r'    invoke-static {v0}, Lorg/lunaris/dolby/fix/EffectFix;->ensure(Lorg/lunaris/dolby/audio/DolbyAudioEffect;)Lorg/lunaris/dolby/audio/DolbyAudioEffect;\n\n'
+     r'    move-result-object v1\n\n    if-ne v0, v1, :cond_1\n\n    return-void\n\n    :cond_1\n'
+     r'    iput-object v1, p0, ' + REPO + r';->dolbyEffect:Lorg/lunaris/dolby/audio/DolbyAudioEffect;\n\n'
+     r'    :try_start_0\n    invoke-direct {p0}, ' + REPO + r';->restoreSavedProfileIfNeeded()V\n    :try_end_0\n'
+     r'    .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0\n\n    goto :goto_0\n\n    :catch_0\n    move-exception v0\n\n    :goto_0\n'
+     r'    iget-object v0, p0, ' + REPO + r';->defaultPrefs:Landroid/content/SharedPreferences;\n\n'
+     r'    invoke-static {v1, v0}, Lorg/lunaris/dolby/fix/EffectFix;->restored(Lorg/lunaris/dolby/audio/DolbyAudioEffect;Landroid/content/SharedPreferences;)V\n\n'
+     r'    return-void\n'),
+    ('org/lunaris/dolby/data/DolbyRepository.smali', ' restoreSavedProfileIfNeeded()V',
+     r'(readSavedProfile\(\)Ljava/lang/Integer;\s+move-result-object v0\n)',
+     r'\1\n    iget-object v1, p0, ' + REPO + r';->dolbyEffect:Lorg/lunaris/dolby/audio/DolbyAudioEffect;\n\n'
+     r'    invoke-static {v1, v0}, Lorg/lunaris/dolby/fix/EffectFix;->profile(Lorg/lunaris/dolby/audio/DolbyAudioEffect;Ljava/lang/Integer;)Ljava/lang/Integer;\n\n'
+     r'    move-result-object v0\n'),
     # 响度平衡五档换成 LevelerTuning（原来的问题见 app/src/org/lunaris/dolby/fix/LevelerTuning.java 的说明）
     ('org/lunaris/dolby/data/DolbyRepository.smali', ' applyVolumeLevelerTuning(II)V',
      r'\.registers 7\n[\s\S]*',

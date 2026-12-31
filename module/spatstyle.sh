@@ -26,7 +26,7 @@ fail() { echo "SPAT_STYLE $v fail $*"; exit 1; }
 v=$(sed -n 's/^SPAT_STYLE=\([0-3]\).*/\1/p' "$M/config.conf" 2>/dev/null | tail -n 1)
 case "$v" in 0|1|2|3) ;; *) v=0 ;; esac
 if [ "$1" = status ]; then   # 设置里的档、现在实际生效的档
-    now=$("$(nm_dir)/bin/nm" rule list 2>/dev/null | sed -n 's|.*HP_MUSIC_BLUETOOTH.bin -> .*/spatstyle/music\([1-3]\)\.bin.*|\1|p' | head -n 1)
+    now=$(timeout 3 "$(nm_dir)/bin/nm" rule list 2>/dev/null | sed -n 's|.*HP_MUSIC_BLUETOOTH.bin -> .*/spatstyle/music\([1-3]\)\.bin.*|\1|p' | head -n 1)
     echo "spatstyle $v ${now:-0}"
     exit 0
 fi

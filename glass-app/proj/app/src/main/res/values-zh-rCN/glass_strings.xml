@@ -190,7 +190,9 @@
     <string name="presets_title">导入和导出预设</string>
     <string name="presets_import">导入</string>
     <string name="presets_from_file">从文件导入</string>
-    <string name="presets_import_hint">一个文件里可以有一个或多个预设。</string>
+    <string name="presets_import_hint">支持本 App 导出的预设（一个文件里可以有多个），也支持 ViPER 的 .vdc 文件。.vdc 会换算成现在的段数，只取音色曲线，不含整体音量。</string>
+    <string name="vdc_bad">这个 .vdc 文件读不懂，可能不完整</string>
+    <string name="vdc_flat">这个 .vdc 没有音色曲线，只是把音量整体调了 %1$s dB，没有可以导入的内容</string>
     <string name="presets_mine">自定义预设</string>
     <string name="presets_empty">还没有自定义预设</string>
     <string name="presets_empty_hint">在均衡器页点“+”新建一个，就能在这里导出</string>
@@ -232,8 +234,9 @@
     <string name="dock_minimize_hint">收成左下角一个小圆钮，点它展开</string>
     <string name="eq_fail_title">均衡器没有生效</string>
     <string name="eq_fail_retry">再试一次</string>
-    <string name="eq_fail_not_system">系统没有把这个 App 当成系统应用，不让它控制杜比。多半是模块这次没有加载：重启手机，再到 KernelSU 里打开本模块的页面看状态。</string>
+    <string name="eq_fail_not_system">系统没有把这个 App 当成系统应用，不让它控制杜比。多半是模块这次没有加载：重启手机（临时 root 用软重启），再到 KernelSU 里打开本模块的页面看状态。</string>
     <string name="eq_fail_no_dolby">系统里没有杜比音效，模块这次没有生效。到 KernelSU 里打开本模块的页面，看状态里写的原因。</string>
-    <string name="eq_fail_busy">杜比没有收下这次设置，可能有别的音效 App 占着它。关掉其他音效 App 再试；还不行就重启手机。</string>
+    <string name="eq_fail_busy">重新连接后，杜比还是没有收下这次设置。先关掉其他音效 App 再试；还不行就把这张截图和 KernelSU 模块页面里的日志一起反馈。</string>
+    <string name="eq_fail_detail">详情：%1$s</string>
     <string name="eq_fail_read">读不出杜比现在的设置。</string>
 </resources>
