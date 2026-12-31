@@ -77,7 +77,7 @@ def main():
     t = Tuning(XML)
     check('抵消的固定增益和调音文件一致', VOLMAX == [[t.volmax(p, k) for p in range(8)] for k in ('speaker', 'headphone', 'other')])
     check('档位号沿用原来的 0 / 1 / 3 / 6 / 10', [x[0] for x in LEVELS] == [0, 1, 3, 6, 10])
-    built = sorted(glob.glob(os.path.join(ROOT, 'dist', '*.zip')), key=os.path.getmtime)
+    built = sorted(glob.glob(os.path.join(ROOT, 'dist', 'dolby_x9ultra-*.zip')), key=os.path.getmtime)
     if built:
         z = zipfile.ZipFile(built[-1]); note = os.path.basename(built[-1])
         check('最近构建的包里还是这份调音文件', z.read('system/odm/etc/dolby/dax-default.xml') == XML, note)

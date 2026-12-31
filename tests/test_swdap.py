@@ -52,7 +52,7 @@ def users(lo, hi):
     return out
 u = users(pl.FIELD_AT, pl.FIELD_END); check('新代码占用的 dap_cpdp_clear 没有任何地方用到', not u, u[:4])
 assert users(0x1bf2ec, 0x1bf2ec + 100), '查法不对：虚拟低音总增益的设置函数明明有人用'
-built = sorted(glob.glob(os.path.join(ROOT, 'dist', '*.zip')), key=os.path.getmtime)
+built = sorted(glob.glob(os.path.join(ROOT, 'dist', 'dolby_x9ultra-*.zip')), key=os.path.getmtime)
 if built: check('最近构建的包里是补好的库', zipfile.ZipFile(built[-1]).read(pl.SWDAP) == new, os.path.basename(built[-1]))
 
 print('2. 放 7.1.4 时音量均衡打开的那一刻（毛病 A）')

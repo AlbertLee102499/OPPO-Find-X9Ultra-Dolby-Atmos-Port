@@ -220,7 +220,7 @@ svc_start() { # 服务名 是否常驻(keep/once) 命令...
     say "  $name：init 不认得这个服务，已直接启动"
 }
 # 杜比音效库要在 hwservicemanager 里查到杜比服务才工作，查的时候要对照清单；清单它只在启动后读一次。
-# 它比换清单更早起来的话（临时 root 常见），服务登记得上，却谁也查不到，写什么设置都被拒绝（-4）。所以让它重新起一次。
+# 它比换清单更早起来的话（临时 root 常见），服务登记得上，音效库却查不到。所以让它重新起一次。
 # 用 stop 再 start：直接 restart 会触发系统写好的连带动作，把界面和其他服务也一起重启。
 hwsm_refresh() {
     local pid others n=0
@@ -230,7 +230,6 @@ hwsm_refresh() {
         # 还有别的服务登记在它那里的话不能动：它重启后那些服务不会自己重新登记
         others=$(timeout 8 lshal list --types=binderized -i 2>/dev/null | grep -oE '[a-z][A-Za-z0-9_.]*@[0-9.]+::I[A-Za-z0-9]+/[^ ]+' | grep -vE '^(android\.hidl\.|vendor\.dolby\.)' | sort -u | tr '\n' ' ')
         if [ -n "$others" ]; then warn "hwservicemanager 用的是旧清单，但还有别的服务在用它，没有重启：$others"; return 1; fi
-        stop_pids $(main_of /vendor/bin/hw/vendor.dolby.hardware.dms@2.0-service)
         setprop ctl.stop hwservicemanager 2>/dev/null
         while [ "$(getprop init.svc.hwservicemanager)" = running ] && [ "$n" -lt 20 ]; do sleep 0.3; n=$((n+1)); done
         setprop hwservicemanager.ready false 2>/dev/null
@@ -241,11 +240,16 @@ hwsm_refresh() {
     say "  hwservicemanager：$(getprop init.svc.hwservicemanager)，已按新清单启动"
 }
 start_daemons() {
+    local had why
+    # 还在跑的音效服务先停掉，连同守着它的脚本：它要是那时没打开数据库，就再也不收设置了，得换新的
+    svc_known mio-dolby-hidl || stop_pids $(proc_of "$DMS_BIN")
+    if [ -d "$DMS_DATA" ]; then had='已有'; else had='原来没有，刚建好'; fi
+    if why=$(prepare_data); then say "  杜比存设置的目录：$had"; else warn "  杜比存设置的目录没准备好，均衡器和音效可能不起作用。$why"; fi
     # 杜比的 HIDL 服务要注册到 hwservicemanager；这台机器原厂没 HIDL 服务时它不常驻，先拉起来
     if svc_known mio-dolby-hidl; then
         [ "$(getprop init.svc.hwservicemanager)" = running ] || { setprop ctl.start hwservicemanager 2>/dev/null; sleep 1; }
     else hwsm_refresh; fi
-    svc_start mio-dolby-hidl keep /vendor/bin/hw/vendor.dolby.hardware.dms@2.0-service
+    svc_start mio-dolby-hidl keep "$DMS_BIN"
     if ! svc_known mio-dolby-hidl && [ -n "$(command -v lshal)" ]; then
         sleep 4
         if hidl_ok; then say '  杜比音效服务：已登记'; else warn '  杜比音效服务没有登记上，均衡器和音效不会起作用'; fi
@@ -271,14 +275,14 @@ restart_svc() { # 服务名：先 ctl.restart，不行就直接杀，init 会拉
         say "  $s：已重启"
     fi
 }
+restart_audio() { for s in vendor.audio-hal-aidl audioserver; do restart_svc "$s"; done; sleep 2; }
 if do_it; then
     # 杜比服务先起，音频 HAL 重启时就能连上
     start_daemons
     # ColorOS 音乐增强的直通：两个音频策略库要在 audioserver 重启前挂好
     if enhance_on; then /system/bin/sh "$M/enhance_late.sh" 2>&1 | tail -n 1 | sed 's/^/  /'; fi
     sleep 1
-    for s in vendor.audio-hal-aidl audioserver; do restart_svc "$s"; done
-    sleep 2
+    restart_audio
     svc_start mio-dolby-codec keep /system_ext/bin/hw/dolbycodecservice
     say "  音频链路重启完成（可能有一两秒无声，正常）"
 else
@@ -312,7 +316,7 @@ if do_it; then
     svc_known mio-dolby-log && setprop ctl.start mio-dolby-log 2>/dev/null
     [ "$(conf AUDIO_INFO)" = 0 ] || : > "$R/info-full"
     svc_start mio-dolby-info once /system/bin/sh "$M/audioinfo.sh"
-    if [ "$(conf STEREO_SPAT)" != 0 ] && [ "$(getprop ro.audio.stereo_spatialization_enabled)" = true ]; then
+    if [ -n "$(spk_mode)" ]; then
         svc_start mio-dolby-spkwatch once /system/bin/sh "$M/spkwatch.sh" && say '  外放保护小程序已启动'
     fi
 else
@@ -343,21 +347,33 @@ if do_it; then
         # （总开关关着就不用；那时服务不会转到前台，用这种方式启动反而会被系统判为出错）
         if grep -q 'name="dolby_enable" value="true"' "/data/user_de/0/$DOLBY_APP/shared_prefs/dolby_prefs.xml" 2>/dev/null; then
             wake() { "$BB" timeout 10 am start-foreground-service --user 0 -n "$DOLBY_APP/.service.DolbyEffectService" --es reason audio-restarted 2>&1 | tail -n 1; }
-            r=$(wake); sleep 3; d=$(dap_state)
-            say "  已通知 App 重新连接杜比，杜比音效：$d"
-            if [ "$d" != on ]; then
-                # 换一个全新的 App 进程再试
+            again() { # 换一个全新的 App 进程再试
                 stop_pids $(pidof "$DOLBY_APP" 2>/dev/null); sleep 2
                 r="$r / $(wake)"; sleep 4; d=$(dap_state)
-                say "  重开 App 的后台服务后，杜比音效：$d"
-                [ "$d" = on ] || {
-                    warn "杜比音效没有启用。启动服务：$r"
-                    "$BB" timeout 5 logcat -d -v time -T "$T0" 2>/dev/null |
-                        grep -vE '\): ?.?at ' |
-                        grep -iE 'DolbyEffectService|DolbySceneFix|dolby effect|connectDolbyService|dolby (native )?service|DlbDap|IDms|hwservicemanager|HidlServiceManagement|avc:.*(dolby|hwservice)|AudioEffect.*(9d4921da|dolby)' | awk '!seen[substr($0, 20)]++' | tail -n 40 | cut -c1-260 | sed 's/^/    /'
-                }
+                say "  $1，杜比音效：$d"
+            }
+            r=$(wake); sleep 3; d=$(dap_state)
+            say "  已通知 App 重新连接杜比，杜比音效：$d"
+            [ "$d" = on ] || again '重开 App 的后台服务后'
+            # 服务从数据库里读不到场景（文件坏了，或第一次打开时正被占着）：这个进程以后都不收设置。
+            # 旧的挪开留底，换新的进程重建；里面只有各场景的设置，App 连上后会照自己存的重新写
+            if [ "$d" != on ] && [ -e "$DMS_DATA/dax_sqlite3.db" ] && dms_log | grep -qE "$DMS_DEAD"; then
+                warn "杜比服务读不出自己的数据（$(dms_data)），换一个新的数据库再试"
+                stop_pids $(proc_of "$DMS_BIN")
+                mkdir -p "$DMS_DATA/bad" && mv -f "$DMS_DATA"/dax_sqlite3.db* "$DMS_DATA/bad/"
+                svc_start mio-dolby-hidl keep "$DMS_BIN"; sleep 4; restart_audio
+                again '换新数据库后'
             fi
-        fi
+            say "  杜比服务的数据：$(dms_data)"
+            if [ "$d" != on ]; then
+                warn "杜比音效没有启用。启动服务：$r"
+                say '  杜比服务自己的日志：'; dms_log | tail -n 15 | cut -c1-220 | sed 's/^/    /'
+                say '  其他相关日志：'
+                "$BB" timeout 5 logcat -d -v time -T "$T0" 2>/dev/null |
+                    grep -vE '\): ?.?at ' |
+                    grep -iE 'DolbyEffectService|DolbySceneFix|dolby effect|connectDolbyService|dolby (native )?service|DlbDap|AHAL_Dolby|IDms|hwservicemanager.*dolby|avc:.*(dolby|hwservice|binder)|AudioEffect.*(9d4921da|dolby)' | awk '!seen[substr($0, 20)]++' | tail -n 40 | cut -c1-260 | sed 's/^/    /'
+            fi
+        else say '  App 里的杜比总开关是关着的，没有检查杜比音效'; fi
         app_compile || warn "  没编译成，不影响使用，界面可能不够顺。看 $R/app-compile.log"
     else say '  （此包未含 App 安装脚本，跳过）'; fi
 else

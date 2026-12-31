@@ -26,7 +26,6 @@ late_watch() {
         h=$(getprop init.svc_debug_pid.vendor.audio-hal-aidl); m=$(getprop init.svc_debug_pid.media)
         if [ -n "$h" ] && [ "$h" != "$hal" ]; then
             hal=$h; sleep 3; echo "$(date +%T) 音频 HAL 重启过，重设空间音频"; /system/bin/sh "$M/spat.sh" >/dev/null 2>&1
-            spat_off_again
         fi
         if [ -n "$m" ] && [ "$m" != "$media" ]; then
             media=$m; sleep 3; echo "$(date +%T) 系统播放器重启过，重打补丁"; /system/bin/sh "$M/player.sh" >/dev/null 2>&1
@@ -38,7 +37,7 @@ late_stop_old() {
     local p c
     # 杜比的三个服务连同守着它们的脚本一起停，补应用时会重新拉起（旧版的守护脚本会让起不来的服务一直崩溃下去）
     for c in "$M/audioinfo.sh" "$M/audioinfo" "$M/spat.sh" "$M/spkwatch.sh" org.lunaris.dolby.info.SpeakerSpat \
-        /system_ext/bin/hw/vendor.dolby.dms.service /vendor/bin/hw/vendor.dolby.hardware.dms@2.0-service /system_ext/bin/hw/dolbycodecservice; do
+        /system_ext/bin/hw/vendor.dolby.dms.service "$DMS_BIN" /system_ext/bin/hw/dolbycodecservice; do
         stop_pids $(proc_of "$c")
     done
     p=$(cat "$R/late-watch.pid" 2>/dev/null)
@@ -73,7 +72,6 @@ if is_late && [ ! -e "$M/disable" ] && [ ! -e "$M/remove" ]; then
     else /system/bin/sh "$M/oplus-center.sh" restore; fi
     late_watch >> "$R/late-watch.log" 2>&1 &
     echo $! > "$R/late-watch.pid"
-    spat_off_again; { sleep 20; spat_off_again; } >> "$R/late-watch.log" 2>&1 &
     # 系统可能在换好之前就读过旧名单：让它再读一遍
     /system/bin/sh "$M/enhance_reapply.sh" reload
     exit 0
@@ -107,14 +105,14 @@ if [ -e "$SPK_MARK" ]; then
     r=$(spk on); echo "SPEAKER_LIST on: $r"
     [ "$r" != on ] || rm -f "$SPK_MARK"
 fi
-if is_active && [ "$(conf STEREO_SPAT)" != 0 ] && [ "$(getprop ro.audio.stereo_spatialization_enabled)" = true ]; then
-    setprop ctl.start mio-dolby-spkwatch && echo 'SPKWATCH start'
+# 没开 STEREO_SPAT、但在 App 里把外放的空间音频关掉过的，也要它（见 common.sh 的 spk_mode）
+if is_active && [ -n "$(spk_mode)" ]; then
+    setprop ctl.start mio-dolby-spkwatch && echo "SPKWATCH start $(spk_mode)"
 elif [ -e "$SPAT_MARK" ]; then
     sleep 5
     echo "SPATIAL all-on: $(spk all-on)"
     rm -f "$SPAT_MARK"
 fi
-if is_active && [ "$(conf STEREO_SPAT)" = 0 ]; then { sleep 10; spat_off_again; } & fi
 if ! is_active; then
     why=$(cat "$P/skip" 2>/dev/null)
     # 早期检查是写在模块 initrc 里、由 init 在 early-init 运行的；init 连这个服务都不认识，说明启动配置根本没被加载

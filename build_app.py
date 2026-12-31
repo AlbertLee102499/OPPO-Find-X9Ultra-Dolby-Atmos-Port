@@ -75,6 +75,11 @@ def _port_setter(by_id=False):
 
 
 PORT_SETTER, PORT_SETTER_ID = _port_setter(), _port_setter(True)   # 里面没有反斜杠，可以直接当替换文字用
+# DolbyAudioEffect()：没有连上杜比的空壳，不建系统音效（delegate 为空，调用什么都会出错）。用处见 app/src/org/lunaris/dolby/fix/EffectFix.java 的 first
+EMPTY_FX = ('.method public constructor <init>()V\n    .registers 2\n\n    invoke-direct {p0}, Ljava/lang/Object;-><init>()V\n\n'
+            '    const-string v0, "android.media.audiofx.AudioEffect"\n\n'
+            '    invoke-static {v0}, Ljava/lang/Class;->forName(Ljava/lang/String;)Ljava/lang/Class;\n\n    move-result-object v0\n\n'
+            '    iput-object v0, p0, %s;->effectClass:Ljava/lang/Class;\n\n    return-void\n.end method\n\n' % FX)
 
 # 文件, 方法, 找到的那一段, 换成
 SMALI = [
@@ -101,9 +106,11 @@ SMALI = [
      r'    iget-boolean v3, p0, ' + REPO + r';->volumeLevelerSupported:Z\n\n'
      r'    invoke-static {v0, v1, p1, v2, v3}, Lorg/lunaris/dolby/fix/SceneFix;->apply(Lorg/lunaris/dolby/audio/DolbyAudioEffect;Landroid/content/Context;IZZ)V\n\n'
      r'    return-void\n'),
-    # 同一个音效只有优先级最高的 App 能改。原来是 100，被别的音效 App 占住时，均衡器这些设置全都写不进去，也没有提示
+    # 建不出音效时不再抛出去（系统里没有杜比时 App 一启动就闪退），见 app/src/org/lunaris/dolby/fix/EffectFix.java 的 first
     ('org/lunaris/dolby/data/DolbyRepository.smali', ' createDolbyEffect()',
-     r'const/16 (v\d+), 0x64\n', r'const/16 \1, 0x2710\n'),
+     r'\.registers 5\n[\s\S]*',
+     r'.registers 1\n\n    invoke-static {}, Lorg/lunaris/dolby/fix/EffectFix;->first()Lorg/lunaris/dolby/audio/DolbyAudioEffect;\n\n'
+     r'    move-result-object p0\n\n    return-object p0\n'),
     # 音频服务重启后连不回杜比（说明见 app/src/org/lunaris/dolby/fix/EffectFix.java）
     ('org/lunaris/dolby/data/DolbyRepository.smali', ' checkEffect()V',
      r'\.registers 5\n[\s\S]*',
@@ -139,6 +146,7 @@ SMALI = [
      r'^(\.method public final setDsOn\(Z\)V)',
      PORT_SETTER + r'\1'),
     ('org/lunaris/dolby/audio/DolbyAudioEffect.smali', ' setEnabled(Z)V', r'^(\.method public final setEnabled\(Z\)V)', PORT_SETTER_ID + r'\1'),
+    ('org/lunaris/dolby/audio/DolbyAudioEffect.smali', ' setProfile(I)V', r'^(\.method public final setProfile\(I\)V)', EMPTY_FX + r'\1'),
     # 声场扩展、虚拟低音（说明见 app/src/org/lunaris/dolby/fix/SoundField.java）：低音增强、立体声宽度写给所有输出，会盖掉它们，写完再补一次
     *[('org/lunaris/dolby/data/DolbyRepository.smali', ' %s(' % m,
        r'(getProfilePrefs\$app\(I\)Landroid/content/SharedPreferences;\n\n    move-result-object p0\n)',

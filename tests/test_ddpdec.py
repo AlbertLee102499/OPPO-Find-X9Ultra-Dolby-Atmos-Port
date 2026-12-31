@@ -13,7 +13,7 @@ import patch_libs as pl
 from arm64 import *
 
 D = 'system/system_ext/lib64/'; DDP, CFG = 'libcodec2_soft_ddpdec_dolby.so', 'libdeccfg_dolby.so'
-built = max(glob.glob(os.path.join(ROOT, 'dist', '*.zip')), key=os.path.getmtime)
+built = max(glob.glob(os.path.join(ROOT, 'dist', 'dolby_x9ultra-*.zip')), key=os.path.getmtime)
 OLD = zipfile.ZipFile(pl.SRC).read(D + 'dolbyaidl/' + DDP); NEW = zipfile.ZipFile(built).read(D + DDP); DEC = zipfile.ZipFile(built).read(D + CFG)
 INIT, INIT_END, FRAME, FRAME_END = 0x2ac49c, 0x2ac4e4, 0x2acb40, 0x2acb90
 MASK = {2: 0x3, 6: 0x3f, 12: 0x2d63f}

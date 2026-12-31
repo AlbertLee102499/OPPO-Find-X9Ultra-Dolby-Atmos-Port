@@ -17,6 +17,8 @@ public final class SpeakerSpat {
     /** 杜比 App 外放时手动打开空间音频会建这个文件，见 glass/SpatialSwitch.kt。 */
     /** App 默认存在设备加密区（defaultToDeviceProtectedStorage），所以在 user_de 下。 */
     private static final java.io.File MANUAL = new java.io.File("/data/user_de/0/org.lunaris.dolby/files/spatial_speaker_manual");
+    /** 用户在杜比 App 里外放时选的：0 关，1 开（同上，见 SpatialSwitch.kt）。 */
+    private static final java.io.File CHOICE = new java.io.File("/data/user_de/0/org.lunaris.dolby/files/spatial_speaker_choice");
     private static final int ROLE_OUTPUT = 2;           // AudioDeviceAttributes.ROLE_OUTPUT
     private static final int TYPE_BUILTIN_SPEAKER = 2;  // AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
     private static final int TYPE_EARPIECE = 1;         // AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
@@ -49,10 +51,10 @@ public final class SpeakerSpat {
                     System.out.println(System.currentTimeMillis() / 1000 + " audio service died: restart");
                     Runtime.getRuntime().halt(3);
                 }, 0);
-                watch(c, svc, args.length > 1 ? args[1] : "/data/adb/dolby_pjz110_fix/spatial-off-by-module");
-                return;
+                watch(c, svc, args.length > 1 ? args[1] : "/data/adb/dolby_pjz110_fix/spatial-off-by-module", args.length > 2 && args[2].equals("speaker"));
+                System.exit(5);     // 只看外放时，用户又打开了：不用看着
             } else if (!"status".equals(cmd)) {
-                System.out.println("ERR usage: off|on|status|all-off|all-on|watch [mark]");
+                System.out.println("ERR usage: off|on|status|all-off|all-on|watch [mark [speaker]]");
                 System.exit(2);
             }
             System.out.println(speakerListed(c, svc) ? "on" : "off");
@@ -79,9 +81,11 @@ public final class SpeakerSpat {
     /**
      * 常驻：用扬声器时关掉空间音频总开关，换到耳机后放回去。什么时候关、什么时候放回去见 SpkGuard。
      * 用标记文件记住“是模块关的”，只恢复模块关掉的；重启后标记还在，按当前设备补一次。
+     * speakerOnly：只看外放（见 SpkGuard）。不赶在起播之前，所以不管有没有在放歌，平时全靠系统通知叫醒；
+     * 用户改成开着就收工，程序返回 5（spkwatch.sh 不再拉起），下次关掉时 App 会让模块重新启动它。
      */
-    private static void watch(Class<?> c, Object svc, String markPath) throws Exception {
-        java.io.File mark = new java.io.File(markPath);
+    private static void watch(Class<?> c, Object svc, String markPath, boolean speakerOnly) throws Exception {
+        java.io.File mark = new java.io.File(markPath), headFile = new java.io.File(mark.getParentFile(), "spatial-headphones");
         Method devices = null;
         for (Method m : c.getMethods()) {
             if (m.getName().equals("getDevicesForAttributes") && m.getParameterTypes().length == 1) devices = m;
@@ -94,7 +98,8 @@ public final class SpeakerSpat {
         Method setEn = c.getMethod("setSpatializerEnabled", boolean.class);
         Object media = new android.media.AudioAttributes.Builder()
                 .setUsage(android.media.AudioAttributes.USAGE_MEDIA).build();
-        SpkGuard guard = new SpkGuard(mark.exists());
+        String head = speakerOnly ? read(headFile) : "";
+        SpkGuard guard = new SpkGuard(mark.exists(), speakerOnly, head.equals("1") ? Boolean.TRUE : head.equals("0") ? Boolean.FALSE : null);
         SpkGuard.Switch sw = new SpkGuard.Switch() {
             @Override public boolean enabled() throws Exception { return (Boolean) isEn.invoke(svc); }
             @Override public int head() {
@@ -113,12 +118,17 @@ public final class SpeakerSpat {
         boolean playEvents = (events & 4) != 0;      // 有声音开始或停止时会通知
         boolean idleOk = (events & 1) != 0;          // 设备变化收得到才敢睡
         boolean spatEvents = (events & 2) != 0;      // 空间音频开关变化也收得到：外放时不用频繁再查
-        System.out.println("OK watching" + (idleOk ? " (events" + (spatEvents ? "" : ", no spatial events") + ")" : " (polling)"));
+        System.out.println("OK watching" + (speakerOnly ? " speaker only" : "") + (idleOk ? " (events" + (spatEvents ? "" : ", no spatial events") + ")" : " (polling)"));
         long burstUntil = android.os.SystemClock.uptimeMillis() + BURST;
         // 亲眼见到一次“设备变了且通知确实来了”之前，最多睡 0.5 秒；发现设备变了却没收到通知，就退回一直轮询
         boolean devConfirmed = false;
         long pendingSince = 0;   // 看到设备变了、通知还没到：从这时起再等 GRACE 毫秒（通知是异步送达的，可能比我们自己查到还晚）
         while (true) {
+            if (speakerOnly && !read(CHOICE).equals("0")) {
+                mark.delete();
+                System.out.println(System.currentTimeMillis() / 1000 + " speaker: user turned it on, stop watching");
+                return;
+            }
             long t0 = android.os.SystemClock.uptimeMillis();
             if (pendingSince > 0) {
                 if (lastDevEvent >= pendingSince - BURST) {
@@ -133,7 +143,7 @@ public final class SpeakerSpat {
                     burstUntil = Math.max(burstUntil, t0 + 150);   // 等的这段时间保持快速
                 }
             }
-            boolean fast = !idleOk || t0 < burstUntil;
+            boolean fast = !idleOk && !speakerOnly || t0 < burstUntil;
             int now = SpkGuard.OTHER;
             String types = "";
             boolean call = false;
@@ -192,10 +202,12 @@ public final class SpeakerSpat {
             boolean manual = (now == SpkGuard.SPEAKER || call) && MANUAL.exists();
             if (manual && !manualSeen) System.out.println(System.currentTimeMillis() / 1000 + " speaker: manual on, leave it");
             manualSeen = manual;
-            playing = !call && (now == SpkGuard.SPEAKER || now == SpkGuard.HEADPHONE && guard.watchingHead()) && musicActive();
+            playing = !speakerOnly && !call && (now == SpkGuard.SPEAKER || now == SpkGuard.HEADPHONE && guard.watchingHead()) && musicActive();
             last = now;
             switch (guard.step(t0, now, playing, manual, call, sw)) {
                 case SpkGuard.TURN_OFF:
+                    // 刚才那一下是用户自己打开的（App 先记下选择再打开），别给他关回去；下一轮就收工
+                    if (speakerOnly && !read(CHOICE).equals("0")) break;
                     mark.getParentFile().mkdirs();
                     mark.createNewFile();   // 先记下再关：中途被杀也知道要放回去
                     setEn.invoke(svc, false);
@@ -207,20 +219,26 @@ public final class SpeakerSpat {
                     break;
                 case SpkGuard.SETTLED:
                     mark.delete();
-                    System.out.println(System.currentTimeMillis() / 1000 + " restored, enabled=" + isEn.invoke(svc));
+                    System.out.println(System.currentTimeMillis() / 1000 + (speakerOnly ? " headphones: done, enabled=" : " restored, enabled=") + isEn.invoke(svc));
                     break;
                 default:
+            }
+            if (speakerOnly && guard.headOn() != null && !head.equals(guard.headOn() ? "1" : "0")) {
+                head = guard.headOn() ? "1" : "0";
+                System.out.println(System.currentTimeMillis() / 1000 + " headphones: user has it " + (guard.headOn() ? "on" : "off"));
+                try (java.io.FileWriter w = new java.io.FileWriter(headFile)) { w.write(head); }
+                catch (java.io.IOException e) { System.out.println("save failed: " + e); }
             }
             if (fast) {
                 Thread.sleep(150);
             } else {
                 // 收不到通知的那几种情况，外放时改成勤查
-                long idle = devConfirmed ? IDLE : 500;
+                long idle = speakerOnly ? (idleOk && spatEvents ? IDLE : 2000) : devConfirmed ? IDLE : 500;
                 // 播放通知也要亲眼见过一次才信（ColorOS 有注册得上却不通知的先例）
-                if (now == SpkGuard.SPEAKER && (!playEvents || playPing == 0)) idle = Math.min(idle, 1000);
+                if (!speakerOnly && now == SpkGuard.SPEAKER && (!playEvents || playPing == 0)) idle = Math.min(idle, 1000);
                 idle = guard.sleep(t0, playing, idle);
                 // 处理期间已经来过事件就不睡（否则会多等一整个兜底时间）
-                if (lastEvent > t0 || waitEvent(idle, now == SpkGuard.SPEAKER)) {
+                if (lastEvent > t0 || waitEvent(idle, !speakerOnly && now == SpkGuard.SPEAKER)) {
                     burstUntil = android.os.SystemClock.uptimeMillis() + BURST;
                 }
             }
@@ -228,6 +246,14 @@ public final class SpeakerSpat {
                 burstUntil = Math.max(burstUntil, lastEvent + BURST);
             }
         }
+    }
+
+    /** 文件的第一行；没有就是空串。 */
+    private static String read(java.io.File f) {
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) {
+            String s = r.readLine();
+            return s == null ? "" : s.trim();
+        } catch (java.io.IOException e) { return ""; }
     }
 
     private static final long BURST = 4000, IDLE = 10000, GRACE = 2000;

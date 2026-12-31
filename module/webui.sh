@@ -30,7 +30,7 @@ svc_state() { # 服务名：init 的状态；init 不认识时看进程
     st=$(getprop "init.svc.$1")
     [ -z "$st" ] || { echo "$st"; return; }
     case "$1" in
-        mio-dolby-hidl) b=/vendor/bin/hw/vendor.dolby.hardware.dms@2.0-service ;;
+        mio-dolby-hidl) b=$DMS_BIN ;;
         mio-dolby-dms) b=/system_ext/bin/hw/vendor.dolby.dms.service ;;
         mio-dolby-codec) b=/system_ext/bin/hw/dolbycodecservice ;;
         mio-dolby-info) b="$M/audioinfo.sh" ;;
@@ -302,7 +302,12 @@ features() {
             *) s= ;;
         esac
         if [ -z "$s" ]; then item feature bad 空间音频 '后台小程序没在运行，不知道开没开'
-        else player_item 空间音频 "$(player 空间音频)" "已配合，$s"; fi
+        else
+            [ "$(spk_mode)" != speaker ] ||
+                if [ "$(svc_state mio-dolby-spkwatch)" = running ]; then s="$s。外放的照你在杜比 App 里选的关着"
+                else s="$s。你在杜比 App 里关了外放的，但外放保护没在运行，系统可能会自己打开：重启手机（临时 root 用软重启）"; fi
+            player_item 空间音频 "$(player 空间音频)" "已配合，$s"
+        fi
     fi
 
     sp=$(getprop ro.audio.stereo_spatialization_enabled)
@@ -381,13 +386,20 @@ app_item() { # app_frames 的结果
 }
 # 均衡器、低音这些设置能不能写进杜比：要用系统的隐藏接口，只有系统应用能用；系统应用的身份来自模块加载的那份 APK
 eq_item() {
-    local flags
+    local flags v
     flags=$("$BB" timeout 5 dumpsys package "$DOLBY_APP" 2>/dev/null | sed -nE 's/^ *(pkgF|f)lags=\[(.*)\].*/\2/p' | head -n 1)
     case " $flags " in
         '  ') item feature off '杜比 App 控制杜比' '没查到 App，可能还没安装' ;;
         *' SYSTEM '*)
             if [ "$(pref dolby_prefs dolby_enable)" = true ] && [ "$(dap_state)" = off ]; then
-                item feature bad '杜比 App 控制杜比' 'App 里开着杜比，但系统里的杜比音效没有启用，均衡器和音效都不起作用。在 App 主页把杜比关掉再打开试试'
+                v=$(dms_data)
+                case "$v" in
+                    正常*)
+                        if dms_log | grep -qE "$DMS_DEAD"; then v="原因：杜比服务读不出自己的数据库，写什么设置都会被拒绝。临时 root 软重启后，模块会自动重建；正常 root 请删掉 $DMS_DATA 再重启手机"
+                        else v='在 App 主页把杜比关掉再打开试试'; fi ;;
+                    *) v="原因：杜比服务$v，写什么设置都会被拒绝。重启手机（临时 root 用软重启），模块会补上" ;;
+                esac
+                item feature bad '杜比 App 控制杜比' "App 里开着杜比，但系统里的杜比音效没有启用，均衡器和音效都不起作用。$v"
             else item feature good '杜比 App 控制杜比' '正常，均衡器等设置能写进去'; fi ;;
         *) item feature bad '杜比 App 控制杜比' '系统没把 App 当成系统应用，均衡器等设置都写不进去：重启手机；还不行就重装模块' ;;
     esac
@@ -497,6 +509,16 @@ state() { # fast：只要一眼能看到的，不做费时的逐项检查；页�
     game_state
 }
 
+# 音效服务自己的情况：数据库、进程、它自己打的日志。设置写不进去时，原因都在这里
+dms_info() {
+    local pid
+    echo "数据：$(dms_data)"
+    ls -lZ "$DMS_DATA" 2>/dev/null | sed '/^total/d' | head -n 6
+    pid=$(main_of "$DMS_BIN" | head -n 1)
+    [ -n "$pid" ] || { echo '进程：没在运行'; return; }
+    echo "进程：$pid，用户 $(awk '/^Uid:/ { print $2 }' "/proc/$pid/status" 2>/dev/null)，$(tr -d '\0' < "/proc/$pid/attr/current" 2>/dev/null)"
+    dms_log | tail -n 20 | cut -c1-220
+}
 log() { echo; echo "—— $1"; if [ -s "$2" ]; then cat "$2"; else echo '（无记录）'; fi; }
 logs() {
     log 早期检查 "$P/early.log"
@@ -510,6 +532,7 @@ logs() {
         tail -n 45 "$EN/enhance.log" 2>/dev/null | cut -c1-600 | grep . || echo '（无记录）'
     fi
     log 稳定检查 "$R/service.log"
+    echo; echo '—— 杜比音效服务'; dms_info
     log 音乐增强重新应用 "$R/reapply.log"
     [ ! -s "$R/tmproot.log" ] || log '临时 root 补应用' "$R/tmproot.log"
     if is_late; then
@@ -517,7 +540,7 @@ logs() {
         for s in hidl dms codec; do echo "$s：$(tail -n 3 "$R/svc.mio-dolby-$s.log" 2>/dev/null | tr '\n' ' ')"; done
         if [ -n "$(command -v lshal)" ]; then timeout 8 lshal list -it 2>/dev/null | grep -i dolby || echo 'lshal：没有杜比的服务'; else echo '没有 lshal'; fi
         timeout 5 service list 2>/dev/null | grep -iE 'dolby|IComponentStore'
-        "$BB" timeout 5 logcat -d -v time -t 4000 2>/dev/null | grep -iE 'DolbyEffectService|DolbySceneFix|DolbyGlass|dolby service|DolbyManagerService|IDms|hwservicemanager.*dolby|VINTF.*dolby' | tail -n 30
+        "$BB" timeout 5 logcat -d -v time -t 4000 2>/dev/null | grep -iE 'DolbyEffectService|DolbySceneFix|DolbyGlass|dolby service|DlbDap|AHAL_Dolby|IDms|hwservicemanager.*dolby|VINTF.*dolby' | tail -n 30
     fi
     log 系统播放器 "$R/player.log"
     log 空间音频 "$R/spat.log"

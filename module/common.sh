@@ -90,13 +90,12 @@ main_of() {
         [ "$a" != "$1" ] || echo "$p"
     done
 }
-# ColorOS 在开机、音频服务重启后会自己把空间音频打开。用户上次在杜比 App 里外放时关掉的，这里再关一次。
-# 接着耳机时不动（系统对外放和耳机分开记）
-spat_off_again() {
-    [ "$(cat "/data/user_de/0/$DOLBY_APP/files/spatial_speaker_choice" 2>/dev/null)" = 0 ] || return 0
-    ! "$BB" timeout 5 dumpsys media.audio_policy 2>/dev/null | sed -n '/Available output devices/,/Available input devices/p' |
-        grep -qE 'BLUETOOTH_A2DP|BLE_HEADSET|BLE_HEADPHONE|WIRED_HEAD|USB_HEADSET|USB_DEVICE|HEARING_AID' || return 0
-    echo "SPATIAL 照上次的选择关掉：$(spk all-off)"
+# 外放时要不要一直看着空间音频的开关（spkwatch.sh），不用就没有输出：
+#   stereo   普通歌曲也进空间音频（STEREO_SPAT=1，本次开机已生效）：外放时关掉，换到耳机时放回去
+#   speaker  只是用户在杜比 App 里把外放的空间音频关了：ColorOS 开机后、每次声音换路都会自己再打开，要跟着关回去；耳机上不管
+spk_mode() {
+    if [ "$(conf STEREO_SPAT)" != 0 ] && [ "$(getprop ro.audio.stereo_spatialization_enabled)" = true ]; then echo stereo
+    elif [ "$(cat "/data/user_de/0/$DOLBY_APP/files/spatial_speaker_choice" 2>/dev/null)" = 0 ]; then echo speaker; fi
 }
 # 停掉进程。临时 root 拉起来的进程会忽略普通的停止信号（kill 返回成功，进程却还在），所以直接强制停
 stop_pids() { local p; for p; do kill -9 "$p" 2>/dev/null; done; }
@@ -110,6 +109,40 @@ dap_state() {
 }
 # 杜比音效服务（HIDL）登记上没有
 hidl_ok() { timeout 8 lshal list -i 2>/dev/null | grep -q 'vendor\.dolby\.hardware\.dms@2\.0::IDms/default'; }
+# 杜比音效服务：App 的开关、场景、均衡器都交给它，存在它自己的数据库里
+DMS_BIN=/vendor/bin/hw/vendor.dolby.hardware.dms@2.0-service
+DMS_DATA=/data/vendor/dolby
+# 备好放数据库的目录，服务自己不会建。没有它，服务照样登记得上、音效也连得上，但写什么设置都被拒绝（App 里报 -4，均衡器选不了）；
+# 而且只在第一次有音效连上来时打开一次，那时打不开，之后补上目录也没用，要换新的进程。
+# 所以要赶在服务启动之前：正常开机由 gate.sh 做，临时 root 没有那一步，由 tmproot.sh 做。只整理权限，不删除、不重建数据库
+prepare_data() {
+    local f name
+    [ ! -L "$DMS_DATA" ] || { echo 'DATA 目录是链接，跳过'; return 1; }
+    mkdir -p "$DMS_DATA" && [ "$(readlink -f "$DMS_DATA")" = "$DMS_DATA" ] || { echo 'DATA 目录异常，跳过'; return 1; }
+    chown 1013:1013 "$DMS_DATA" && chmod 0770 "$DMS_DATA" && chcon u:object_r:vendor_data_file:s0 "$DMS_DATA" || return 1
+    for name in dax_sqlite3.db dax_sqlite3.db-wal dax_sqlite3.db-shm dax_sqlite3.db-journal; do
+        f="$DMS_DATA/$name"
+        [ -e "$f" ] || [ -L "$f" ] || continue
+        [ -f "$f" ] && [ ! -L "$f" ] && [ "$(stat -c %h "$f")" = 1 ] || { echo "DATA 跳过异常文件 $f"; continue; }
+        chown 1013:1013 "$f" && chmod 0600 "$f" && chcon u:object_r:vendor_data_file:s0 "$f" || return 1
+    done
+}
+# 数据库现在的样子，诊断用
+dms_data() {
+    local f="$DMS_DATA/dax_sqlite3.db"
+    if [ ! -d "$DMS_DATA" ]; then echo '放数据库的目录不存在'
+    elif [ ! -s "$f" ]; then echo '数据库还没建出来'
+    elif [ "$(head -c 15 "$f")" != 'SQLite format 3' ]; then echo '数据库坏了'
+    else echo "正常（$(stat -c %s "$f") 字节）"; fi
+}
+# 服务的日志里有这句，说明它从数据库里读不到东西，这个进程以后都不收设置
+DMS_DEAD='No (profiles|ieq presets) found'
+# 音效服务自己打的日志，不收设置的原因都在里面。没设过的参数它会逐条抱怨，去掉
+dms_log() {
+    local pid
+    pid=$(main_of "$DMS_BIN" | head -n 1)
+    [ -z "$pid" ] || "$BB" timeout 5 logcat -d -v time --pid="$pid" 2>/dev/null | grep -vE 'null exception value|^-----'
+}
 # 临时 root：KernelSU 开机后才装上，init 没读过模块的启动配置，不认识早期检查这个服务
 is_late() { [ -z "$(getprop init.svc.mio-dolby-early)" ]; }
 

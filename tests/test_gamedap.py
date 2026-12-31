@@ -13,7 +13,7 @@ from effect import *
 
 z = zipfile.ZipFile(pl.SRC); G = os.path.join(ROOT, 'stock', 'gamedap')
 rd = lambda n: open(os.path.join(G, n), 'rb').read()
-built = max(glob.glob(os.path.join(ROOT, 'dist', '*.zip')), key=os.path.getmtime)
+built = max(glob.glob(os.path.join(ROOT, 'dist', 'dolby_x9ultra-*.zip')), key=os.path.getmtime)
 NEW = zipfile.ZipFile(built).read('system/vendor/lib64/soundfx/libswgdpaidl.so')
 effect.UUID = struct.pack('<IHHH6B', 0x3783c334, 0xd3a0, 0x4d13, 0x874f, 0x00, 0x32, 0xe5, 0xfb, 0x80, 0xe2)
 CORE = [('libswgdp.so', rd('libswgamedap.so')), ('libspatializerparamstorage.so', rd('libspatializerparamstorage.so')),

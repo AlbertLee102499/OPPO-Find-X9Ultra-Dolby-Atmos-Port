@@ -38,6 +38,32 @@ public final class SpkGuardTest {
             dev = d; playing = play; run(ms);
         }
     }
+    /**
+     * ColorOS 自己的脾气（2026-12-31 的日志）：外放时，声音每换一次路都把空间音频打开；耳机上照它记的来。
+     * wrong：外放时的“关”被它算到耳机头上。只看外放（speakerOnly）的保护装在这台手机上。
+     */
+    static final class ColorOs {
+        boolean on = true, headState, wrong; int offs, ons; long t = 100000; int dev = SpkGuard.SPEAKER; boolean call; Boolean saved;
+        SpkGuard g;
+        ColorOs(boolean headState, Boolean saved) { this.headState = headState; this.saved = saved; g = new SpkGuard(false, true, saved); }
+        final SpkGuard.Switch sw = new SpkGuard.Switch() {
+            public boolean enabled() { return on; }
+            public int head() { throw new IllegalStateException("只看外放时不该查转头数据"); }
+        };
+        ColorOs go(int d, long ms) throws Exception { dev = d; if (d == SpkGuard.SPEAKER) on = true; else if (d == SpkGuard.HEADPHONE) on = headState; return run(ms); }
+        ColorOs run(long ms) throws Exception {
+            for (long end = t + ms; t < end; t += 150) switch (g.step(t, dev, false, false, call, sw)) {
+                case SpkGuard.TURN_OFF: if (dev == SpkGuard.HEADPHONE) throw new IllegalStateException("耳机上不该关"); on = false; offs++; if (wrong) headState = false; break;
+                case SpkGuard.TURN_ON: if (dev != SpkGuard.HEADPHONE) throw new IllegalStateException("外放时不该开"); on = headState = true; ons++; break;
+                default:
+            }
+            saved = g.headOn(); return this;
+        }
+        /** 用户戴着耳机时自己开关 */
+        ColorOs user(boolean want) { on = headState = want; return this; }
+        /** 重启手机：小程序重新开始，记下的还在 */
+        ColorOs reboot() { g = new SpkGuard(g.owed(), true, saved); t += 60000; return this; }
+    }
     static final int H = SpkGuard.HEADPHONE, S = SpkGuard.SPEAKER, O = SpkGuard.OTHER;
 
     public static void main(String[] a) throws Exception {
@@ -116,6 +142,27 @@ public final class SpkGuardTest {
         p = new Phone(false); p.go(H, true, 30000); p.call = true; p.go(O, false, 60000); p.call = false; p.go(S, false, 20000); ok("通话中耳机真的断开了：挂断后按外放关掉", !p.on && p.offs == 1);
         p = new Phone(false); p.manual = true; p.go(S, false, 20000); p.call = true; p.go(O, false, 20000); ok("用户在外放时手动打开的：通话中不关", p.on && p.offs == 0);
         p = new Phone(false); p.go(S, false, 20000); p.call = true; p.on = true; p.go(O, false, 150); ok("省电：通话中外放过的 1.5 秒看一次", p.g.sleep(p.t, false, 10000) <= 1500);
+
+        // 只看外放（用户在 App 里关了外放的空间音频，没让普通歌曲进空间音频）
+        ColorOs c = new ColorOs(false, null).go(S, 9000); ok("只看外放：刚到扬声器 9 秒不动", c.on && c.offs == 0);
+        c.run(2000); ok("  稳定 10 秒后关掉", !c.on && c.offs == 1);
+        c.on = true; c.run(1800); ok("  两分钟后 ColorOS 又打开（17:39:24 那次）：1.5 秒内关回去", !c.on && c.offs == 2);
+        c.go(H, 60000); ok("  接上耳机，用户在耳机上关着：不替他打开", !c.on && c.ons == 0 && !c.g.owed());
+        c.go(S, 20000).reboot().go(S, 20000).go(H, 60000); ok("  重启以后也一样", !c.on && c.ons == 0);
+
+        c = new ColorOs(true, null).go(S, 60000).go(H, 60000); ok("只看外放：耳机上开着的，接上照旧是开的，也不用模块动手", c.on && c.ons == 0 && c.saved);
+        c.wrong = true; c.go(S, 60000); ok("  外放时照样关", !c.on);
+        c.go(H, 5000); ok("  这次的“关”被系统算到耳机头上：放回去", c.on && c.ons == 1 && !c.g.owed());
+        c.user(false).run(1500); c.go(S, 20000); ok("  刚在耳机上关掉就摘下（不到 3 秒）：不算数", c.saved);
+        c.go(H, 60000); c.user(false).run(10000); c.go(S, 60000).go(H, 60000); ok("  在耳机上关掉了一阵：记住，以后不再打开", !c.on && !c.saved);
+        c.user(true).run(10000); c.go(S, 60000).go(H, 5000); ok("  又打开：也记住", c.on && c.saved);
+        c.go(S, 60000).reboot().go(H, 5000); ok("  重启后接着用记下的", c.on && !c.g.owed());
+
+        c = new ColorOs(true, true).go(H, 30000).go(S, 6000).go(H, 30000); ok("只看外放：耳机断开重连 6 秒，一次都不碰", c.offs == 0 && c.ons == 0 && c.on);
+        c = new ColorOs(true, null); c.wrong = true; c.go(S, 60000).go(H, 60000); ok("只看外放：没见过耳机上的状态时不乱猜", c.ons == 0);
+        c = new ColorOs(true, true).go(S, 20000); c.call = true; c.on = true; c.go(O, 2000); ok("只看外放：接电话切到听筒，系统又打开：关回去", !c.on && c.ons == 0);
+        c = new ColorOs(true, true).go(H, 30000); c.call = true; c.go(O, 60000); c.call = false; c.go(H, 30000); ok("  戴着耳机通话：不碰", c.offs == 0 && c.ons == 0);
+        c = new ColorOs(false, false).go(S, 20000); ok("  省电：关好以后放着歌也一直睡，等系统通知", c.g.sleep(c.t, true, 10000) == 10000);
 
         String d = "x\n Spatializer:\n  mHeadTrackingModes: [ DISABLED RELATIVE_WORLD], Desired: WORLD_RELATIVE, Actual DISABLED\n  HeadSensorHandle: 0x01000009\n";
         String q = "    [Handle: 0x0000006f, Format kQuaternion Period (set 10000 max 10.7133 min 9.6825) ms]\n    [Handle: 0x01000009, Format kRotationVectorsAndDiscontinuityCount Period (set 10000 max ";

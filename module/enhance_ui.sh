@@ -1,6 +1,7 @@
 #!/system/bin/sh
 # 杜比 App 的“ColorOS 音乐”页经后台小程序 audioinfo 调这里，只转给 enhance/common/webui.sh 认得的命令，
-# 它自己会逐个检查参数。另外几条是本模块的：master 0|1（总开关，重启生效）、games …（游戏全景声名单）、reboot。
+# 它自己会逐个检查参数。另外几条是本模块的：master 0|1（总开关，重启生效）、games …（游戏全景声名单）、
+# spkwatch（用户刚把外放的空间音频关掉：现在就看着，不用等重启）、reboot。
 # 输出：webui.sh 的标准输出和错误输出，最后一行 "exit=<返回码>"。
 M=${0%/*}
 . "$M/common.sh"
@@ -24,6 +25,7 @@ case "$1" in
         rc=$?
         [ -z "$out" ] || printf '%s\n' "$out"
         echo "exit=$rc"; exit 0 ;;
+    spkwatch) /system/bin/sh "$M/spkwatch.sh" start; echo "exit=$?"; exit 0 ;;
     # 临时 root 一重启就没了：改成当场重新应用
     reboot)
         echo exit=0

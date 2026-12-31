@@ -318,6 +318,7 @@ new; start_boot; early; pfd; gate
 ok '正常开机：清单已替换' 'bound && ! stock'
 ok '正常开机：禁止元模块自动加载，静态文件只提交一次' '[ -e "$D/skip_mount" ] && [ "$(grep -Fxc "add 16  [UID: 0-9999]" "$ROOT/calls")" = 1 ] && [ "$(grep -Fc "[UID: 0-9999]" "$ROOT/rules")" = 10 ] && [ "$(wc -l < "$ROOT/rules")" = 10 ]'
 ok '正常开机：启动前检查通过' 'grep -q GATE_OK "$P/gate.log" && [ ! -e "$ROOT/reboots" ]'
+ok '开机：杜比服务启动之前，它存设置的目录已经建好' 'grep -qx DATA_OK "$P/gate.log" && [ -d "$ROOT/data/vendor/dolby" ] && grep -qxF "$ROOT/data/vendor/dolby|u:object_r:vendor_data_file:s0" "$ROOT/labels"'
 ok '清单换接：内容是替换版，没有残留挂载' 'ours && [ "$(mounts)" = 0 ] && [ "$(grep -c "^SWAPPED" "$P/gate.log")" = 2 ]'
 ok '清单换接：先卸挂载再加规则' '[ ! -e "$ROOT/orphans" ]'
 ok '正常开机：内存目录已清理' '[ ! -e "$ROOT/dev/.mio_dolby" ]'
@@ -618,10 +619,23 @@ late_boot; for s in hwservicemanager mio-dolby-hidl mio-dolby-codec vendor.audio
 echo 1 > "$D/.runtime/svc.mio-dolby-dms"; ( M="$D"; bash "$D/service.sh" ); echo 1 > "$D/.runtime/svc.mio-dolby-dms"; bash "$D/webui.sh" state > "$ROOT/st.late" 2>/dev/null
 printf '%s\n' '	Effect ID 59:' '		Session State Registered Internal Enabled Suspended:' '		00000   000   y          n        n       n' '		- UUID: 9d4921da-8225-4f29-aefa-39537a04bcaa' > "$ROOT/dump.media.audio_flinger"
 ds() { ( M="$D"; . "$D/common.sh"; dap_state ); }; d1=$(ds); sed -i 's/n        n       n/n        y       n/' "$ROOT/dump.media.audio_flinger"; d2=$(ds); rm -f "$ROOT/dump.media.audio_flinger"; d3=$(ds)
-so() { ( . "$D/common.sh"; spk() { echo "调用 $1"; }; spat_off_again ); }
-sf="$ROOT/data/user_de/0/org.lunaris.dolby/files"; mkdir -p "$sf"; printf '  Available output devices (2):\n   1. Type: AUDIO_DEVICE_OUT_SPEAKER\n  Available input devices (1):\n   x BLUETOOTH_A2DP\n' > "$ROOT/dump.media.audio_policy"
-s0=$(so); echo 1 > "$sf/spatial_speaker_choice"; s1=$(so); echo 0 > "$sf/spatial_speaker_choice"; s2=$(so); sed -i 's/OUT_SPEAKER/OUT_BLUETOOTH_A2DP/' "$ROOT/dump.media.audio_policy"; s3=$(so); rm -rf "$sf" "$ROOT/dump.media.audio_policy"
-ok '空间音频：只有上次外放时关掉的才再关，接着耳机不动' '[ -z "$s0$s1$s3" ] && [ "${s2##* }" = all-off ]'
+# 外放的空间音频要不要看着：普通歌曲也进空间音频时要；没开的，只有用户在 App 里外放时关掉过才要
+sm() { ( M="$D"; . "$D/common.sh"; spk_mode ); }
+sf="$ROOT/data/user_de/0/org.lunaris.dolby/files"; mkdir -p "$sf"; sed -i 's/^STEREO_SPAT=.*/STEREO_SPAT=0/' "$D/config.conf"
+s0=$(sm); echo 1 > "$sf/spatial_speaker_choice"; s1=$(sm); echo 0 > "$sf/spatial_speaker_choice"; s2=$(sm); sed -i 's/^STEREO_SPAT=.*/STEREO_SPAT=1/' "$D/config.conf"; s3=$(sm); echo ro.audio.stereo_spatialization_enabled=true >> "$ROOT/props"; s4=$(sm)
+ok '外放保护：没关过、开着的不用看；关过的只看外放；普通歌曲也进空间音频时照旧' '[ -z "$s0$s1" ] && [ "$s2 $s3 $s4" = "speaker speaker stereo" ]'
+sed -i '/stereo_spatialization_enabled/d' "$ROOT/props"; sed -i 's/^STEREO_SPAT=.*/STEREO_SPAT=0/' "$D/config.conf"
+printf '%s\n' '#!/bin/bash' 'echo "${*: -3}" >> "$ROOT/watch.args"; ln -sfn /proc/$PPID "$ROOT/proc/$PPID"; [ ! -e "$ROOT/watch.hold" ] || /usr/bin/sleep 3; exit "$(cat "$ROOT/watch.rc")"' > "$ROOT/app_process"; chmod +x "$ROOT/app_process"
+sed -i "s#/system/bin/app_process /system/bin#$ROOT/app_process#" "$D/spkwatch.sh"; cat "$ROOT/proc/sys/kernel/random/boot_id" > "$P/bound"
+echo 5 > "$ROOT/watch.rc"; bash "$D/spkwatch.sh"; w1=$(cat "$ROOT/watch.args"); l1=$(tail -n 1 "$D/.runtime/spkwatch.log")
+echo 3 > "$ROOT/watch.rc"; : > "$ROOT/watch.args"; bash "$D/spkwatch.sh"; w2=$(grep -c . "$ROOT/watch.args")
+ok '外放保护：告诉小程序只看外放；用户又打开了就收工，别的原因退出会再拉起来' '[ "$w1" = "watch $ROOT/data/adb/dolby_pjz110_fix/spatial-off-by-module speaker" ] && [ "$l1" = "外放的空间音频又打开了，不用看着" ] && [ "$w2" = 30 ]'
+: > "$ROOT/watch.args"; echo 5 > "$ROOT/watch.rc"; touch "$ROOT/watch.hold"; bash "$D/enhance_ui.sh" spkwatch > "$ROOT/ask"; /usr/bin/sleep 0.5; bash "$D/enhance_ui.sh" spkwatch >> "$ROOT/ask"; /usr/bin/sleep 0.5; w3=$(grep -c . "$ROOT/watch.args"); /usr/bin/sleep 2.5; rm -f "$ROOT/watch.hold"
+echo 1 > "$sf/spatial_speaker_choice"; : > "$ROOT/watch.args"; bash "$D/enhance_ui.sh" spkwatch >> "$ROOT/ask"; /usr/bin/sleep 0.3; w4=$(grep -c . "$ROOT/watch.args")
+ok '外放保护：App 里一关掉就启动，不会重复启动；没关掉就不启动' '[ "$w3 $w4" = "1 0" ] && [ "$(sort -u "$ROOT/ask")" = exit=0 ]'
+echo init.svc.mio-dolby-early=stopped >> "$ROOT/props"; echo 0 > "$sf/spatial_speaker_choice"; : > "$ROOT/setprops"; bash "$D/enhance_ui.sh" spkwatch > /dev/null; sed -i '/^init\.svc\.mio-dolby-early=/d' "$ROOT/props"
+ok '外放保护：正常开机的手机上由 init 启动' 'grep -qx "ctl.start mio-dolby-spkwatch" "$ROOT/setprops"'
+rm -rf "$sf"
 ok '认得出杜比音效启用没有' '[ "$d1 $d2 $d3" = "off on none" ]'
 ok '临时 root：解码用的服务登记不上时如实写明，不算音效出错' 'grep -q "系统服务.其余 5 个都在运行；mio-dolby-dms 登记不上" "$ROOT/st.late"'
 echo 1 > "$D/.runtime/svc.mio-dolby-hidl"; bash "$D/webui.sh" state > "$ROOT/st.late" 2>/dev/null
@@ -630,6 +644,56 @@ late_end
 late_boot; touch "$D/disable"; bash "$D/service.sh"
 ok '临时 root：模块停用时不补应用' '[ ! -e "$ROOT/tmproot-runs" ]'
 late_end
+# 真的跑一遍 tmproot.sh apply（上面用的是替身）。杜比音效服务的替身照真的来（真代码的结果见 tests/test_dsinit.py）：
+# 第一次有音效连上来时才打开数据库；目录不在、内容读不出，就一直拒绝设置，换新的进程才会再读
+real_late() {
+  late_boot; mv -f "$ROOT/tmproot.sh.real" "$D/tmproot.sh"; L="$ROOT/lbin"; DD="$ROOT/data/vendor/dolby"
+  local prefs="$ROOT/data/user_de/0/org.lunaris.dolby/shared_prefs" codec=system_ext/bin/hw/dolbycodecservice
+  mkdir -p "$L" "$prefs" "$ROOT/${codec%/*}" "$D/system/${codec%/*}"; echo '<boolean name="dolby_enable" value="true" />' > "$prefs/dolby_prefs.xml"
+  echo codec | tee "$ROOT/$codec" > "$D/system/$codec"; sed -i "s# /$codec# $ROOT/$codec#g" "$D/tmproot.sh"
+  sed -i "s#/vendor/bin/hw/vendor.dolby.hardware.dms@2.0-service#$L/dms#g" "$D"/*.sh; sed -i 's/^MUSIC_ENHANCE=.*/MUSIC_ENHANCE=0/' "$D/config.conf"; echo hwservicemanager.ready=true >> "$ROOT/props"
+  for f in player hrir spatstyle spat audioinfo spkwatch install-app; do echo 'echo ok' > "$D/$f.sh"; done
+  cat > "$L/dms" <<'E'
+#!/bin/bash
+ln -sfn /proc/$$ "$ROOT/proc/$$"; grep -qzxF "$0" /proc/$PPID/cmdline && ln -sfn /proc/$PPID "$ROOT/proc/$PPID"
+[ -d "$ROOT/data/vendor/dolby" ] && echo 启动时有目录 >> "$ROOT/dms.log" || echo 启动时没目录 >> "$ROOT/dms.log"
+exec -a "$0" /usr/bin/sleep 120
+E
+  cat > "$L/am" <<'E'
+#!/bin/bash
+/usr/bin/sleep 0.3; db="$ROOT/data/vendor/dolby/dax_sqlite3.db"; on=n
+for p in "$ROOT"/proc/[0-9]*; do
+  [ "$(tr '\0' '\n' < "$p/cmdline" 2>/dev/null | head -n 1)" = "$ROOT/lbin/dms" ] || continue
+  s="$ROOT/dms.${p##*/}"
+  [ -e "$s" ] || if [ ! -d "${db%/*}" ]; then echo bad; elif [ ! -s "$db" ]; then printf 'SQLite format 3\0' > "$db"; echo ok
+    elif [ "$(head -c 15 "$db")" = 'SQLite format 3' ]; then echo ok; else echo bad; fi > "$s"
+  [ "$(cat "$s")" != ok ] || on=y
+done
+printf '%s\n' '	Effect ID 59:' '		Session State Registered Internal Enabled Suspended:' "		00000   000   y          n        $on       n" '		- UUID: 9d4921da-8225-4f29-aefa-39537a04bcaa' > "$ROOT/dump.media.audio_flinger"
+echo 'Starting service: Intent'
+E
+  cat > "$L/logcat" <<'E'
+#!/bin/bash
+case " $* " in *' --pid='*) p=${*##*--pid=}; [ "$(cat "$ROOT/dms.${p%% *}" 2>/dev/null)" = ok ] || echo 'E/DlbDatabaseProvider( 1): init(): No profiles found from the database' ;; esac
+E
+  printf '#!/bin/bash\necho "vendor.dolby.hardware.dms@2.0::IDms/default"\n' > "$L/lshal"; printf '#!/bin/bash\n[ "$1" = -u ] && echo 0\n' > "$L/id"; /usr/bin/chmod +x "$L"/*
+}
+apply() { PATH="$L:$PATH" bash "$D/tmproot.sh" apply > "$ROOT/apply.log" 2>&1; }
+boot_now() { cat "$ROOT/proc/sys/kernel/random/boot_id" > "$P/bound"; }
+real_end() { ( M="$D"; . "$D/common.sh"; stop_pids $(proc_of "$L/dms") ); }
+real_late; mkdir -p "$ROOT/data/user_de/0/org.lunaris.dolby/files"; echo 0 > "$ROOT/data/user_de/0/org.lunaris.dolby/files/spatial_speaker_choice"; apply; real_end
+ok '临时 root：外放的空间音频关掉过的，补应用时启动外放保护' 'grep -q "外放保护小程序已启动" "$ROOT/apply.log"'
+ok '临时 root：没有杜比的数据目录时，启动音效服务之前先建好，均衡器能用' '[ "$(cat "$ROOT/dms.log")" = 启动时有目录 ] && grep -qxF "$DD|u:object_r:vendor_data_file:s0" "$ROOT/labels" && grep -q "目录：原来没有，刚建好" "$ROOT/apply.log" && grep -q "已通知 App 重新连接杜比，杜比音效：on" "$ROOT/apply.log" && grep -q "杜比服务的数据：正常" "$ROOT/apply.log" && ! grep -q "^\[!\] 杜比" "$ROOT/apply.log"'
+real_late; nohup bash -c '"$@"; :' x "$L/dms" >/dev/null 2>&1 & /usr/bin/sleep 0.4; PATH="$L:$PATH" am > /dev/null; st=$(cat "$ROOT"/dms.[0-9]*); apply; real_end
+ok '临时 root：旧的音效服务已经拒绝设置时，换成新的' '[ "$st" = bad ] && [ "$(cat "$ROOT/dms.log" | tr "\n" " ")" = "启动时没目录 启动时有目录 " ] && grep -q "杜比音效：on" "$ROOT/apply.log"'
+real_late; mkdir -p "$DD"; echo 乱码 > "$DD/dax_sqlite3.db"; apply; real_end
+ok '临时 root：数据库坏了就挪开重建，再连一次' 'grep -q "读不出自己的数据（数据库坏了）" "$ROOT/apply.log" && grep -q "换新数据库后，杜比音效：on" "$ROOT/apply.log" && [ "$(cat "$DD/bad/dax_sqlite3.db")" = 乱码 ] && [ "$(head -c 15 "$DD/dax_sqlite3.db")" = "SQLite format 3" ]'
+real_late; nohup "$L/dms" >/dev/null 2>&1 & /usr/bin/sleep 0.4; PATH="$L:$PATH" am > /dev/null; mkdir "$DD"; printf 'SQLite format 3\0' > "$DD/dax_sqlite3.db"; printf '    pkgFlags=[ SYSTEM ]\n' > "$ROOT/dump.package"; boot_now; PATH="$L:$PATH" bash "$D/webui.sh" state > "$ROOT/late.state" 2>/dev/null; real_end
+ok '诊断：服务读不出数据库时，写明原因和办法' 'grep -q "bad.杜比 App 控制杜比.*原因：杜比服务读不出自己的数据库.*请删掉 $DD 再重启手机" "$ROOT/late.state"'
+real_late; echo x > "$DD"; apply; printf '    pkgFlags=[ SYSTEM ]\n' > "$ROOT/dump.package"; for a in state logs; do PATH="$L:$PATH" bash "$D/webui.sh" $a > "$ROOT/late.$a" 2>/dev/null; done; real_end
+ok '临时 root：目录建不出来时，写明原因和服务自己的日志' 'grep -q "杜比存设置的目录没准备好" "$ROOT/apply.log" && grep -q "^\[!\] 杜比音效没有启用" "$ROOT/apply.log" && grep -q "No profiles found" "$ROOT/apply.log" && ! grep -q "换一个新的数据库" "$ROOT/apply.log" && grep -q "bad.杜比 App 控制杜比.*原因：杜比服务放数据库的目录不存在" "$ROOT/late.state" && grep -A5 "^—— 杜比音效服务" "$ROOT/late.logs" | grep -q "数据：放数据库的目录不存在"'
+svc; mkdir -p "$ROOT/data/user_de/0/org.lunaris.dolby/files"; bash "$D/service.sh"; w0=$(grep -c SPKWATCH "$D/.runtime/service.log"); echo 0 > "$ROOT/data/user_de/0/org.lunaris.dolby/files/spatial_speaker_choice"; bash "$D/service.sh"
+ok '正常开机：外放的空间音频关掉过的，开机后就看着；没关过的不启动' '[ "$w0" = 0 ] && grep -qx "SPKWATCH start speaker" "$D/.runtime/service.log" && grep -qx "ctl.start mio-dolby-spkwatch" "$ROOT/setprops"'
 svc; echo stock1 > "$ROOT/$MAN1"; bash "$D/service.sh"
 ok '清单中途变回原样：下次停用' 'grep -q 没有保持替换 "$P/blocked"'
 ok '不稳定时：不装 App、不动音效中心' '[ ! -e "$ROOT/installs" ] && [ ! -e "$ROOT/pmlog" ]'
@@ -684,7 +748,7 @@ echo 测试原因 > "$P/blocked"; : > "$P/rebooted"; start_boot; early; snap
 ok 'WebUI：没启用时说明原因，不逐项报错' 'grep -q "^active.no.保护已触发：测试原因" "$W/st" && grep -q "^blocked.测试原因" "$W/st" && ! grep -q "^item.feature" "$W/st"'
 ui unblock; start_boot; early
 ok 'WebUI：解除保护后下次开机恢复' 'bound && [ ! -e "$P/blocked" ] && [ ! -e "$P/rebooted" ]'
-ok 'WebUI：日志各节都在' '[ "$(ui logs | grep -c "^—— ")" = 19 ]'
+ok 'WebUI：日志各节都在' '[ "$(ui logs | grep -c "^—— ")" = 20 ]'
 # 问核心用的那个属性不算
 sums() { (cd "$ROOT" && find . -type f ! -name calls ! -name logcat.args ! -name pmlog ! -name props ! -name setprops -exec sha256sum {} + | sort; grep -v '^debug.mio.dolby.field=' props); }
 ok 'WebUI：看状态、看日志都不改任何文件' 'sums > "$W/before"; ui state > /dev/null; ui logs > /dev/null; sums | cmp - "$W/before"'

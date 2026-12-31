@@ -98,18 +98,6 @@ if [ -n "$why" ]; then
     exit 0
 fi
 
-# 只整理杜比数据目录的权限，不删除、不重建数据库
-D=/data/vendor/dolby
-prepare_data() {
-    [ ! -L "$D" ] || { echo 'DATA 目录是链接，跳过'; return 1; }
-    mkdir -p "$D" && [ "$(readlink -f "$D")" = "$D" ] || { echo 'DATA 目录异常，跳过'; return 1; }
-    chown 1013:1013 "$D" && chmod 0770 "$D" && chcon u:object_r:vendor_data_file:s0 "$D" || return 1
-    for name in dax_sqlite3.db dax_sqlite3.db-wal dax_sqlite3.db-shm dax_sqlite3.db-journal; do
-        f="$D/$name"
-        [ -e "$f" ] || [ -L "$f" ] || continue
-        [ -f "$f" ] && [ ! -L "$f" ] && [ "$(stat -c %h "$f")" = 1 ] || { echo "DATA 跳过异常文件 $f"; continue; }
-        chown 1013:1013 "$f" && chmod 0600 "$f" && chcon u:object_r:vendor_data_file:s0 "$f" || return 1
-    done
-}
+# 杜比服务存设置的目录（见 common.sh）
 if prepare_data; then echo DATA_OK; else echo DATA_FAILED; fi
 echo "GATE_OK $(cat /proc/uptime)"

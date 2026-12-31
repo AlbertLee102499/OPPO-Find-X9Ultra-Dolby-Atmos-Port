@@ -2,7 +2,7 @@
 
 给 **OPPO Find X9 Ultra（PMA110 / PMA120）· ColorOS 17 · KernelSU** 用的杜比模块：全景声解码、杜比音效、液态玻璃界面的 App，并入 ColorOS 音乐增强。
 
-当前版本：`2.2.0`，更新记录见 [CHANGELOG.md](CHANGELOG.md)。从 2.0.0 起，本项目独立更新，版本号自己编；1.7.0 及以前跟随 [dolby-pjz110-fix](https://github.com/Andrea-lyz/dolby-pjz110-fix)，来源见[最后一节](#来源和许可)。
+当前版本：`2.2.1`，更新记录见 [CHANGELOG.md](CHANGELOG.md)。从 2.0.0 起，本项目独立更新，版本号自己编；1.7.0 及以前跟随 [dolby-pjz110-fix](https://github.com/Andrea-lyz/dolby-pjz110-fix)，来源见[最后一节](#来源和许可)。
 
 ## 功能
 
@@ -45,7 +45,7 @@
 
 核心补丁的说明在 `patch/patch_libs.py` 和 `patch/swdap_field.c`，解码、头部追踪等更早的技术说明在 [README.upstream.md](README.upstream.md)。调音功能都在电脑上用真实的杜比核心逐档测过，没设过的项目和原厂逐位相同。
 
-**还没有真机确认的**：2.0.1 的流畅度改进、虚拟低音的最新改法、横屏环绕、双声道头部追踪的修复；2.2.0 的空间音频声场，以及临时 root 下均衡器写不进去的修复。
+**还没有真机确认的**：2.0.1 的流畅度改进、虚拟低音的最新改法、横屏环绕、双声道头部追踪的修复；2.2.0 的空间音频声场；2.2.1 的外放空间音频自动关回去、没有杜比时不闪退。
 
 ## 安装和更新
 
@@ -77,6 +77,7 @@ python3 tests/test_leveler.py # 响度平衡五档的实测（另需 numpy、sci
 python3 tests/test_wide.py    # 声场扩展、虚拟低音、横屏环绕、空间风格的实测
 python3 tests/test_spatial.py # 耳机空间音频开着时，各项调音还起不起作用
 python3 tests/test_reroute.py # 打开空间音频时，正在放的歌会不会切过去
+python3 tests/test_dsinit.py  # 杜比音效服务收不收设置（另需 NDK）
 python3 tests/contrast.py     # App 里白字压在彩色上的对比度
 ```
 

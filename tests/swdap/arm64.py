@@ -109,6 +109,7 @@ class Emu:
         uc.ctl_set_cpu_model(UC_CPU_ARM64_MAX)
         uc.reg_write(UC_ARM64_REG_CPACR_EL1, 3 << 20)          # 允许浮点指令
         uc.mem_map(self.STUB, 0x100000); uc.mem_write(self.STUB, b'\xc0\x03\x5f\xd6' * 0x40000)   # 全是 ret
+        uc.mem_write(self.STUB + 0x20, struct.pack('<II', 0xf9400400, 0xd65f03c0))                 # ldr x0, [x0, #8]; ret（见 0x407）
         uc.mem_map(self.STACK, 0x800000); self.sp0 = self.STACK + 0x7f0000
         uc.mem_map(self.TLS, 0x4000); uc.reg_write(UC_ARM64_REG_TPIDR_EL0, self.TLS + 0x1000)
         uc.mem_write(self.TLS + 0x1028, struct.pack('<Q', 0x1122334455667700))                    # 栈保护值
@@ -124,6 +125,8 @@ class Emu:
             for off, info, add in l.rel:
                 ty = info & 0xffffffff
                 if ty == 0: continue
+                if ty == 0x407:         # 线程局部变量：一对 {取偏移的函数, 偏移}，都放在线程指针后面 0x800 起的一块
+                    struct.pack_into('<QQ', l.img, off, self.STUB + 0x20, 0x800 + add); continue
                 assert ty in (0x101, 0x401, 0x402, 0x403), hex(ty)
                 v = l.base + add if ty == 0x403 else self._resolve(l, info >> 32) + add
                 struct.pack_into('<Q', l.img, off, v & M64)

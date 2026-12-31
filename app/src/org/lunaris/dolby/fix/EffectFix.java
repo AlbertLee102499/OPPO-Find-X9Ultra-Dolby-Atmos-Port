@@ -17,10 +17,25 @@ import org.lunaris.dolby.data.DolbyRepository;
  * 临时 root 每次补应用都要重启音频服务，很容易碰上。另外，重建出来的音效默认是关着的，原 App 也没有再打开。
  */
 public final class EffectFix {
-    private static final int PRIORITY = 10000;   // 和 build_app.py 改的 createDolbyEffect 一样
+    /** 同一个音效只有优先级最高的 App 能改。原来是 100，被别的音效 App 占住时，均衡器这些设置全都写不进去，也没有提示 */
+    private static final int PRIORITY = 10000;
     private static volatile String last = "", broken = "";   // broken：最近一次重建失败的原因，建成了就清掉
 
     private EffectFix() {}
+
+    /**
+     * 第一次连杜比（代替原 App 的 createDolbyEffect，2.2.1 起）。系统里没有杜比时，原来直接抛出去，App 一启动就闪退：
+     * 临时 root 的手机每次开机都这样——App 会自己启动，而模块要等拿到 root 才加载。现在给一个没连上的，以后每次用到都会再试（见 ensure）。
+     */
+    public static DolbyAudioEffect first() {
+        try {
+            return new DolbyAudioEffect(PRIORITY, 0);
+        } catch (Throwable x) {
+            note("create", x);
+            broken = last;
+            return new DolbyAudioEffect();
+        }
+    }
 
     /** 连接能用就原样返回；不能用就建一个新的。新的也建不出来时返回旧的，下次再试。 */
     public static DolbyAudioEffect ensure(DolbyAudioEffect old) {
