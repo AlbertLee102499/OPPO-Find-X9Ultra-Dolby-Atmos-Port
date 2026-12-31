@@ -44,13 +44,14 @@ if [ "$1" = status ]; then echo "hrircfg $(cat $f) $(cat $f)"; exit 0; fi
 [ "$1" = 1 ] && { echo "HRIR 1 fail 原厂文件不对"; exit 1; }
 echo $1 > $f; echo "HRIR $1 ok"
 ''' % w)
+open(w + '/spatstyle.sh', 'w').write(open(hrir).read().replace('hrir.state', 'style.state').replace('echo 2 >', 'echo 0 >').replace('hrircfg', 'spatstyle').replace('HRIR', 'SPAT_STYLE'))
 os.chmod(fake, 0o755); os.chmod(app, 0o755); os.chmod(sp_bin, 0o755); os.chmod(hrir, 0o755)
 name = 'dolby_test_%d' % os.getpid()
 exe = w + '/audioinfo'
 q = lambda k, v: '-D%s="%s"' % (k, v)
 def build(out, data):
     subprocess.check_call(['gcc', '-O1', '-g', '-fsanitize=address,undefined', '-Wall', '-Wextra', '-Wno-unused-result', '-D_GNU_SOURCE', '-include', 'stddef.h', '-include', 'strings.h', q('SOCKET_NAME', name), q('APP_DATA', data),
-                           q('DUMPSYS', fake), q('APP_PROCESS', app), q('MUSIC', music), q('PROC', w + '/proc'), q('LOGCAT', w + '/logcat'), q('LOGS_DIR', w + '/logs'), q('SETPROP', sp_bin), q('MODULE_CONF', cfile), q('SH', '/bin/bash'), q('HRIR_SH', hrir), q('ENHANCE_SH', enh), src, '-o', out])
+                           q('DUMPSYS', fake), q('APP_PROCESS', app), q('MUSIC', music), q('PROC', w + '/proc'), q('LOGCAT', w + '/logcat'), q('LOGS_DIR', w + '/logs'), q('SETPROP', sp_bin), q('MODULE_CONF', cfile), q('SH', '/bin/bash'), q('HRIR_SH', hrir), q('SPATSTYLE_SH', w + '/spatstyle.sh'), q('ENHANCE_SH', enh), src, '-o', out])
 # 假的 logcat：记下参数，吐出 logcat.out；假的模块日志：旧的线程、别的进程的同号线程、同一线程更早的记录
 open(w + '/logcat', 'w').write('#!/bin/bash\necho "$*" > %s/logcat.args\ncat %s/logcat.out 2>/dev/null\n' % (w, w))
 os.chmod(w + '/logcat', 0o755)
@@ -185,6 +186,9 @@ try:
     ok('hrircfg：读设置和生效的档', ask('hrircfg')[0] == b'hrircfg 2 2\n')
     ok('set_hrir 0：脚本成功才写 config.conf', ask('set_hrir 0')[0] == b'ok\n' and ask('hrircfg')[0] == b'hrircfg 0 0\n' and 'HRIR=0\n' in open(cfile).read() and '# keep comment\n' in open(cfile).read())
     ok('set_hrir 1：脚本失败就回 fail，不改 config.conf', ask('set_hrir 1')[0] == b'fail\n' and 'HRIR=0\n' in open(cfile).read())
+    ok('spatstyle：读声场设置和生效的档', ask('spatstyle')[0] == b'spatstyle 0 0\n')
+    ok('set_spatstyle 3：成功才写 config.conf，不动头部模型', ask('set_spatstyle 3')[0] == b'ok\n' and ask('spatstyle')[0] == b'spatstyle 3 3\n' and ask('hrircfg')[0] == b'hrircfg 0 0\n' and 'SPAT_STYLE=3\n' in open(cfile).read() and 'HRIR=0\n' in open(cfile).read())
+    ok('set_spatstyle 1：脚本失败就回 fail；档位外的不认', ask('set_spatstyle 1')[0] == b'fail\n' and ask('set_spatstyle 4')[0] != b'ok\n' and 'SPAT_STYLE=3\n' in open(cfile).read())
     ok('set_hrir 3：FABIAN', ask('set_hrir 3')[0] == b'ok\n' and ask('hrircfg')[0] == b'hrircfg 3 3\n' and 'HRIR=3\n' in open(cfile).read())
     ok('set_hrir 2：切回默认', ask('set_hrir 2')[0] == b'ok\n' and 'HRIR=2\n' in open(cfile).read())
     for badq in ('set_hrir 4', 'set_hrir -1', 'set_hrir 2;id', 'set_hrir', 'set_hrir 22'):

@@ -739,6 +739,7 @@ ok '诊断：横屏环绕没用上，会指出来' 'it feature bad 声场扩展 
 prefs profile_2 '<boolean name="dolby_speaker_crosstalk" value="true" />' '<boolean name="dolby_spk_virtualizer" value="true" />'; core 'code=100 out=0' 'low=-120 add=-120 song=-120'
 ok '诊断：横屏环绕被虚拟环绕挤掉，说明原因' 'it feature bad 声场扩展 ".*“虚拟环绕”也开着，横屏环绕让开了"'
 prefs profile_2 '<int name="dolby_headphone_style" value="1" />' '<int name="dolby_headphone_width" value="2" />'; core 'code=126 out=1' 'low=-28 add=-120 song=-35'
+ok '诊断：空间音频声场默认原厂' 'it feature good 空间音频声场 "原厂$"'
 ok '诊断：耳机空间风格正在用，宽度也认得' 'it feature good 耳机空间风格 "“音乐”场景：“清澈”，核心正在用$" && it feature good 声场扩展 ".*现在接着耳机，核心正在用“宽”"'
 core 'code=122 out=1' 'low=-28 add=-120 song=-35'
 ok '诊断：耳机空间风格没用上，会指出来' 'it feature bad 耳机空间风格 ".*“清澈”，但核心用的是“标准”"'
@@ -1244,7 +1245,7 @@ else
   echo '跳过  补丁：设备换算、问设备（没有 gcc）'
 fi
 if command -v gcc >/dev/null && command -v python3 >/dev/null; then
-  ok '音频信息：小程序 98 项' 'python3 "$HERE/tests/test_audioinfo.py" "$HERE/app/helper/audioinfo.c" > "$W/ai.log" 2>&1 && grep -qx "小程序合计：通过 98，失败 0" "$W/ai.log"'
+  ok '音频信息：小程序 101 项' 'python3 "$HERE/tests/test_audioinfo.py" "$HERE/app/helper/audioinfo.c" > "$W/ai.log" 2>&1 && grep -qx "小程序合计：通过 101，失败 0" "$W/ai.log"'
 else
   echo '跳过  音频信息小程序（没有 gcc 或 python3）'
 fi

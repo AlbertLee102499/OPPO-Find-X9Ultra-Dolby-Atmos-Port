@@ -323,6 +323,11 @@ features() {
     if [ "$2" = "$3" ]; then item feature good 头部模型 "$h"
     else item feature bad 头部模型 "现在是$h，和设置（$2 档）不同。重启，或在杜比 App 里再选一次"; fi
 
+    set -- $(/system/bin/sh "$M/spatstyle.sh" status 2>/dev/null)
+    case "$3" in 1) h='清晰' ;; 2) h='宽阔' ;; 3) h='影院' ;; *) h='原厂' ;; esac
+    if [ "$2" = "$3" ]; then item feature good 空间音频声场 "$h"
+    else item feature bad 空间音频声场 "现在是$h，和设置（$2 档）不同。$(sed -n 's/^SPAT_STYLE [0-3] fail \(.*\)/开机时没换上：\1。/p' "$R/service.log" 2>/dev/null | tail -n 1)重启，或在杜比 App 里再选一次"; fi
+
     if [ "$(conf AUDIO_INFO)" = 0 ]; then item feature off 音频信息 '设置为不提供'
     elif [ "$(svc_state mio-dolby-info)" != running ]; then item feature bad 音频信息 "后台小程序没在运行。$(tail -n 1 "$R/audioinfo.log" 2>/dev/null)"
     elif [ -e "$R/info-full" ]; then item feature good 音频信息 '后台小程序在运行'

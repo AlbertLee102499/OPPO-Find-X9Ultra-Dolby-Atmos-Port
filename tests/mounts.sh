@@ -84,6 +84,26 @@ S=/odm/etc/spatializer/SPAT_AUDIOX_ROOMMODEL_MUSIC.bin
 bash $M/hrir.sh 2 > /t/h2; a=$(cat $S); s2=$(bash $M/hrir.sh status); bash $M/hrir.sh 1 >> /t/h2; b=$(cat $S); s1=$(bash $M/hrir.sh status); bash $M/hrir.sh 0 >> /t/h2; c=$(cat $S)
 ok '头部模型：换上、换档、撤回原厂' '[ "$a $b" = "hrir2 hrir1" ] && [ "${s2##* }${s1##* }" = 21 ] && [ "$c" = "stock odm/etc/spatializer/SPAT_AUDIOX_ROOMMODEL_MUSIC.bin" ] && [ "$(grep -c ok /t/h2)" = 3 ]'
 ok '头部模型：标签和原文件一样' 'bash $M/hrir.sh 2 >/dev/null; [ "$(stat -c %C $S)" = u:object_r:vendor_configs_file:s0 ] && [ "$(grep -c " $S " /proc/1/mountinfo)" = 1 ]'
+# 空间音频声场：用假的原厂文件（内容不同时表也能照改），只核对改的位置、替换和撤回
+mkhp() { python3 -c "import sys,random;r=random.Random($1);sys.stdout.buffer.write(bytes(r.randrange(256) for _ in range(56280)))"; }
+want() { python3 -c "
+import sys;b=bytearray(open(sys.argv[1],'rb').read())
+for l in open(sys.argv[2]):
+    o,v=l.split();o=int(o);b[o:o+4]=bytes(int(x,8) for x in v.split(chr(92))[1:])
+import hashlib;print(hashlib.sha256(b).hexdigest())" "$1" "$2"; }
+Z=/odm/etc/spatializer; mkhp 1 > /t/mu; mkhp 2 > /t/mo
+for c in BLUETOOTH ANALOG DIGITAL GALILEO; do cp /t/mu /stock$Z/HP_MUSIC_$c.bin; cp /t/mo /stock$Z/HP_MOVIE_$c.bin; done
+chcon u:object_r:vendor_configs_file:s0 /stock$Z/HP_*
+for k in mu:music mo:movie; do f=/t/${k%%:*}; k=${k#*:}; sed -i "s/^SHA_${k}_0=.*/SHA_${k}_0=$(sum $f)/" $M/spatstyle.sh; i=0; for n in clear wide cinema; do i=$((i+1)); sed -i "s/^SHA_${k}_$i=.*/SHA_${k}_$i=$(want $f $M/spatstyle/${n}_$k.tab)/" $M/spatstyle.sh; done; done
+bash $M/hrir.sh 2 > /dev/null
+r=; for i in 1 2 3; do bash $M/spatstyle.sh $i | tail -n 1 >> /t/sty; r="$r$(bash $M/spatstyle.sh status | tail -c 2 | head -c 1)"; for c in BLUETOOTH ANALOG DIGITAL GALILEO; do cmp -s $M/spatstyle/music$i.bin $Z/HP_MUSIC_$c.bin && cmp -s $M/spatstyle/movie$i.bin $Z/HP_MOVIE_$c.bin && r="$r+"; done; done
+ok '声场：三档都换上，八个文件都对，状态也对' '[ "$r" = "1++++2++++3++++" ] && [ "$(grep -c " ok$" /t/sty)" = 3 ]'
+ok '声场：标签对，每个文件只挂一层，不影响头部模型' '[ "$(stat -c %C $Z/HP_MOVIE_ANALOG.bin)" = u:object_r:vendor_configs_file:s0 ] && [ "$(grep -c " $Z/HP_" /proc/1/mountinfo)" = 8 ] && [ "$(cat $S)" = hrir2 ]'
+ok '声场：回到原厂' 'bash $M/spatstyle.sh 0 | grep -qx "SPAT_STYLE 0 ok" && cmp -s /t/mu $Z/HP_MUSIC_BLUETOOTH.bin && cmp -s /t/mo $Z/HP_MOVIE_GALILEO.bin && [ "$(bash $M/spatstyle.sh status)" = "spatstyle 0 0" ] && [ "$(cat $S)" = hrir2 ]'
+echo other > /stock$Z/HP_MUSIC_ANALOG.bin; bash $M/spatstyle.sh 2 > /t/sty2
+ok '声场：有一个原厂文件不同，只跳过那一个' 'grep -q " ok$" /t/sty2 && grep -qx other $Z/HP_MUSIC_ANALOG.bin && cmp -s $M/spatstyle/music2.bin $Z/HP_MUSIC_BLUETOOTH.bin'
+bash $M/spatstyle.sh 0 >/dev/null; for c in BLUETOOTH ANALOG DIGITAL GALILEO; do echo other > /stock$Z/HP_MOVIE_$c.bin; done
+ok '声场：原厂文件都不同就不换，并说明原因' 'bash $M/spatstyle.sh 1 | grep -q "fail 原厂空间音频参数和适配的版本不同" && ! grep -q " $Z/HP_" /proc/1/mountinfo'
 echo wil > $M/atmosgame/libwilhelm3.so; echo af > $M/atmosgame/libaudioflinger.so
 sed -i "s/^OUT_SHA3=[0-9a-f]*/OUT_SHA3=$(sum $M/atmosgame/libwilhelm3.so)/;s/^AF_STOCK_1=[0-9a-f]*/AF_STOCK_1=$(sum /system/lib64/libaudioflinger.so)/;s/^AF_OUT_1=[0-9a-f]*/AF_OUT_1=$(sum $M/atmosgame/libaudioflinger.so)/" $M/atmosgame.sh
 bash $M/atmosgame.sh > /t/g; cat /t/g

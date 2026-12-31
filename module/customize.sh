@@ -235,6 +235,8 @@ old=$(sed -n 's/^HRIR=\([0-3]\).*/\1/p' "/data/adb/modules/$ID/config.conf" 2>/d
 # 1.4.0-pma120.1 的 HRIR=0 是当时的临时默认，不是用户选的：升级时改回默认 2
 [ "$old" = 0 ] && grep -q '^version=1.4.0-pma120.1$' "/data/adb/modules/$ID/module.prop" 2>/dev/null && old=2
 [ -z "$old" ] || sed -i "s/^HRIR=.*/HRIR=$old/" "$MODPATH/config.conf"
+old=$(sed -n 's/^SPAT_STYLE=\([0-3]\).*/\1/p' "/data/adb/modules/$ID/config.conf" 2>/dev/null | tail -n 1)
+[ -z "$old" ] || sed -i "s/^SPAT_STYLE=.*/SPAT_STYLE=$old/" "$MODPATH/config.conf"
 
 # 游戏名单：有就保留；第一次用名单时，先把已安装的、带杜比全景声插件的游戏加进去，不用自己添加
 games="/data/adb/modules/$ID/games.list"

@@ -271,6 +271,7 @@ if do_it; then
         say "  AC4 多声道属性已设（ac4mc=12）"
     fi
     /system/bin/sh "$M/hrir.sh" | tail -n 1 | sed 's/^/  头部模型：/'
+    /system/bin/sh "$M/spatstyle.sh" | tail -n 1 | sed 's/^/  空间音频声场：/'
     svc_start mio-dolby-spat once /system/bin/sh "$M/spat.sh"
     svc_known mio-dolby-crash && setprop ctl.start mio-dolby-crash 2>/dev/null
     svc_known mio-dolby-log && setprop ctl.start mio-dolby-log 2>/dev/null

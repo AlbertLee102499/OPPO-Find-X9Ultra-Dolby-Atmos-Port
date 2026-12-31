@@ -8,6 +8,8 @@
 //   set_ac4ims <0|1>                           实时切换 debug.mio.dolby.ac4ims 并写入 config.conf
 //   set_ac4tune <0|1|2|3>                      实时切换 debug.mio.dolby.ac4tune 并写入 config.conf
 //   hrircfg                                    空间音频头部模型：设置的档、实际生效的档（hrircfg <设置> <生效>）
+//   spatstyle                                  空间音频声场：spatstyle <设置> <生效>
+//   set_spatstyle <0|1|2|3>                    切换声场（模块的 spatstyle.sh），成功才写入 config.conf
 //   set_hrir <0|1|2|3>                         切换头部模型（模块的 hrir.sh：NoMount 路径规则），成功才写入 config.conf
 //   files <进程>                               该应用和系统播放服务在公共存储里开着的音频文件（只给编号，不给名字）
 //   owner <进程>                               音轨归哪个进程：父进程同 uid（播放器另起的出声子进程）就报父进程（owner <进程>）
@@ -72,6 +74,9 @@
 #endif
 #ifndef HRIR_SH
 #define HRIR_SH "/data/adb/modules/dolby_pjz110_fix/hrir.sh"
+#endif
+#ifndef SPATSTYLE_SH
+#define SPATSTYLE_SH "/data/adb/modules/dolby_pjz110_fix/spatstyle.sh"
 #endif
 #ifndef SH
 #define SH "/system/bin/sh"
@@ -768,30 +773,31 @@ static void ac4cfg(int s) {
     send_text(s, out);
 }
 
-// 头部模型：交给模块的 hrir.sh 做，这里只认固定的参数
-static void hrircfg(int s) {
-    char *argv[] = {SH, HRIR_SH, "status", NULL};
+// 头部模型、声场：交给模块的 hrir.sh、spatstyle.sh 做，这里只认固定的参数
+static void pickcfg(int s, const char *sh, const char *tag) {
+    char *argv[] = {SH, (char *)sh, "status", NULL};
     size_t len;
     char *b = run(argv, NULL, &len, 5000);
     int want, now;
     char out[32];
-    if (b && sscanf(b, "hrircfg %d %d", &want, &now) == 2 && want >= 0 && want <= 3 && now >= 0 && now <= 3)
-        snprintf(out, sizeof out, "hrircfg %d %d\n", want, now);
+    size_t tl = strlen(tag);
+    if (b && !strncmp(b, tag, tl) && sscanf(b + tl, " %d %d", &want, &now) == 2 && want >= 0 && want <= 3 && now >= 0 && now <= 3)
+        snprintf(out, sizeof out, "%s %d %d\n", tag, want, now);
     else
-        snprintf(out, sizeof out, "hrircfg ? ?\n");
+        snprintf(out, sizeof out, "%s ? ?\n", tag);
     free(b);
     send_text(s, out);
 }
 
-static void set_hrir(int s, const char *v) {
-    char *argv[] = {SH, HRIR_SH, (char *)v, NULL};
+static void set_pick(int s, const char *sh, const char *key, const char *v) {
+    char *argv[] = {SH, (char *)sh, (char *)v, NULL};
     size_t len;
     char *b = run(argv, NULL, &len, 5000);
-    char want[16];
-    snprintf(want, sizeof want, "HRIR %s ok", v);
+    char want[24];
+    snprintf(want, sizeof want, "%s %s ok", key, v);
     int ok = b && strstr(b, want);
     free(b);
-    if (ok) save_conf("HRIR", v);
+    if (ok) save_conf(key, v);
     send_text(s, ok ? "ok\n" : "fail\n");
 }
 
@@ -859,8 +865,10 @@ static void serve(int s) {
         prop_set("debug.mio.dolby.ac4tune", q + 12);
         save_conf("AC4_TUNE", q + 12);
         send_text(s, "ok\n");
-    } else if (!strcmp(q, "hrircfg")) hrircfg(s);
-    else if (!strncmp(q, "set_hrir ", 9) && q[9] >= '0' && q[9] <= '3' && !q[10]) set_hrir(s, q + 9);
+    } else if (!strcmp(q, "hrircfg")) pickcfg(s, HRIR_SH, "hrircfg");
+    else if (!strcmp(q, "spatstyle")) pickcfg(s, SPATSTYLE_SH, "spatstyle");
+    else if (!strncmp(q, "set_spatstyle ", 14) && q[14] >= '0' && q[14] <= '3' && !q[15]) set_pick(s, SPATSTYLE_SH, "SPAT_STYLE", q + 14);
+    else if (!strncmp(q, "set_hrir ", 9) && q[9] >= '0' && q[9] <= '3' && !q[10]) set_pick(s, HRIR_SH, "HRIR", q + 9);
     else if (!strcmp(q, "spatial")) spatial(s);
     else if (!strcmp(q, "headpose")) headpose(s);
     else if (!strcmp(q, "spatial_bridge")) spatial_bridge(s);
