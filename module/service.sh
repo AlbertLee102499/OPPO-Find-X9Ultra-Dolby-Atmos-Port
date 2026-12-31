@@ -38,13 +38,13 @@ late_stop_old() {
     # 杜比的三个服务连同守着它们的脚本一起停，补应用时会重新拉起（旧版的守护脚本会让起不来的服务一直崩溃下去）
     for c in "$M/audioinfo.sh" "$M/audioinfo" "$M/spat.sh" "$M/spkwatch.sh" org.lunaris.dolby.info.SpeakerSpat \
         /system_ext/bin/hw/vendor.dolby.dms.service /vendor/bin/hw/vendor.dolby.hardware.dms@2.0-service /system_ext/bin/hw/dolbycodecservice; do
-        for p in $(proc_of "$c"); do kill "$p" 2>/dev/null; done
+        stop_pids $(proc_of "$c")
     done
     p=$(cat "$R/late-watch.pid" 2>/dev/null)
     case "$p" in ''|*[!0-9]*|$$) return ;; esac
     c=
     { c=$(tr '\0' ' ' < "/proc/$p/cmdline"); } 2>/dev/null
-    case "$c" in *"$M/service.sh"*) kill "$p" 2>/dev/null ;; esac
+    case "$c" in *"$M/service.sh"*) stop_pids "$p" ;; esac
 }
 if is_late && [ ! -e "$M/disable" ] && [ ! -e "$M/remove" ]; then
     late_stop_old

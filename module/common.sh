@@ -90,6 +90,16 @@ main_of() {
         [ "$a" != "$1" ] || echo "$p"
     done
 }
+# 停掉进程。临时 root 拉起来的进程会忽略普通的停止信号（kill 返回成功，进程却还在），所以直接强制停
+stop_pids() { local p; for p; do kill -9 "$p" 2>/dev/null; done; }
+# 杜比音效在系统里启用了没有：on / off / none（没有这个音效）
+dap_state() {
+    "$BB" timeout 5 dumpsys media.audio_flinger 2>/dev/null | awk '
+        /Effect ID [0-9]+:/ { n = NR }
+        n && NR == n + 2 { on = $5 }
+        /UUID: 9d4921da/ { found = 1; if (on == "y") any = 1 }
+        END { print any ? "on" : found ? "off" : "none" }'
+}
 # 杜比音效服务（HIDL）登记上没有
 hidl_ok() { timeout 8 lshal list -i 2>/dev/null | grep -q 'vendor\.dolby\.hardware\.dms@2\.0::IDms/default'; }
 # 临时 root：KernelSU 开机后才装上，init 没读过模块的启动配置，不认识早期检查这个服务

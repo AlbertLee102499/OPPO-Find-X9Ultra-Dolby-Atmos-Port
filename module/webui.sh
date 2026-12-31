@@ -380,7 +380,10 @@ eq_item() {
     flags=$("$BB" timeout 5 dumpsys package "$DOLBY_APP" 2>/dev/null | sed -nE 's/^ *(pkgF|f)lags=\[(.*)\].*/\2/p' | head -n 1)
     case " $flags " in
         '  ') item feature off '杜比 App 控制杜比' '没查到 App，可能还没安装' ;;
-        *' SYSTEM '*) item feature good '杜比 App 控制杜比' '正常，均衡器等设置能写进去' ;;
+        *' SYSTEM '*)
+            if [ "$(pref dolby_prefs dolby_enable)" = true ] && [ "$(dap_state)" = off ]; then
+                item feature bad '杜比 App 控制杜比' 'App 里开着杜比，但系统里的杜比音效没有启用，均衡器和音效都不起作用。在 App 主页把杜比关掉再打开试试'
+            else item feature good '杜比 App 控制杜比' '正常，均衡器等设置能写进去'; fi ;;
         *) item feature bad '杜比 App 控制杜比' '系统没把 App 当成系统应用，均衡器等设置都写不进去：重启手机；还不行就重装模块' ;;
     esac
 }

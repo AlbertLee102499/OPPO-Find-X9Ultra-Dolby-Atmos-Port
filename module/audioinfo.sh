@@ -11,7 +11,7 @@ exec > "$R/audioinfo.log" 2>&1
 # 软重启前留下的那一份还占着端口：停掉它，由这一份接手
 take_over() {
     local p
-    for p in $(proc_of "$M/audioinfo.sh") $(proc_of "$M/audioinfo"); do kill "$p" 2>/dev/null && echo "停掉旧的 $p"; done
+    for p in $(proc_of "$M/audioinfo.sh") $(proc_of "$M/audioinfo"); do stop_pids "$p"; echo "停掉旧的 $p"; done
 }
 [ -n "$(getprop init.svc.mio-dolby-info)" ] || { take_over; sleep 1; }
 n=0

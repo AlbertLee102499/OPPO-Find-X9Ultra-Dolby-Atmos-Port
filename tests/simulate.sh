@@ -606,7 +606,7 @@ late_end
 late_boot; touch "$ROOT/late_fail"; bash "$D/service.sh"
 ok '临时 root：补应用失败如实显示' 'grep -q "^LATE FAIL" "$D/.runtime/service.log" && grep -qF "测试失败原因" "$D/module.prop"'
 late_end
-late_boot; mkdir -p "$D/.runtime"; bash -c 'exec -a "$1/audioinfo.sh" /usr/bin/sleep 60' _ "$D" & old1=$!
+late_boot; mkdir -p "$D/.runtime"; bash -c 'trap "" TERM; exec -a "$1/audioinfo.sh" /usr/bin/sleep 60' _ "$D" & old1=$!
 bash -c 'exec -a "/system/bin/sh $1/service.sh" /usr/bin/sleep 60' _ "$D" & old2=$!; echo $old2 > "$D/.runtime/late-watch.pid"
 bash -c 'exec -a "/system/bin/sh /data/other/service.sh" /usr/bin/sleep 60' & other=$!
 /usr/bin/sleep 0.3; for p in $old1 $old2 $other; do ln -s /proc/$p "$ROOT/proc/$p"; done; bash "$D/service.sh"; /usr/bin/sleep 0.2
@@ -615,6 +615,9 @@ ok '临时 root：软重启后先停掉上一轮的常驻脚本，不碰别人�
 kill $other 2>/dev/null; late_end
 late_boot; for s in hwservicemanager mio-dolby-hidl mio-dolby-codec vendor.audio-hal-aidl audioserver; do echo "init.svc.$s=running" >> "$ROOT/props"; done
 echo 1 > "$D/.runtime/svc.mio-dolby-dms"; ( M="$D"; bash "$D/service.sh" ); echo 1 > "$D/.runtime/svc.mio-dolby-dms"; bash "$D/webui.sh" state > "$ROOT/st.late" 2>/dev/null
+printf '%s\n' '	Effect ID 59:' '		Session State Registered Internal Enabled Suspended:' '		00000   000   y          n        n       n' '		- UUID: 9d4921da-8225-4f29-aefa-39537a04bcaa' > "$ROOT/dump.media.audio_flinger"
+ds() { ( M="$D"; . "$D/common.sh"; dap_state ); }; d1=$(ds); sed -i 's/n        n       n/n        y       n/' "$ROOT/dump.media.audio_flinger"; d2=$(ds); rm -f "$ROOT/dump.media.audio_flinger"; d3=$(ds)
+ok '认得出杜比音效启用没有' '[ "$d1 $d2 $d3" = "off on none" ]'
 ok '临时 root：解码用的服务登记不上时如实写明，不算音效出错' 'grep -q "系统服务.其余 5 个都在运行；mio-dolby-dms 登记不上" "$ROOT/st.late"'
 echo 1 > "$D/.runtime/svc.mio-dolby-hidl"; bash "$D/webui.sh" state > "$ROOT/st.late" 2>/dev/null
 ok '临时 root：音效服务起不来时报出来' 'grep -q "bad.系统服务.*mio-dolby-hidl：反复退出，已停止重试" "$ROOT/st.late"'

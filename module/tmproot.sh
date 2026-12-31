@@ -232,7 +232,7 @@ start_daemons() {
         if hidl_ok; then say '  杜比音效服务：已登记'
         else
             setprop ctl.restart hwservicemanager 2>/dev/null; sleep 2
-            for p in $(main_of /vendor/bin/hw/vendor.dolby.hardware.dms@2.0-service); do kill "$p" 2>/dev/null; done
+            stop_pids $(main_of /vendor/bin/hw/vendor.dolby.hardware.dms@2.0-service)
             sleep 5
             if hidl_ok; then say '  杜比音效服务：重启 hwservicemanager 后登记上了'; else warn '  杜比音效服务没有登记上，均衡器和音效不会起作用'; fi
         fi
@@ -327,9 +327,22 @@ if do_it; then
         /system/bin/sh "$M/install-app.sh" >/dev/null 2>&1 && say '  已安装/确认' || warn "  安装失败，看 $R/app-install.log"
         # 音频服务重启过，App 手里的连接已经断了：叫它的后台服务重新连上，并按保存的设置打开杜比
         # （总开关关着就不用；那时服务不会转到前台，用这种方式启动反而会被系统判为出错）
-        if grep -q 'name="dolby_enable" value="true"' "/data/user_de/0/$DOLBY_APP/shared_prefs/dolby_prefs.xml" 2>/dev/null &&
-            "$BB" timeout 10 am start-foreground-service --user 0 -n "$DOLBY_APP/.service.DolbyEffectService" --es reason audio-restarted >/dev/null 2>&1; then
-            say '  已通知 App 重新连接杜比'
+        if grep -q 'name="dolby_enable" value="true"' "/data/user_de/0/$DOLBY_APP/shared_prefs/dolby_prefs.xml" 2>/dev/null; then
+            wake() { "$BB" timeout 10 am start-foreground-service --user 0 -n "$DOLBY_APP/.service.DolbyEffectService" --es reason audio-restarted 2>&1 | tail -n 1; }
+            t=$(date '+%m-%d %H:%M:%S.000')
+            r=$(wake); sleep 3; d=$(dap_state)
+            say "  已通知 App 重新连接杜比，杜比音效：$d"
+            if [ "$d" != on ]; then
+                # 换一个全新的 App 进程再试
+                stop_pids $(pidof "$DOLBY_APP" 2>/dev/null); sleep 2
+                r="$r / $(wake)"; sleep 4; d=$(dap_state)
+                say "  重开 App 的后台服务后，杜比音效：$d"
+                [ "$d" = on ] || {
+                    warn "杜比音效没有启用。启动服务：$r"
+                    "$BB" timeout 5 logcat -d -v time -T "$t" 2>/dev/null |
+                        grep -iE 'DolbyEffectService|DolbySceneFix|dolby effect|connectDolbyService|dolby service|DlbDap|IDms|AudioEffect.*(9d4921da|dolby)' | tail -n 25 | cut -c1-260 | sed 's/^/    /'
+                }
+            fi
         fi
         app_compile || warn "  没编译成，不影响使用，界面可能不够顺。看 $R/app-compile.log"
     else say '  （此包未含 App 安装脚本，跳过）'; fi
