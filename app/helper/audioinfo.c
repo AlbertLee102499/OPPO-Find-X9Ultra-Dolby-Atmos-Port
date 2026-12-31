@@ -10,6 +10,8 @@
 //   hrircfg                                    空间音频头部模型：设置的档、实际生效的档（hrircfg <设置> <生效>）
 //   spatstyle                                  空间音频声场：spatstyle <设置> <生效>
 //   set_spatstyle <0|1|2|3>                    切换声场（模块的 spatstyle.sh），成功才写入 config.conf
+//   stereospat                                 普通歌曲进不进空间音频：stereospat <设置> <现在>（2 为用不了）
+//   set_stereospat <0|1>                       切换，能用才写入 config.conf，重启后生效（模块的 stereospat.sh）
 //   set_hrir <0|1|2|3>                         切换头部模型（模块的 hrir.sh：NoMount 路径规则），成功才写入 config.conf
 //   files <进程>                               该应用和系统播放服务在公共存储里开着的音频文件（只给编号，不给名字）
 //   owner <进程>                               音轨归哪个进程：父进程同 uid（播放器另起的出声子进程）就报父进程（owner <进程>）
@@ -77,6 +79,9 @@
 #endif
 #ifndef SPATSTYLE_SH
 #define SPATSTYLE_SH "/data/adb/modules/dolby_pjz110_fix/spatstyle.sh"
+#endif
+#ifndef STEREOSPAT_SH
+#define STEREOSPAT_SH "/data/adb/modules/dolby_pjz110_fix/stereospat.sh"
 #endif
 #ifndef SH
 #define SH "/system/bin/sh"
@@ -868,6 +873,8 @@ static void serve(int s) {
     } else if (!strcmp(q, "hrircfg")) pickcfg(s, HRIR_SH, "hrircfg");
     else if (!strcmp(q, "spatstyle")) pickcfg(s, SPATSTYLE_SH, "spatstyle");
     else if (!strncmp(q, "set_spatstyle ", 14) && q[14] >= '0' && q[14] <= '3' && !q[15]) set_pick(s, SPATSTYLE_SH, "SPAT_STYLE", q + 14);
+    else if (!strcmp(q, "stereospat")) pickcfg(s, STEREOSPAT_SH, "stereospat");
+    else if (!strcmp(q, "set_stereospat 0") || !strcmp(q, "set_stereospat 1")) set_pick(s, STEREOSPAT_SH, "STEREO_SPAT", q + 15);
     else if (!strncmp(q, "set_hrir ", 9) && q[9] >= '0' && q[9] <= '3' && !q[10]) set_pick(s, HRIR_SH, "HRIR", q + 9);
     else if (!strcmp(q, "spatial")) spatial(s);
     else if (!strcmp(q, "headpose")) headpose(s);

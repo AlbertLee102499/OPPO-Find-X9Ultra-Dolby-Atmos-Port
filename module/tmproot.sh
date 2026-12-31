@@ -148,6 +148,7 @@ done < "$VT"
 # ---- 2. 主替换文件（音效配置、杜比音效库、soundfx 等）：nm 规则 -------------------
 step '2. 音效文件（配置 / 杜比音效库 / soundfx）'
 good=0; miss=0; done_n=0; nonexist=0
+do_it && /system/bin/sh "$M/stereospat.sh" sync >/dev/null 2>&1
 # 普通挂载不能新增文件：先让 fill.sh 把缺的用 overlayfs 叠上去
 if do_it && [ "$BACKEND" = bind ]; then gx_place; /system/bin/sh "$M/fill.sh" 2>&1 | tail -n 3 | sed 's/^/  /'; fi
 while IFS="$tab" read -r source target size label; do

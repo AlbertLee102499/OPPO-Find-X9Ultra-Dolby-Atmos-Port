@@ -62,6 +62,10 @@ object SpatialControl {
         } == true
     } catch (_: Throwable) { false }).also { takes = it }
 
+    /** 空间音频开着、也用得上，但普通双声道歌曲不会进（“高级”里的“普通歌曲也进空间音频”没开）。 */
+    fun leavesSongsOut(c: Context): Boolean =
+        try { spatializer(c)?.let { it.isEnabled && it.isAvailable } == true && !takesStereo(c) } catch (_: Throwable) { false }
+
     /** 成功返回 null，失败返回原因。 */
     fun setEnabled(c: Context, on: Boolean): String? = try {
         val s = spatializer(c) ?: return "no spatializer"
@@ -104,16 +108,18 @@ fun SpatialSwitchRow(onSpeaker: Boolean, first: Boolean = false) {
     val scope = rememberCoroutineScope()
     var on by remember { mutableStateOf(SpatialControl.lastEnabled(c)) }
     var error by remember { mutableStateOf<String?>(null) }
+    var songsOut by remember { mutableStateOf(false) }
     val changing = remember { Mutex() }
     var switching by remember { mutableIntStateOf(0) }   // 正在改：这期间问到的旧状态不算数
     // 只在页面看得见时跟，退到后台、熄屏就停
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle) {
+    LaunchedEffect(lifecycle, onSpeaker) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             while (true) {
                 val before = switching
                 val now = withContext(Dispatchers.IO) { SpatialControl.isEnabled(c) }
                 if (switching == before && before % 2 == 0) on = now
+                songsOut = !onSpeaker && now && withContext(Dispatchers.IO) { SpatialControl.leavesSongsOut(c) }
                 delay(1000)
             }
         }
@@ -121,6 +127,7 @@ fun SpatialSwitchRow(onSpeaker: Boolean, first: Boolean = false) {
     val subtitle = when {
         error != null -> stringResource(R.string.spatial_switch_failed, error!!)
         onSpeaker -> stringResource(R.string.spatial_switch_summary_speaker)
+        on && songsOut -> stringResource(R.string.spatial_switch_songs_out)
         else -> stringResource(R.string.spatial_switch_summary)
     }
     SwitchRow(

@@ -39,6 +39,13 @@
     <string name="ac4_send_failed">The last change was not applied (the helper did not answer)</string>
     <string name="ac4_mc_off">AC-4 multichannel is off (AC4_MC and FIX_SPAT in config.conf), so these settings do nothing for now</string>
     <string name="hrir_section">Spatial audio</string>
+    <string name="songs_title">Spatial audio for regular songs</string>
+    <string name="songs_desc">Adds space and head tracking to ordinary stereo songs on headphones. Spatial audio turns off on the speakers</string>
+    <string name="songs_on_reboot">On after you restart the phone. With temporary root, use a soft reboot</string>
+    <string name="songs_off_reboot">Off after you restart the phone. With temporary root, use a soft reboot</string>
+    <string name="songs_unsupported">Not available: this phone’s system library differs from the supported version</string>
+    <string name="songs_failed">Spatial audio for regular songs wasn’t changed. See the module’s page in KernelSU</string>
+    <string name="spatial_switch_songs_out">Works on Dolby and multichannel content only. Turn on regular songs in Advanced</string>
     <string name="hrir_title">Head model</string>
     <string name="hrir_stock">Stock</string>
     <string name="hrir_ku100">KU100</string>

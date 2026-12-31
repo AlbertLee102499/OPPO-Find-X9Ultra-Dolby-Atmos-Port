@@ -14,6 +14,7 @@ echo "$(boot_id) $(enhance_setting)" > "$R/enhance.boot"
 if enhance_on; then /system/bin/sh "$EN/post-fs-data.sh" >/dev/null 2>&1; echo "ENHANCE post-fs-data"; else enhance_off_status; echo "ENHANCE off"; fi
 touch "$M/skip_mount" || exit 1
 P=$(preinit_dir)
+/system/bin/sh "$M/stereospat.sh" sync
 # 临时 root：KernelSU 是开机后才装上的，init 不认识本模块的早期检查（initrc 没加载），这时的 post-fs-data
 # 也是开机后才跑。早期检查没机会运行，但元模块（NoMount / Hybrid Mount 等）随后仍会加载模块文件——
 # 让它加载（普通挂载没法在系统分区里新增文件，杜比的库和服务大多是新增的），剩下的交给 service.sh 补应用。

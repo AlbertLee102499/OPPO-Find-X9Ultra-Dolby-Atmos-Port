@@ -39,6 +39,13 @@
     <string name="ac4_send_failed">刚才的改动没生效（后台小程序没响应）</string>
     <string name="ac4_mc_off">AC-4 多声道没打开（config.conf 里的 AC4_MC 和 FIX_SPAT），这里的设置暂时不起作用</string>
     <string name="hrir_section">空间音频</string>
+    <string name="songs_title">普通歌曲也进空间音频</string>
+    <string name="songs_desc">戴耳机听普通双声道歌曲，也有空间感和头部追踪。外放时自动关掉空间音频</string>
+    <string name="songs_on_reboot">已打开，重启手机后生效。临时 root 用软重启</string>
+    <string name="songs_off_reboot">已关闭，重启手机后生效。临时 root 用软重启</string>
+    <string name="songs_unsupported">这台手机的系统库和适配的版本不同，用不了</string>
+    <string name="songs_failed">“普通歌曲也进空间音频”没改成，原因见 KernelSU 里本模块的页面</string>
+    <string name="spatial_switch_songs_out">现在只对杜比和多声道内容起作用。普通歌曲要到“高级”里打开</string>
     <string name="hrir_title">头部模型</string>
     <string name="hrir_stock">原厂</string>
     <string name="hrir_ku100">KU100</string>

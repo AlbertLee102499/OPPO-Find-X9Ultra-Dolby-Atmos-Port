@@ -60,10 +60,14 @@ private class Pick(val ask: String, val set: String) {
 fun HrirSection() {
     val head = remember { Pick("hrircfg", "set_hrir") }
     val field = remember { Pick("spatstyle", "set_spatstyle") }
-    LaunchedEffect(Unit) { head.load(); field.load() }
+    val songs = remember { Pick("stereospat", "set_stereospat") }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { songs.load(); head.load(); field.load() }
 
     val note = when {
         head.loaded && head.cfg == null || head.err == 1 || field.err == 1 -> R.string.hrir_no_helper
+        songs.err == 1 -> R.string.hrir_no_helper
+        songs.err == 2 -> R.string.songs_failed
         head.err == 2 -> R.string.hrir_failed
         field.err == 2 -> R.string.sfield_failed
         head.now != head.want -> R.string.hrir_not_applied
@@ -75,6 +79,21 @@ fun HrirSection() {
     SectionBlock {
         SectionHeader(stringResource(R.string.hrir_section))
         GlassGroup {
+            // 0 / 1 是设置；生效的那一格里 2 表示这台手机用不了
+            SwitchRow(
+                stringResource(R.string.songs_title),
+                stringResource(
+                    when {
+                        songs.now == 2 -> R.string.songs_unsupported
+                        songs.cfg != null && songs.now != songs.want -> if (songs.want == 1) R.string.songs_on_reboot else R.string.songs_off_reboot
+                        else -> R.string.songs_desc
+                    },
+                ),
+                "music.note", TileColors.surround, songs.want == 1,
+                { on -> scope.launch { songs.pick(if (on) 1 else 0) } },
+                first = true,
+                enabled = songs.cfg != null && (songs.now != 2 || songs.want == 1),
+            )
             PickRow(
                 head, R.string.hrir_title, "person.wave.2.fill", TileColors.dialogue,
                 listOf(R.string.hrir_stock, R.string.hrir_ku100, R.string.hrir_kemar, R.string.hrir_fabian),
@@ -97,7 +116,7 @@ private fun PickRow(p: Pick, title: Int, icon: String, color: Color, names: List
         title = stringResource(title),
         subtitle = stringResource(descs[p.want]),
         leading = { IconTile(icon, color) },
-        showTopSeparator = p.ask == "spatstyle",
+        showTopSeparator = true,
         enabled = p.cfg != null,
     )
     PickSegmented(

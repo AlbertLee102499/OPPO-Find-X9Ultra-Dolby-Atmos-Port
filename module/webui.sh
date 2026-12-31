@@ -153,7 +153,7 @@ EOF
     if [ "$type" = 7 ] && [ "$spat" = 1 ]; then s='经过空间音频'
     elif [ "${flag:-0}" = 0 ]; then s='空间音频没开'
     elif [ "$holo" = 1 ]; then s='被系统的全息音频接走，没进空间音频'; level=bad
-    elif [ "$ch" -le 2 ] && [ "$(getprop ro.audio.stereo_spatialization_enabled)" != true ]; then s='没进空间音频（双声道歌曲默认不进，见 config.conf 的 STEREO_SPAT）'
+    elif [ "$ch" -le 2 ] && [ "$(getprop ro.audio.stereo_spatialization_enabled)" != true ]; then s='没进空间音频（普通歌曲默认不进，可在杜比 App 的“高级”里打开）'
     else s='没进空间音频，手动切一首试试'; [ "$use" != 1 ] || level=bad; fi
     item feature "$level" 正在放的声音 "$app：$ch 声道 $rate Hz，$d，$s（$out，$outrate Hz）"
 }
@@ -305,8 +305,13 @@ features() {
         else player_item 空间音频 "$(player 空间音频)" "已配合，$s"; fi
     fi
 
-    if ! grep -q '/libOplusSpatializerAidl\.so	' "$M/files.tsv"; then item feature off 双声道头部追踪 '没有安装（STEREO_SPAT=0，或系统库的版本不同）'
-    elif [ "$(conf STEREO_SPAT)" = 0 ]; then item feature off 双声道头部追踪 '设置为不进空间音频'
+    sp=$(getprop ro.audio.stereo_spatialization_enabled)
+    if [ "$(conf STEREO_SPAT)" = 0 ]; then
+        if [ "$sp" = true ]; then item feature off 双声道头部追踪 '已关，重启后生效'
+        elif [ -f "$M/stereospat/why" ]; then item feature off 双声道头部追踪 "没开。这台手机用不了：$(cat "$M/stereospat/why")"
+        else item feature off 双声道头部追踪 '没开：普通歌曲不进空间音频。可在杜比 App 的“高级”里打开'; fi
+    elif [ -f "$M/stereospat/why" ]; then item feature bad 双声道头部追踪 "开不了：$(cat "$M/stereospat/why")"
+    elif ! grep -q '/libOplusSpatializerAidl\.so	' "$M/files.tsv"; then item feature off 双声道头部追踪 '已打开，重启后生效'
     elif [ "$(getprop ro.audio.stereo_spatialization_enabled)" != true ]; then item feature bad 双声道头部追踪 '本次开机没打开'
     elif [ "$(svc_state mio-dolby-spkwatch)" = running ]; then
         if enhance_on; then item feature good 双声道头部追踪 '已打开，只在耳机上；外放时自动让开，换到耳机时恢复'

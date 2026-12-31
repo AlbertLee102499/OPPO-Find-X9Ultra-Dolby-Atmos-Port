@@ -160,7 +160,8 @@ fi
 rm -f "$MODPATH/codecs.dolby" "$MODPATH/codecs.pack" "$MODPATH/codecs.base"
 
 # 双声道空间音频（头部追踪）：实验性，默认关闭。开着会把所有双声道都塞进空间音频，
-# 走扬声器时视频可能卡顿/没声音，所以默认不装这个库，要手动开。
+# 走扬声器时视频可能卡顿/没声音，所以默认不装这个库，只备一份在 stereospat/，
+# 在杜比 App → 高级里打开后，重启时由 stereospat.sh sync 放上去，不用重刷。
 SPAT_T=/odm/lib64/soundfx/libOplusSpatializerAidl.so
 SPAT_S=system/odm/lib64/soundfx/libOplusSpatializerAidl.so
 # 取实际生效的开关：优先沿用已装版本的设置，没有就用本包默认（0）
@@ -170,8 +171,7 @@ want_spat=$(sed -n 's/^STEREO_SPAT=\([01]\).*/\1/p' "/data/adb/modules/$ID/confi
 label_of() { /system/bin/stat -c %C "$1" 2>/dev/null || /system/bin/toybox stat -c %C "$1" 2>/dev/null || stat -c %C "$1" 2>/dev/null; }
 spat_label=
 spat_why=
-if [ "$want_spat" != 1 ]; then spat_why='设置为不启用（默认关闭，实验性）'
-elif [ ! -f "$SPAT_T" ]; then spat_why='系统里没有这个库'
+if [ ! -f "$SPAT_T" ]; then spat_why='系统里没有这个库'
 elif now=$(sha "$SPAT_T"); [ "$now" != "$SPAT_STOCK" ] && [ "$now" != "$SPAT_OURS" ]; then spat_why="库的版本不同（$(echo "$now" | cut -c1-12)）"
 else
     # 标签照同目录里别的原厂库取：这个库本身可能被测试时的挂载盖住，读到的不一定是原标签
@@ -185,7 +185,13 @@ else
 fi
 if [ -n "$spat_label" ]; then
     sed -i "s|@SPATLABEL@|$spat_label|" "$MODPATH/files.tsv" "$MODPATH/labels.tsv" || abort '写入文件清单失败'
+    B="$MODPATH/stereospat"
+    mkdir -p "$B" && cp "$MODPATH/$SPAT_S" "$B/lib.so" && sha "$B/lib.so" > "$B/sha" &&
+        grep "^$SPAT_S$tab" "$MODPATH/files.tsv" > "$B/files.row" && grep "^$SPAT_S$tab" "$MODPATH/labels.tsv" > "$B/labels.row" || abort '准备空间音频库失败'
 else
+    mkdir -p "$MODPATH/stereospat" && echo "$spat_why" > "$MODPATH/stereospat/why"
+fi
+if [ -z "$spat_label" ] || [ "$want_spat" != 1 ]; then
     rm -f "$MODPATH/$SPAT_S"
     rmdir "$MODPATH/system/odm/lib64/soundfx" "$MODPATH/system/odm/lib64" 2>/dev/null
     sed -i "\|^$SPAT_S$tab|d" "$MODPATH/files.tsv" "$MODPATH/labels.tsv" || abort '写入文件清单失败'
@@ -262,8 +268,10 @@ ui_print '- 开机失败一次，下次会自动停用'
 ui_print '- 系统更新后会自动停用，重新安装即可'
 ui_print '- 重启进桌面后，可在 KernelSU 里打开本模块的页面，查看状态和日志、添加游戏'
 ui_print '- 杜比 App 会在开机并确认稳定后安装'
-if [ -n "$spat_label" ]; then
-    ui_print '- 双声道歌曲也能进耳机空间音频（头部追踪），可在 config.conf 里关'
+if [ -n "$spat_label" ] && [ "$want_spat" = 1 ]; then
+    ui_print '- 普通歌曲也进耳机空间音频（头部追踪）：开着，可在杜比 App → 高级里关'
+elif [ -n "$spat_label" ]; then
+    ui_print '- 普通歌曲也进耳机空间音频（头部追踪）：没开，可在杜比 App → 高级里打开'
 else
     ui_print "- 双声道头部追踪跳过：$spat_why，其他功能照常"
 fi

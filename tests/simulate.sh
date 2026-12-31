@@ -811,7 +811,7 @@ ok '诊断：双声道歌曲被全息音频接走，会指出来' 'it feature ba
 { track 224 '29677/  10515' 00000003 44100 1 -2 '198.37 t    0    0   0      0    0'; fx n DAP; } | thread 25 0 MIXER 48000 | now 0
 ok '诊断：空间音频关着时只看杜比' 'it feature good 正在放的声音 "com.apple.android.music：2 声道 44100 Hz，经过杜比，空间音频没开（deep_buffer_out，48000 Hz）$"'
 { track 224 '29677/  10515' 00000003 44100 1 -2 '198.37 t    0    0   0      0    0'; fx n DAP; } | thread 25 0 MIXER 48000 | now 1
-ok '诊断：没开双声道头部追踪时，双声道歌曲不进空间音频是正常的' 'it feature good 正在放的声音 ".*经过杜比，没进空间音频（双声道歌曲默认不进，见 config.conf 的 STEREO_SPAT）"'
+ok '诊断：没开双声道头部追踪时，双声道歌曲不进空间音频是正常的' 'it feature good 正在放的声音 ".*经过杜比，没进空间音频（普通歌曲默认不进，可在杜比 App 的“高级”里打开）"'
 echo ro.audio.stereo_spatialization_enabled=true >> "$ROOT/props"; snap
 ok '诊断：开了双声道头部追踪，歌却没进空间音频，会指出来' 'it feature bad 正在放的声音 ".*经过杜比，没进空间音频，手动切一首试试（deep_buffer_out"'
 { track 225 '29677/  10515' 00000003 48000 14 -2 '198.37 t    0    0   0      0    0'; fx n DAP; } | thread D 0 MIXER 48000 | now 1
@@ -1392,11 +1392,11 @@ ok '双声道空间音频：默认关闭' 'grep -qx STEREO_SPAT=0 "$ROOT/pkg/con
 
 # 默认关闭：不装这个库，扬声器不受影响
 rm -rf "$D" "$P"; flash
-ok '双声道空间音频：默认关闭就不装库（扬声器安全）' '! grep -q ABORT "$ROOT/flash.log" && grep -qx STEREO_SPAT=0 "$N/config.conf" && ! grep -q libOplusSpatializerAidl "$N/files.tsv" "$N/labels.tsv" "$P/files.tsv" && [ ! -e "$N/system/$SL" ] && grep -q "双声道头部追踪跳过：设置为不启用" "$ROOT/flash.log"'
+ok '双声道空间音频：默认关闭就不装库（扬声器安全）' '! grep -q ABORT "$ROOT/flash.log" && grep -qx STEREO_SPAT=0 "$N/config.conf" && ! grep -q libOplusSpatializerAidl "$N/files.tsv" "$N/labels.tsv" "$P/files.tsv" && [ ! -e "$N/system/$SL" ] && grep -q "普通歌曲也进耳机空间音频（头部追踪）：没开" "$ROOT/flash.log"'
 
 # 开启：设 1 重刷，才装库并按原厂库填标签
 rm -rf "$N"; sed -i 's/^STEREO_SPAT=.*/STEREO_SPAT=1/' "$ROOT/pkg/config.conf"; flash
-ok '双声道空间音频：开启后库和适配相同，按原厂库填标签' '! grep -q ABORT "$ROOT/flash.log" && grep -q "libOplusSpatializerAidl.so	.*	u:object_r:vendor_file:s0$" "$N/files.tsv" && grep -q "libOplusSpatializerAidl.so	0644	u:object_r:vendor_file:s0$" "$N/labels.tsv" && ! grep -q @SPATLABEL@ "$N/files.tsv" "$P/files.tsv" && [ -f "$N/system/$SL" ] && grep -q "双声道歌曲也能进" "$ROOT/flash.log"'
+ok '双声道空间音频：开启后库和适配相同，按原厂库填标签' '! grep -q ABORT "$ROOT/flash.log" && grep -q "libOplusSpatializerAidl.so	.*	u:object_r:vendor_file:s0$" "$N/files.tsv" && grep -q "libOplusSpatializerAidl.so	0644	u:object_r:vendor_file:s0$" "$N/labels.tsv" && ! grep -q @SPATLABEL@ "$N/files.tsv" "$P/files.tsv" && [ -f "$N/system/$SL" ] && grep -q "头部追踪）：开着" "$ROOT/flash.log"'
 mv "$N" "$D"; start_boot; early; pfd
 ok '双声道空间音频：开启后开机打开系统开关' 'grep -qx "ro.audio.stereo_spatialization_enabled true" "$ROOT/resetprop.log" && grep -qx "STEREO_SPAT true" "$D/.runtime/post-fs-data.log" && grep -q "^LOAD" "$D/.runtime/post-fs-data.log"'
 inject; gate; good_service; bash "$D/service.sh"
@@ -1404,6 +1404,20 @@ sed -i 's/^STEREO_SPAT=.*/STEREO_SPAT=0/' "$D/config.conf"; sed -i '/stereo_spat
 start_boot; early; pfd
 ok '双声道空间音频：设成 0 就不开系统开关' '[ ! -e "$ROOT/resetprop.log" ] && grep -q "^LOAD" "$D/.runtime/post-fs-data.log" && ! grep -q STEREO_SPAT "$D/.runtime/post-fs-data.log"'
 inject; gate; good_service; bash "$D/service.sh"
+# 只改设置、重启：库放上去，开关打开；再关掉重启：撤下来。两份清单始终一样，gate.sh 才不会误判
+ss() { bash "$D/stereospat.sh" "$1"; }
+fb() { start_boot; early; pfd; inject; gate; good_service; bash "$D/service.sh"; }
+want() { sed -i "s/^STEREO_SPAT=.*/STEREO_SPAT=$1/" "$D/config.conf"; }
+sed -i "s/^SPAT_OURS=.*/SPAT_OURS=$(h "$D/stereospat/lib.so")/" "$D/stock.conf"   # 模拟用的库是假内容
+s0=$(ss status); s1=$(ss 1); want 1; s2=$(ss status); fb; s3=$(ss status)
+ok '双声道空间音频：在 App 里打开，重启就生效，不用重刷' '[ "$s0|$s1|$s2|$s3" = "stereospat 0 0|STEREO_SPAT 1 ok|stereospat 1 0|stereospat 1 1" ] && [ -f "$D/system/$SL" ] && [ "$(grep -c "libOplusSpatializerAidl.so	.*	u:object_r:vendor_file:s0$" "$D/files.tsv")" = 1 ] && grep -q libOplusSpatializerAidl "$D/labels.tsv" && cmp -s "$D/files.tsv" "$P/files.tsv" && [ ! -e "$P/blocked" ]'
+n1=$(grep -c . "$D/files.tsv"); fb
+ok '双声道空间音频：打开后再重启，清单不重复' '[ "$(grep -c . "$D/files.tsv")" = "$n1" ] && [ "$(ss status)" = "stereospat 1 1" ]'
+want 0; fb
+ok '双声道空间音频：关掉再重启就撤下，软重启留下的开关也清掉' '[ "$(ss status)" = "stereospat 0 0" ] && [ ! -e "$D/system/$SL" ] && ! grep -q libOplusSpatializerAidl "$D/files.tsv" "$D/labels.tsv" && cmp -s "$D/files.tsv" "$P/files.tsv" && [ "$(grep -c . "$D/files.tsv")" = $((n1-1)) ] && [ ! -e "$P/blocked" ]'
+mv "$D/stereospat/lib.so" "$D/stereospat/lib.bak"; echo 库的版本不同 > "$D/stereospat/why"; want 1; fb
+ok '双声道空间音频：用不了的手机不动系统，并说明原因' '[ "$(ss status)" = "stereospat 1 2" ] && [ "$(ss 1)" = "STEREO_SPAT 1 fail 库的版本不同" ] && ! grep -q libOplusSpatializerAidl "$D/files.tsv" && [ ! -e "$D/system/$SL" ] && [ ! -e "$P/blocked" ]'
+want 0; fb
 for k in EFFECTS:odm/etc/audio_effects_config.xml SKU:vendor/etc/audio/sku_canoe/audio_effects_config.xml SPAT:$SL; do
   sed -i "s|^${k%%:*}_OURS=.*|${k%%:*}_OURS=$(h "$ROOT/${k#*:}")|" "$ROOT/pkg/stock.conf"
 done
