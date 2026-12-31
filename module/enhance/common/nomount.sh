@@ -40,8 +40,37 @@ EOF
 policy_nomount_matches() (
     policy_nomount_ready || return 1
     rules=$("$POLICY_NOMOUNT_MODULE/bin/nm" rule list 2>/dev/null) || return 1
-    # Exact default-UID file mapping; UID-only/whiteout/parent rules are insufficient.
-    printf '%s\n' "$rules" | grep -F -x -- "$1 -> $2" >/dev/null
+    # Exact default-UID file mapping, or the one for all system processes (see policy_rule_put); other UID-only,
+    # whiteout and parent rules are insufficient.
+    printf '%s\n' "$rules" | grep -F -x -e "$1 -> $2" -e "$1 -> $2 [UID: $POLICY_SYS_UID]" >/dev/null
+)
+
+# Dolby port: every process that reads these files (audioserver, system_server, media, Atlas) has a UID below 10000.
+POLICY_SYS_UID=0-9999
+policy_rule_del() {
+    "$POLICY_NOMOUNT_MODULE/bin/nm" rule del "$1" >> "$LOG" 2>&1
+    [ -n "$POLICY_BIND" ] || "$POLICY_NOMOUNT_MODULE/bin/nm" rule del --uid-range "$POLICY_SYS_UID" "$1" >/dev/null 2>&1
+    return 0
+}
+
+# target file: deliver it and check that it can be read back. On some phones the rule for everybody does not take effect
+# while those the Dolby module adds for system processes do: then use that kind. What happened goes to the log.
+policy_rule_put() (
+    nm="$POLICY_NOMOUNT_MODULE/bin/nm"
+    want=$(policy_hash "$2") || { policy_log "rule: cannot read $2"; return 1; }
+    for scope in all "$POLICY_SYS_UID"; do
+        if [ "$scope" = all ]; then said=$("$nm" rule add "$1" "$2" 2>&1); code=$?
+        else said=$("$nm" rule add --uid-range "$scope" "$1" "$2" 2>&1); code=$?; fi
+        seen=$(policy_hash "$1")
+        if policy_nomount_matches "$1" "$2" && [ "$seen" = "$want" ]; then
+            [ "$scope" = all ] || policy_log "rule: $1 works for system processes only"
+            return 0
+        fi
+        policy_log "rule: $1 scope=$scope code=$code said=[$said] want=$(echo "$want" | cut -c1-12) seen=$(echo "$seen" | cut -c1-12) listed=[$("$nm" rule list 2>&1 | grep -F "$1" | tr '\n' ';')]"
+        policy_rule_del "$1"
+        [ -z "$POLICY_BIND" ] || return 1
+    done
+    return 1
 )
 
 # Standard system tree for metamount.sh; /data is intentionally not mirrored.
@@ -69,12 +98,15 @@ policy_withdraw() (
     while read -r path arrow real rest; do
         [ "$arrow" = '->' ] || continue
         case "$real" in
-            "$MODDIR"/direct/*) [ "$1" != direct ] || [ "$rest" = '(deleted)' ] || continue ;;
+            "$MODDIR"/direct/*) [ "$1" != direct ] || case "$rest" in '(deleted)'*) ;; *) continue ;; esac ;;
             "$MODDIR"/*) ;;
-            */modules/coloros_music_enhance/*|*/modules/SaltMusicEnhance/*) [ "$rest" = '(deleted)' ] || continue ;;
+            */modules/coloros_music_enhance/*|*/modules/SaltMusicEnhance/*) case "$rest" in '(deleted)'*) ;; *) continue ;; esac ;;
             *) continue ;;
         esac
-        "$nm" rule del "$path" >> "$LOG" 2>&1 || rc=1
+        case "$rest" in
+            *"[UID: $POLICY_SYS_UID]") "$nm" rule del --uid-range "$POLICY_SYS_UID" "$path" >> "$LOG" 2>&1 || rc=1 ;;
+            *) "$nm" rule del "$path" >> "$LOG" 2>&1 || rc=1 ;;
+        esac
     done <<EOF
 $rules
 EOF
@@ -128,7 +160,7 @@ policy_nomount_apply() (
         # Register now as well as publishing the system tree: this avoids relying
         # on scanner timing and supplies the online /data targets it never scans.
         # Metamount later repeats the identical system mapping idempotently.
-        if "$POLICY_NOMOUNT_MODULE/bin/nm" rule add "$target" "$real" >> "$LOG" 2>&1 &&
+        if policy_rule_put "$target" "$real" &&
             policy_nomount_matches "$target" "$real" &&
             [ "$(policy_hash "$target")" = "$expected_hash" ]; then
             policy_log "$id NoMount rule and content verified: version=$version target=$target"

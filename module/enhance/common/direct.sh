@@ -88,7 +88,7 @@ direct_ours() {
 direct_remove() (
     for target in "$DIRECT_EXT" "$DIRECT_APM"; do
         if policy_nomount_matches "$target" "$(direct_copy_path "$target")"; then
-            "$POLICY_NOMOUNT_MODULE/bin/nm" rule del "$target" >> "$LOG" 2>&1
+            policy_rule_del "$target"
         fi
     done
 )
@@ -256,11 +256,12 @@ direct_apply() (
         return 1
     fi
     for target in "$DIRECT_EXT" "$DIRECT_APM"; do
-        "$POLICY_NOMOUNT_MODULE/bin/nm" rule add "$target" "$(direct_copy_path "$target")" >> "$LOG" 2>&1 || break
+        policy_rule_put "$target" "$(direct_copy_path "$target")" || break
     done
     if direct_ours && direct_visible '' && direct_label_ok "$DIRECT_EXT" && direct_label_ok "$DIRECT_APM"; then
         direct_record active
     else
+        policy_log "Direct labels: $(/system/bin/stat -c %C "$DIRECT_EXT" 2>&1) $(/system/bin/stat -c %C "$DIRECT_APM" 2>&1)"
         direct_remove
         rm -f "$try"
         direct_record failed 'NoMount rule or content verification failed'

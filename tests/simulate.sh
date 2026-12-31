@@ -68,6 +68,7 @@ op=$2; shift 2
 db="$ROOT/rules"
 touch "$db"
 [ "$op" != list ] || { cat "$db"; exit 0; }
+[ "$op" != add ] || [ ! -e "$ROOT/fail_global" ] || case "$1" in --uid*) ;; *) echo 'nm: refused'; exit 1 ;; esac
 [ ! -e "$ROOT/fail_uid" ] || case "$1" in --uid*) exit 1 ;; esac
 case "$1" in --uid*) [ "$(sed -n 's/^versionCode=//p' "${0%/*}/../module.prop")" -ge 875 ] || exit 2 ;; esac   # 旧版不认识
 suffix=
@@ -683,7 +684,7 @@ echo 测试原因 > "$P/blocked"; : > "$P/rebooted"; start_boot; early; snap
 ok 'WebUI：没启用时说明原因，不逐项报错' 'grep -q "^active.no.保护已触发：测试原因" "$W/st" && grep -q "^blocked.测试原因" "$W/st" && ! grep -q "^item.feature" "$W/st"'
 ui unblock; start_boot; early
 ok 'WebUI：解除保护后下次开机恢复' 'bound && [ ! -e "$P/blocked" ] && [ ! -e "$P/rebooted" ]'
-ok 'WebUI：日志各节都在' '[ "$(ui logs | grep -c "^—— ")" = 18 ]'
+ok 'WebUI：日志各节都在' '[ "$(ui logs | grep -c "^—— ")" = 19 ]'
 # 问核心用的那个属性不算
 sums() { (cd "$ROOT" && find . -type f ! -name calls ! -name logcat.args ! -name pmlog ! -name props ! -name setprops -exec sha256sum {} + | sort; grep -v '^debug.mio.dolby.field=' props); }
 ok 'WebUI：看状态、看日志都不改任何文件' 'sums > "$W/before"; ui state > /dev/null; ui logs > /dev/null; sums | cmp - "$W/before"'
@@ -1568,6 +1569,15 @@ libs() { # 双声道头部追踪 true/空，后面是另外要跑的命令
   where=$(cmp -l "$HERE/stock/libaudiopolicyextimpl.so" "$ROOT/ext.so" | awk '{ a[int(($1 - 1) / 4) * 4] = 1 } END { for (k in a) print k }' | sort -n | tr '\n' ' ')
   sed -i '/^ro.audio.stereo_spatialization_enabled=/d' "$ROOT/props"
 }
+# 全局规则加不上时改用只给系统进程的规则，撤得干净，日志里有原因
+( MODDIR="$D/enhance"; LOG="$ROOT/put.log"; POLICY_NOMOUNT_MODULE="$ROOT/data/adb/modules/nomount"; . "$MODDIR/common/policy.sh"
+  t="$ROOT/system_ext/etc/put.xml"; mkdir -p "${t%/*}" "$MODDIR/policy"; echo old > "$t"; echo new > "$MODDIR/policy/put.xml"
+  policy_rule_put "$t" "$MODDIR/policy/put.xml" && echo "1 $(cat "$t") $(grep -c "put.xml$" "$ROOT/rules")"; policy_rule_del "$t"; echo "2 $(cat "$t") $(grep -c put.xml "$ROOT/rules")"
+  : > "$ROOT/fail_global"; policy_rule_put "$t" "$MODDIR/policy/put.xml" && echo "3 $(cat "$t") $(grep -c "put.xml \[UID: 0-9999\]$" "$ROOT/rules")"
+  policy_withdraw; echo "4 $(cat "$t") $(grep -c put.xml "$ROOT/rules")"
+  : > "$ROOT/fail_uid"; policy_rule_put "$t" "$MODDIR/policy/put.xml" || echo "5 $(cat "$t") $(grep -c put.xml "$ROOT/rules")"
+  rm -f "$ROOT/fail_global" "$ROOT/fail_uid" "$t" "$MODDIR/policy/put.xml" ) > "$ROOT/put.out" 2>&1
+ok '音乐增强：全局规则加不上时改用只给系统进程的，撤得干净，日志写明原因' '[ "$(tr "\n" "," < "$ROOT/put.out")" = "1 new 1,2 old 0,3 new 1,4 old 0,5 old 0," ] && grep -q "scope=all code=1 said=\[nm: refused\]" "$ROOT/put.log"'
 libs ''
 ok '直通：手机原来的两个系统库打完补丁，和登记的校验值一致；没开双声道头部追踪时和原模块的结果相同' '[ "$same" = 4 ] && [ "$where" = "313764 " ] && grep -q "^b1297128187a15cd361a3e5b859d4b0e6cede362b99f3d844facc2c8e38c1352 " "$ROOT/lib.hash"'
 libs true

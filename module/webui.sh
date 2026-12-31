@@ -504,6 +504,11 @@ logs() {
     log 文件加载 "$R/post-fs-data.log"
     [ ! -s "$R/fill.log" ] || log 补上元模块漏掉的文件 "$R/fill.log"
     log '音乐增强的开机准备（开机后的秒数，正常不到 1 秒）' "$R/post-mount.log"
+    if enhance_on; then
+        echo; echo '—— 音乐增强的日志'
+        echo "NoMount 版本 $(sed -n 's/^version=//p' "$NM_DIR/module.prop" 2>/dev/null)，驱动 $("$BB" timeout 3 "$NM_DIR/bin/nm" version 2>&1 | head -n 1)，直通状态 $(sed 's/^[^|]*|//' "$EN/.policy_state/direct" 2>/dev/null)"
+        tail -n 45 "$EN/enhance.log" 2>/dev/null | cut -c1-600 | grep . || echo '（无记录）'
+    fi
     log 稳定检查 "$R/service.log"
     log 音乐增强重新应用 "$R/reapply.log"
     [ ! -s "$R/tmproot.log" ] || log '临时 root 补应用' "$R/tmproot.log"
