@@ -241,10 +241,10 @@ field_items() { # 核心的回应
 
     k="$n：“$(style_name "$hs")”"
     if [ "$hs" = 0 ] && [ "$st" = 0 ]; then item feature off 耳机空间风格 "$k，和原厂一样"
-    elif [ "$(pref "$f" dolby_virtualizer)" = false ]; then item feature bad 耳机空间风格 "$k，但“虚拟环绕”关着，所以没有效果。在杜比 App 的主页打开它"
+    elif [ -n "$code" ] && [ "$out" = 1 ] && [ "$chn" -gt 2 ]; then item feature good 耳机空间风格 "$k。现在空间音频开着，声场由它渲染，这一项不起作用"
+    elif [ "$(pref "$f" dolby_virtualizer)" = false ]; then item feature off 耳机空间风格 "$k。“虚拟环绕”关着，暂时用不上；想用就在杜比 App 的主页打开它"
     elif [ -z "$code" ]; then item feature good 耳机空间风格 "$k。$why"
     elif [ "$out" != 1 ]; then item feature good 耳机空间风格 "$k。现在是外放，接上耳机才起作用"
-    elif [ "$chn" -gt 2 ]; then item feature good 耳机空间风格 "$k。现在空间音频开着，声场由它渲染，这一项不起作用"
     elif [ "$st" = "$hs" ]; then item feature good 耳机空间风格 "$k，核心正在用"
     else item feature bad 耳机空间风格 "$k，但核心用的是“$(style_name "$st")”。在杜比 App 里重新选一次"; fi
 

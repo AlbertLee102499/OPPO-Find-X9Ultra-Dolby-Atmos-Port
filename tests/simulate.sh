@@ -856,7 +856,9 @@ ok '诊断：耳机空间风格没用上，会指出来' 'it feature bad 耳机�
 core 'code=100 out=0' 'low=-28 add=-120 song=-35'
 ok '诊断：外放时说明空间风格接上耳机才起作用' 'it feature good 耳机空间风格 ".*现在是外放，接上耳机才起作用"'
 prefs profile_2 '<int name="dolby_headphone_style" value="2" />' '<boolean name="dolby_virtualizer" value="false" />'; core 'code=128 out=1' 'low=-28 add=-120 song=-35'
-ok '诊断：虚拟环绕关着，说明空间风格没效果' 'it feature bad 耳机空间风格 ".*“房间”，但“虚拟环绕”关着"'
+ok '诊断：虚拟环绕关着，说明空间风格用不上，不算出错' 'it feature off 耳机空间风格 ".*“房间”。“虚拟环绕”关着"'
+prefs profile_2 '<int name="dolby_headphone_style" value="1" />' '<boolean name="dolby_virtualizer" value="false" />'; CH=12 core 'code=124 out=1' 'low=-28 add=-120 song=-35'
+ok '诊断：虚拟环绕关着、空间音频在渲染时，只说空间音频，不叫人去开虚拟环绕' 'it feature good 耳机空间风格 "“音乐”场景：“清澈”。现在空间音频开着，声场由它渲染，这一项不起作用$"'
 prefs profile_2 '<int name="dolby_headphone_style" value="2" />' '<int name="dolby_headphone_width" value="3" />'; CH=12 core 'code=131 out=1' 'low=-28 add=-120 song=-35'
 ok '诊断：空间音频在渲染时，说明空间风格、声场扩展不起作用' 'it feature good 耳机空间风格 "“音乐”场景：“房间”。现在空间音频开着，声场由它渲染，这一项不起作用$" && it feature good 声场扩展 ".*耳机“最宽”。现在空间音频开着，声场由它渲染，这一项不起作用$"'
 
