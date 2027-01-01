@@ -115,6 +115,16 @@ elif [ -e "$SPAT_MARK" ]; then
 fi
 if ! is_active; then
     why=$(cat "$P/skip" 2>/dev/null)
+    # 元模块关过一次，开机保护就锁上了；现在元模块已经好了，就自己解开。最早那步看不到 /data，只能在这里做，下次开机才生效
+    case "$(cat "$P/blocked" 2>/dev/null)" in
+        'NoMount 已停用'|'NoMount 的保护已触发'|'没有安装元模块'|'元模块目录不存在'|'元模块已停用')
+            if [ -z "$(mount_problem)" ]; then
+                why="上次开机时$(cat "$P/blocked")，现在已恢复；再重启一次手机就生效"
+                rm -f "$P/blocked" "$P/boot_try" "$P/rebooted"
+                echo "$why" > "$P/skip"; sync
+                echo "UNBLOCK $why"
+            fi ;;
+    esac
     # 早期检查是写在模块 initrc 里、由 init 在 early-init 运行的；init 连这个服务都不认识，说明启动配置根本没被加载
     if [ -z "$why" ] && [ -z "$(getprop init.svc.mio-dolby-early)" ]; then
         why='KernelSU 没有加载模块的启动配置（initrc），早期检查没机会运行；请升级到支持模块 initrc 的 KernelSU / SukiSU'

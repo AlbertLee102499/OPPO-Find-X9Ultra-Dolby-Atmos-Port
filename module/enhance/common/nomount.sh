@@ -39,10 +39,11 @@ EOF
 
 policy_nomount_matches() (
     policy_nomount_ready || return 1
-    rules=$("$POLICY_NOMOUNT_MODULE/bin/nm" rule list 2>/dev/null) || return 1
+    # Straight into grep. The system shell has no printf of its own, and the list as an argument of the external one
+    # fails from 128 KB on ("Argument list too long"): a theme or font module brings that many rules.
     # Exact default-UID file mapping, or the one for all system processes (see policy_rule_put); other UID-only,
     # whiteout and parent rules are insufficient.
-    printf '%s\n' "$rules" | grep -F -x -e "$1 -> $2" -e "$1 -> $2 [UID: $POLICY_SYS_UID]" >/dev/null
+    "$POLICY_NOMOUNT_MODULE/bin/nm" rule list 2>/dev/null | grep -F -x -e "$1 -> $2" -e "$1 -> $2 [UID: $POLICY_SYS_UID]" >/dev/null
 )
 
 # Dolby port: every process that reads these files (audioserver, system_server, media, Atlas) has a UID below 10000.
@@ -66,7 +67,7 @@ policy_rule_put() (
             [ "$scope" = all ] || policy_log "rule: $1 works for system processes only"
             return 0
         fi
-        policy_log "rule: $1 scope=$scope code=$code said=[$said] want=$(echo "$want" | cut -c1-12) seen=$(echo "$seen" | cut -c1-12) listed=[$("$nm" rule list 2>&1 | grep -F "$1" | tr '\n' ';')]"
+        policy_log "rule: $1 scope=$scope code=$code said=[$said] want=$(echo "$want" | cut -c1-12) seen=$(echo "$seen" | cut -c1-12) rules=$("$nm" rule list 2>/dev/null | wc -lc | tr -s ' \n' ' ') listed=[$("$nm" rule list 2>&1 | grep -F "$1" | tr '\n' ';')]"
         policy_rule_del "$1"
         [ -z "$POLICY_BIND" ] || return 1
     done

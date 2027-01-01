@@ -2,7 +2,7 @@
 
 给 **OPPO Find X9 Ultra（PMA110 / PMA120）· ColorOS 17 · KernelSU** 用的杜比模块：全景声解码、杜比音效、液态玻璃界面的 App，并入 ColorOS 音乐增强。
 
-当前版本：`2.2.1`，更新记录见 [CHANGELOG.md](CHANGELOG.md)。从 2.0.0 起，本项目独立更新，版本号自己编；1.7.0 及以前跟随 [dolby-pjz110-fix](https://github.com/Andrea-lyz/dolby-pjz110-fix)，来源见[最后一节](#来源和许可)。
+当前版本：`2.2.2`，更新记录见 [CHANGELOG.md](CHANGELOG.md)。从 2.0.0 起，本项目独立更新，版本号自己编；1.7.0 及以前跟随 [dolby-pjz110-fix](https://github.com/Andrea-lyz/dolby-pjz110-fix)，来源见[最后一节](#来源和许可)。
 
 ## 功能
 

@@ -563,6 +563,19 @@ for c in 已停用 待卸载 自身保护触发 版本过低 驱动无响应 换
   start_boot; early; pfd; gate
   ok "NoMount $c：重启后是原系统，不再重启" 'stock && ! bound && [ ! -e "$ROOT/reboots" ]'
 done
+# 关过一次元模块，再打开：自己解除保护，再重启一次就恢复；没打开、或是别的原因停用的，不动
+for c in NoMount 保护文件 其他元模块; do
+  new; f="$NM/disable"
+  case $c in 保护文件) f="$ROOT/data/adb/nomount/disable" ;; 其他元模块) other_meta; f="$ROOT/data/adb/modules/meta_x/disable" ;; esac
+  touch "$f"; start_boot; early; pfd; inject; gate
+  start_boot; early; pfd; gate; echo sys.boot_completed=1 >> "$ROOT/props"; bash "$D/service.sh"; still=$([ -e "$P/blocked" ] && echo 1)
+  rm -f "$f"; start_boot; early; pfd; gate; echo sys.boot_completed=1 >> "$ROOT/props"; bash "$D/service.sh"
+  ok "$c 关过又打开：自动解除保护，并提示再重启一次" '[ "$still" = 1 ] && [ ! -e "$P/blocked" ] && grep -q "现在已恢复；再重启一次手机就生效" "$D/module.prop" && [ ! -e "$ROOT/reboots" ]'
+  start_boot; early; pfd; inject; gate
+  ok "$c 关过又打开：下次开机恢复正常" 'ours && grep -q GATE_OK "$P/gate.log" && [ ! -e "$P/blocked" ]'
+done
+new; start_boot; echo sys.boot_completed=1 >> "$ROOT/props"; echo 音频服务异常或重启过：x > "$P/blocked"; early; bash "$D/service.sh"
+ok '因为别的原因停用的：不自动解除' '[ -e "$P/blocked" ] && ! grep -q 现在已恢复 "$D/module.prop"'
 new; start_boot; early; touch "$ROOT/fail_nm"; pfd; gate
 ok 'NoMount 没加载出文件：停用并重启一次' '[ -e "$P/blocked" ] && [ -e "$ROOT/reboots" ]'
 new; start_boot; early; pfd; echo "$(sed -n 5p "$P/files.tsv" | cut -f2)|u:object_r:wrong:s0" >> "$ROOT/labels"; gate
@@ -1642,6 +1655,22 @@ libs() { # 双声道头部追踪 true/空，后面是另外要跑的命令
   : > "$ROOT/fail_uid"; policy_rule_put "$t" "$MODDIR/policy/put.xml" || echo "5 $(cat "$t") $(grep -c put.xml "$ROOT/rules")"
   rm -f "$ROOT/fail_global" "$ROOT/fail_uid" "$t" "$MODDIR/policy/put.xml" ) > "$ROOT/put.out" 2>&1
 ok '音乐增强：全局规则加不上时改用只给系统进程的，撤得干净，日志写明原因' '[ "$(tr "\n" "," < "$ROOT/put.out")" = "1 new 1,2 old 0,3 new 1,4 old 0,5 old 0," ] && grep -q "scope=all code=1 said=\[nm: refused\]" "$ROOT/put.log"'
+# 主题、字体类模块会让 NoMount 的规则列表超过 128 KB：手机的 sh（mksh）没有自带 printf，整份列表当参数传会“参数太长”，规则明明好用也判失败
+if command -v mksh > /dev/null; then
+  cp "$ROOT/rules" "$ROOT/rules.keep"
+  awk 'BEGIN { for (i = 0; i < 2000; i++) printf "/product/overlay/SomeThemePackage%04d.apk -> /data/adb/modules/some_theme/system/product/overlay/SomeThemePackage%04d.apk\n", i, i }' >> "$ROOT/rules"
+  cat > "$ROOT/many.sh" <<'EOS'
+MODDIR="$1/enhance"; LOG="$2/many.log"; POLICY_NOMOUNT_MODULE="$2/data/adb/modules/nomount"; . "$MODDIR/common/policy.sh"
+t="$2/system_ext/etc/many.xml"; mkdir -p "${t%/*}" "$MODDIR/policy"; echo old > "$t"; echo new > "$MODDIR/policy/many.xml"
+policy_rule_put "$t" "$MODDIR/policy/many.xml" && policy_nomount_matches "$t" "$MODDIR/policy/many.xml" && echo "1 $(cat "$t")"
+policy_nomount_matches "$t" "$MODDIR/policy/other.xml" || echo 2
+policy_rule_del "$t"; policy_nomount_matches "$t" "$MODDIR/policy/many.xml" || echo "3 $(cat "$t")"
+rm -f "$t" "$MODDIR/policy/many.xml"
+EOS
+  mksh "$ROOT/many.sh" "$D" "$ROOT" > "$ROOT/many.out" 2>&1
+  ok '音乐增强：规则有两千多条时照样认得出自己的规则' '[ "$(wc -c < "$ROOT/rules")" -gt 131072 ] && [ "$(tr "\n" "," < "$ROOT/many.out")" = "1 new,2,3 old," ] && [ ! -s "$ROOT/many.log" ]'
+  mv -f "$ROOT/rules.keep" "$ROOT/rules"
+fi
 libs ''
 ok '直通：手机原来的两个系统库打完补丁，和登记的校验值一致；没开双声道头部追踪时和原模块的结果相同' '[ "$same" = 4 ] && [ "$where" = "313764 " ] && grep -q "^b1297128187a15cd361a3e5b859d4b0e6cede362b99f3d844facc2c8e38c1352 " "$ROOT/lib.hash"'
 libs true

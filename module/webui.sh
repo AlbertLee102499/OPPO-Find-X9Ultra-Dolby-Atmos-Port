@@ -528,7 +528,7 @@ logs() {
     log '音乐增强的开机准备（开机后的秒数，正常不到 1 秒）' "$R/post-mount.log"
     if enhance_on; then
         echo; echo '—— 音乐增强的日志'
-        echo "NoMount 版本 $(sed -n 's/^version=//p' "$NM_DIR/module.prop" 2>/dev/null)，驱动 $("$BB" timeout 3 "$NM_DIR/bin/nm" version 2>&1 | head -n 1)，直通状态 $(sed 's/^[^|]*|//' "$EN/.policy_state/direct" 2>/dev/null)"
+        echo "NoMount 版本 $(sed -n 's/^version=//p' "$NM_DIR/module.prop" 2>/dev/null)，驱动 $("$BB" timeout 3 "$NM_DIR/bin/nm" version 2>&1 | head -n 1)，规则 $("$BB" timeout 3 "$NM_DIR/bin/nm" rule list 2>/dev/null | wc -l) 条，直通状态 $(sed 's/^[^|]*|//' "$EN/.policy_state/direct" 2>/dev/null)"
         tail -n 45 "$EN/enhance.log" 2>/dev/null | cut -c1-600 | grep . || echo '（无记录）'
     fi
     log 稳定检查 "$R/service.log"
