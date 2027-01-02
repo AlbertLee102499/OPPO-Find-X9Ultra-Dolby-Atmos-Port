@@ -309,6 +309,7 @@ if do_it; then
         t=$(conf_tune AC4_TUNE); [ -n "$t" ] || t=2; setprop debug.mio.dolby.ac4tune "$t"
         say "  AC4 多声道属性已设（ac4mc=12）"
     fi
+    dsee_apply | sed 's/^/  /'
     /system/bin/sh "$M/hrir.sh" | tail -n 1 | sed 's/^/  头部模型：/'
     /system/bin/sh "$M/spatstyle.sh" | tail -n 1 | sed 's/^/  空间音频声场：/'
     svc_start mio-dolby-spat once /system/bin/sh "$M/spat.sh"

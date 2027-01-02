@@ -8,7 +8,7 @@ fi
 SECONDS=0
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
-ZIP=$(ls -t "$HERE"/dist/dolby_x9ultra-*.zip | head -1)
+ZIP=${ZIP:-$(ls -t "$HERE"/dist/dolby_x9ultra-*.zip | grep -v -- -dsee | head -1)}
 echo "测试 ${ZIP##*/}"
 pass=0
 fail=0
@@ -998,6 +998,17 @@ svc; sed -i 's/^AC4_TUNE=.*/AC4_TUNE=0/' "$D/config.conf"; : > "$ROOT/setprops";
 ok 'AC4_TUNE：设为 0 时关闭调音' 'grep -qx "debug.mio.dolby.ac4tune 0" "$ROOT/setprops" && grep -qx "AC4_TUNE 0" "$D/.runtime/service.log"'
 svc; sed -i 's/^AC4_TUNE=.*/AC4_TUNE=3/' "$D/config.conf"; : > "$ROOT/setprops"; bash "$D/service.sh"
 ok 'AC4_TUNE：设为 3 时开启 3 档调音' 'grep -qx "debug.mio.dolby.ac4tune 3" "$ROOT/setprops" && grep -qx "AC4_TUNE 3" "$D/.runtime/service.log"'
+# 索尼 DSEE：带不带看 files.tsv 里有没有转接库
+sony() { printf 'system/vendor/lib64/soundfx/libsdsee.so\t/vendor/lib64/soundfx/libsdsee.so\t1\tx\n' >> "$D/files.tsv"; }
+svc; sed -i '/libsdsee/d' "$D/files.tsv"; sed -i 's/^DSEE=.*/DSEE=1/' "$D/config.conf"; : > "$ROOT/setprops"; bash "$D/service.sh"
+ok 'DSEE：不带它的包什么都不做，页面也不显示' '! grep -q mio.dsee "$ROOT/setprops" && ! bash "$D/webui.sh" state 2>/dev/null | grep -q "^dsee" && ! bash "$D/webui.sh" dsee on 2>/dev/null'
+svc; sed -i '/libsdsee/d' "$D/files.tsv"; sony; : > "$ROOT/setprops"; bash "$D/service.sh"
+ok 'DSEE：默认关着，开机设为 0' 'grep -qx DSEE=0 "$D/config.conf" && grep -qx "debug.mio.dsee 0" "$ROOT/setprops" && grep -qx "DSEE 0" "$D/.runtime/service.log" && bash "$D/webui.sh" state 2>/dev/null | grep -q "^dsee.off"'
+: > "$ROOT/setprops"; bash "$D/webui.sh" dsee on; a=$?; sed -i '/^debug.mio.dsee=/d' "$ROOT/props"; bash "$D/webui.sh" state > "$ROOT/st.d0" 2>/dev/null; echo debug.mio.dsee=1 >> "$ROOT/props"; bash "$D/webui.sh" state > "$ROOT/st.d1" 2>/dev/null
+ok 'DSEE：页面打开马上生效并保存；没生效就说明' '[ $a = 0 ] && grep -qx DSEE=1 "$D/config.conf" && grep -qx "debug.mio.dsee 1" "$ROOT/setprops" && grep -q "^dsee.bad.*重启" "$ROOT/st.d0" && grep -q "^dsee.on.*普通档" "$ROOT/st.d1"'
+: > "$ROOT/setprops"; bash "$D/webui.sh" dsee 2; bash "$D/webui.sh" dsee 9 2>/dev/null; a=$?
+ok 'DSEE：高码率档能设，不认得的不收' '[ $a != 0 ] && grep -qx DSEE=2 "$D/config.conf" && [ "$(cat "$ROOT/setprops")" = "debug.mio.dsee 2" ]'
+bash "$D/webui.sh" dsee off; ok 'DSEE：能关掉' 'grep -qx DSEE=0 "$D/config.conf" && tail -n 1 "$ROOT/setprops" | grep -qx "debug.mio.dsee 0"'; sed -i '/^debug.mio.dsee=/d' "$ROOT/props"
 svc; sed -i 's/^FIX_SPAT=.*/FIX_SPAT=0/' "$D/config.conf"; : > "$ROOT/setprops"; bash "$D/service.sh"
 ok 'AC4：不配合空间音频时不打开' '! grep -q debug.mio.dolby.ac4 "$ROOT/setprops"'
 new; sed -i 's/fp1/fp2/' "$ROOT/props"; start_boot; early; pfd; good_service; : > "$ROOT/setprops"; bash "$D/service.sh"
@@ -1403,7 +1414,7 @@ rm -rf "$N"; flash
 ok '首次刷入：默认不停用音效中心' 'grep -qx FREEZE_OPLUS=0 "$N/config.conf"'
 ok '首次刷入：AC4 默认输出 7.1.4，IMS 默认原样双声道 + 2 档调音' 'grep -qx AC4_MC=1 "$N/config.conf" && grep -qx AC4_IMS=0 "$N/config.conf" && grep -qx AC4_TUNE=2 "$N/config.conf"'
 ok '首次刷入：启动配置写好了路径' '! grep -q @PREINIT@ "$N/initrc/dolby.rc" && grep -q "$P/gate.sh" "$N/initrc/dolby.rc"'
-mv "$N" "$D"; sed -i 's/^FREEZE_OPLUS=.*/FREEZE_OPLUS=1/; s/^FIX_AC3=.*/FIX_AC3=0/; s/^FIX_SPAT=.*/FIX_SPAT=0/; s/^AC4_MC=.*/AC4_MC=0/; s/^AC4_IMS=.*/AC4_IMS=1/; s/^AC4_TUNE=.*/AC4_TUNE=3/; s/^AUDIO_INFO=.*/AUDIO_INFO=0/; s/^SAVE_LOG=.*/SAVE_LOG=0/' "$D/config.conf"; mkdir -p "$D/.runtime"; echo a > "$D/.runtime/app-installed-by-module"; echo a > "$D/.runtime/player.off"
+mv "$N" "$D"; sed -i 's/^FREEZE_OPLUS=.*/FREEZE_OPLUS=1/; s/^FIX_AC3=.*/FIX_AC3=0/; s/^FIX_SPAT=.*/FIX_SPAT=0/; s/^AC4_MC=.*/AC4_MC=0/; s/^AC4_IMS=.*/AC4_IMS=1/; s/^AC4_TUNE=.*/AC4_TUNE=3/; s/^AUDIO_INFO=.*/AUDIO_INFO=0/; s/^SAVE_LOG=.*/SAVE_LOG=0/; s/^DSEE=.*/DSEE=2/' "$D/config.conf"; mkdir -p "$D/.runtime"; echo a > "$D/.runtime/app-installed-by-module"; echo a > "$D/.runtime/player.off"
 start_boot; early; pfd; gate
 # 假手机里的文件内容是空白，登记成“已装本模块时的内容”
 sed -i "s/^EFFECTS_OURS=.*/EFFECTS_OURS=$(h "$ROOT/odm/etc/audio_effects_config.xml")/" "$ROOT/pkg/stock.conf"
@@ -1411,7 +1422,7 @@ sed -i "s/^SKU_OURS=.*/SKU_OURS=$(h "$ROOT/vendor/etc/audio/sku_canoe/audio_effe
 echo com.example.game > "$D/games.list"
 flash
 ok '更新模块：保留游戏列表' 'cmp "$D/games.list" "$N/games.list"'
-ok '更新模块：保留设置和记账' 'grep -qx FREEZE_OPLUS=1 "$N/config.conf" && grep -qx FIX_AC3=0 "$N/config.conf" && grep -qx FIX_SPAT=0 "$N/config.conf" && grep -qx AC4_MC=0 "$N/config.conf" && grep -qx AC4_IMS=1 "$N/config.conf" && grep -qx AC4_TUNE=3 "$N/config.conf" && grep -qx AUDIO_INFO=0 "$N/config.conf" && grep -qx SAVE_LOG=0 "$N/config.conf" && [ ! -e "$N/.runtime/player.off" ] && [ -e "$N/.runtime/app-installed-by-module" ] && ! grep -q ABORT "$ROOT/flash.log"'
+ok '更新模块：保留设置和记账' 'grep -qx FREEZE_OPLUS=1 "$N/config.conf" && grep -qx FIX_AC3=0 "$N/config.conf" && grep -qx FIX_SPAT=0 "$N/config.conf" && grep -qx AC4_MC=0 "$N/config.conf" && grep -qx AC4_IMS=1 "$N/config.conf" && grep -qx AC4_TUNE=3 "$N/config.conf" && grep -qx AUDIO_INFO=0 "$N/config.conf" && grep -qx SAVE_LOG=0 "$N/config.conf" && grep -qx DSEE=2 "$N/config.conf" && [ ! -e "$N/.runtime/player.off" ] && [ -e "$N/.runtime/app-installed-by-module" ] && ! grep -q ABORT "$ROOT/flash.log"'
 rm -rf "$N"; sed -i '/^AC4_MC=/d; /^AC4_IMS=/d; /^AC4_TUNE=/d' "$D/config.conf"; flash
 ok '从旧版更新：旧设置里没有的新项用默认' 'grep -qx AC4_MC=1 "$N/config.conf" && grep -qx AC4_IMS=0 "$N/config.conf" && grep -qx AC4_TUNE=2 "$N/config.conf" && grep -qx FIX_AC3=0 "$N/config.conf" && ! grep -q ABORT "$ROOT/flash.log"'
 # 覆盖安装：手机读到的是旧版移植版挂上的音效配置（1.5.0 起本版的配置变了）

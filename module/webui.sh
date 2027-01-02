@@ -7,6 +7,7 @@
 #       webui.sh games remove 包名   移除一个游戏
 #       webui.sh games sync          按名单重新放行（游戏重装后 UID 会变）
 #       webui.sh oplus on|off        打开或停用 OPLUS 音效中心，马上生效，重启后保持
+#       webui.sh dsee on|off|1|2     索尼 DSEE（带 DSEE 的包才有），马上生效，重启后保持；on 就是 1
 #       webui.sh check               重跑一次游戏杜比自检
 #       webui.sh unblock             解除保护，下次开机再试一次
 # 出错时把原因写到标准错误，返回非 0。
@@ -358,6 +359,7 @@ features() {
     if enhance_on; then item feature good 'ColorOS 音乐增强' "${v:-重启后显示状态}（在杜比 App 的“音乐”页设置）"
     else item feature off 'ColorOS 音乐增强' "${v:-已关闭}"; fi
 
+    dsee_item
     eq_item
     app_item "$(app_frames)"
 
@@ -383,6 +385,18 @@ app_item() { # app_frames 的结果
         /^Janky frames:/ && j == "" { j = $2 }
         END { if (n + 0 > 0) printf "打开以来画了 %d 帧，掉帧 %s", n, j }')
     item feature "$level" '杜比 App 界面' "$st。${f:-App 没在运行，没有掉帧统计}"
+}
+# 索尼 DSEE：转接库自己打的日志里，最近一次说的是什么
+dsee_log() { "$BB" timeout 3 logcat -d -v time -s MioDsee 2>/dev/null | grep MioDsee | tail -n 12; }
+dsee_item() {
+    local lv last
+    has_dsee || return 0
+    lv=$(dsee_level)
+    last=$(dsee_log | grep -E 'failed|set level' | grep -v 'state=1' | tail -n 1)
+    if [ "$lv" = 0 ]; then echo "dsee${tab}off${tab}关着。补回有损音乐被切掉的高频，只管耳机；打开后声音晚约 75 毫秒，看视频、玩游戏会对不上画面"
+    elif [ "$(getprop debug.mio.dsee)" != "$lv" ]; then echo "dsee${tab}bad${tab}已打开，但本次开机没生效，重启手机"
+    elif printf '%s' "$last" | grep -qE 'failed|state=-1'; then echo "dsee${tab}bad${tab}开不起来，声音照常，只是没有补高频。原因：${last##*: }"
+    else echo "dsee${tab}on${tab}已打开（$([ "$lv" = 2 ] && echo 高码率档 || echo 普通档)）。只处理耳机的 48 kHz 双声道声音，外放和空间音频不处理；看视频、玩游戏请关掉，声音会晚约 75 毫秒"; fi
 }
 # 均衡器、低音这些设置能不能写进杜比：要用系统的隐藏接口，只有系统应用能用；系统应用的身份来自模块加载的那份 APK
 eq_item() {
@@ -550,6 +564,7 @@ logs() {
     echo; echo '—— 正在放的声音'; sound_log
     echo; echo '—— 虚拟低音和声场扩展'; field_log
     log '杜比 App 安装' "$R/app-install.log"
+    if has_dsee; then echo; echo "—— 索尼 DSEE（设置 $(dsee_level)，属性 $(getprop debug.mio.dsee)）"; dsee_log | grep . || echo '（无记录）'; fi
     echo; echo '—— 均衡器'; eq_log
     echo; echo '—— 杜比 App 界面'; app_log
     echo; echo '—— 出错存档'; echo "存放在 $LOGS"
@@ -586,6 +601,14 @@ set_oplus() {
     set_conf FREEZE_OPLUS "$value" || die '已经切换，但没能写进 config.conf，重启后会变回去'
 }
 
+set_dsee() {
+    local lv
+    has_dsee || die '这个包不带 DSEE'
+    case "$1" in on|1) lv=1 ;; 2) lv=2 ;; off|0) lv=0 ;; *) die '用法：webui.sh dsee on|off|1|2' ;; esac
+    set_conf DSEE "$lv" || [ "$(dsee_level)" = "$lv" ] || die '没能写进 config.conf'
+    dsee_apply >/dev/null || die '已保存，但没能马上生效，重启后生效'
+}
+
 save_games() { # 从标准输入读新名单
     cat > "$G.tmp" && chmod 0644 "$G.tmp" && mv -f "$G.tmp" "$G" || { rm -f "$G.tmp"; die '名单没有写进去'; }
     [ ! -f "$NEXT/games.list" ] || cp "$G" "$NEXT/games.list"
@@ -611,10 +634,11 @@ case "$1" in
     logs) logs ;;
     games) if [ "$2" = state ]; then game_state; else edit_games "$2" "$3"; fi ;;
     oplus) set_oplus "$2" ;;
+    dsee) set_dsee "$2" ;;
     check) /system/bin/sh "$M/atmoscheck.sh" ;;
     unblock)
         [ -n "$P" ] || die '找不到早期目录，请重新安装模块'
         rm -f "$P/blocked" "$P/boot_try" "$P/rebooted" && sync || die '没有解除成功'
         ;;
-    *) die '用法：webui.sh state|logs|games|oplus|check|unblock' ;;
+    *) die '用法：webui.sh state|logs|games|oplus|dsee|check|unblock' ;;
 esac

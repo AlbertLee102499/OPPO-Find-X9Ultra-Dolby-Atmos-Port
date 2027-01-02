@@ -236,6 +236,10 @@ enhance_off_status() {
 }
 # 读 0~3 档位配置（用于 AC4_TUNE）
 conf_tune() { sed -n "s/^$1=\([0-3]\).*/\1/p" "$M/config.conf" 2>/dev/null | tail -n 1; }
+# 索尼 DSEE：这个包带没带；设置里的档位；交给杜比音效前面的转接库（它等着这个属性变，马上生效）
+has_dsee() { grep -q '/libsdsee\.so	' "$M/files.tsv" 2>/dev/null; }
+dsee_level() { case "$(conf_tune DSEE)" in 1) echo 1 ;; 2) echo 2 ;; *) echo 0 ;; esac; }
+dsee_apply() { has_dsee || return 0; setprop debug.mio.dsee "$(dsee_level)" && echo "DSEE $(dsee_level)"; }
 
 # 把错误记进长期日志：重启、更新模块都不会丢，最多留 400 行
 note() {

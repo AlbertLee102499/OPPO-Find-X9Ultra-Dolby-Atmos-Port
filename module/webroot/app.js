@@ -98,7 +98,9 @@ function parse(text) {
     else if (kind === 'check') s.check = rest;
     else if (kind === 'blocked') s.blocked = rest[0];
     else if (kind === 'version') s.version = rest[0];
-    else if (kind === 'oplus' && OPLUS[rest[0]]) {
+    else if (kind === 'dsee') {
+      s.items.push({ group: 'feature', level: rest[0] === 'on' ? 'good' : rest[0], name: '索尼 DSEE', text: rest[1], set: 'dsee', checked: rest[0] !== 'off' });
+    } else if (kind === 'oplus' && OPLUS[rest[0]]) {
       s.items.push({
         group: 'feature', level: rest[0] === 'on' ? 'good' : 'off', name: 'OPLUS 音效中心', text: OPLUS[rest[0]],
         set: rest[0] === 'none' ? undefined : 'oplus',      // 右边带开关，拨动时执行的命令
@@ -111,7 +113,7 @@ function parse(text) {
 const row = item => el('div', { className: 'item' }, el('i', { className: item.level }),
   el('div', {}, el('h3', { textContent: item.name }), el('p', { textContent: item.text, className: item.level === 'bad' ? 'bad' : '' })),
   ...(item.set ? [el('input', {
-    type: 'checkbox', role: 'switch', checked: item.level === 'good', 'aria-label': item.name,
+    type: 'checkbox', role: 'switch', checked: item.checked ?? item.level === 'good', 'aria-label': item.name,
     onchange() { change(`${item.set} ${this.checked ? 'on' : 'off'}`, `${this.checked ? '已打开' : '已停用'} ${item.name}`); },
   })] : []));
 
