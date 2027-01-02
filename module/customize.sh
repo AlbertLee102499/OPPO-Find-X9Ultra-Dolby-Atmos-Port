@@ -235,6 +235,8 @@ old=$(sed -n 's/^SAVE_LOG=\([0-2]\).*/\1/p' "/data/adb/modules/$ID/config.conf" 
 [ -z "$old" ] || sed -i "s/^SAVE_LOG=.*/SAVE_LOG=$old/" "$MODPATH/config.conf"
 old=$(sed -n 's/^AC4_TUNE=\([0-3]\).*/\1/p' "/data/adb/modules/$ID/config.conf" 2>/dev/null | tail -n 1)
 [ -z "$old" ] || sed -i "s/^AC4_TUNE=.*/AC4_TUNE=$old/" "$MODPATH/config.conf"
+old=$(sed -n 's/^DSEE=\([0-2]\).*/\1/p' "/data/adb/modules/$ID/config.conf" 2>/dev/null | tail -n 1)
+[ -z "$old" ] || sed -i "s/^DSEE=.*/DSEE=$old/" "$MODPATH/config.conf"
 old=$(sed -n 's/^ATMOS_GAME=\([0-3]\).*/\1/p' "/data/adb/modules/$ID/config.conf" 2>/dev/null | tail -n 1)
 [ -z "$old" ] || sed -i "s/^ATMOS_GAME=.*/ATMOS_GAME=$old/" "$MODPATH/config.conf"
 old=$(sed -n 's/^HRIR=\([0-3]\).*/\1/p' "/data/adb/modules/$ID/config.conf" 2>/dev/null | tail -n 1)

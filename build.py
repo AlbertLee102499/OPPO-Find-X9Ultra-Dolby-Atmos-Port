@@ -422,6 +422,40 @@ def fix_ddpdec(lib):
     patch_libs.put_code(b, DDP_HOOK_AT, hook)
     return bytes(b)
 
+# ---- 索尼 DSEE（python3 build.py --dsee）----
+# 索尼的库和参数不在仓库里，要自己从 Xperia 1 VIII 提取后放进 dsee/sony/（见 dsee/README.md）。不加 --dsee 时，产物里没有任何相关文件。
+DSEE = os.path.join(HERE, 'dsee')
+DSEE_LIB = 'libsonydseeaudioresampler.so'
+DSEE_SHA = '030b1991d2031e52c0d87ac97b9fc5dfeb9406c29ff34461485885ee7b39cf3c'     # dsee/build.sh 编译出来的转接库
+DSEE_PARAMS = {
+    'dsx_param_file.bin': 'dfc87d4b071c8b6a295690daefc2df889e827c393ae0411d54bcd14d5d3956f4',
+    'DrangeparaAAC128.bin': '6094fc762f13976c6c1816e4c73dd3a4ef7e6bdec1011971f4a331639f25e48d',
+    'DrangeparaAAC256.bin': 'f39d91152c820d666416b2e2b3dd9b4e2eea8bdbec0da9b3a82399e5ae95ad7f',
+}
+def add_dsee(out, rows):
+    sys.path.insert(0, DSEE)
+    import patch_dsee
+    read = lambda *p: open(os.path.join(DSEE, *p), 'rb').read()
+    # 杜比音效的外壳改为先打开转接库，转接库再去打开 libswdap.so（文件名长度相同）
+    old, new = b'/vendor/lib64/soundfx/libswdap.so\0', b'/vendor/lib64/soundfx/libsdsee.so\0'
+    b = out[patch_libs.AIDL]
+    assert b.count(old) == 1 and len(old) == len(new)
+    out[patch_libs.AIDL] = b.replace(old, new)
+    shim = read('out', 'libsdsee.so')
+    assert sha(shim) == DSEE_SHA, '转接库和审过的版本不同，先运行 dsee/build.sh'
+    add = [('system/vendor/lib64/soundfx/libsdsee.so', shim, 'vendor_file'),
+           ('system/vendor/lib64/soundfx/' + DSEE_LIB, patch_dsee.patch(read('sony', DSEE_LIB)), 'vendor_file')]
+    for f, h in DSEE_PARAMS.items():
+        b = read('sony', f); assert sha(b) == h, f
+        add.append(('system/odm/etc/dolby/' + f, b, 'vendor_configs_file'))
+    for s, b, label in add:
+        assert s not in out, s
+        out[s] = b
+        rows.append((s, '/' + s[len('system/'):], len(b), '0644', f'u:object_r:{label}:s0'))
+    # 版本号加后缀；不带更新地址，免得 KernelSU 把它更新成没有 DSEE 的公开版
+    p = re.sub(r'(?m)^version=(.*)$', r'version=\1-dsee1', out['module.prop'].decode())
+    out['module.prop'] = re.sub(r'(?m)^updateJson=.*\n?', '', p).encode()
+
 def patched(name, lib):
     if name == AC4DEC:
         new = fix_ac4dec(lib)
@@ -524,6 +558,7 @@ def main():
     assert GDP_AIDL not in out
     out[GDP_AIDL] = b
     rows.append((GDP_AIDL, '/' + GDP_AIDL[len('system/'):], len(b), '0644', 'u:object_r:vendor_file:s0'))
+    if '--dsee' in sys.argv[1:]: add_dsee(out, rows)
     assert sha(z.read(VENDOR_DAX)) == sha(out[ODM_DAX]), '两份杜比配置不同，不能只留 odm 那份'
     assert not any(t.startswith(('/system_ext/lib64/dolbyaidl', '/vendor/etc/dolby', '/system_ext/priv-app/LunarisDolby/')) for _, t, *_ in rows)
     assert 'skip_mount' not in out   # 要不要由 customize.sh 按元模块决定：meta-overlayfs 安装时见到它就不复制文件

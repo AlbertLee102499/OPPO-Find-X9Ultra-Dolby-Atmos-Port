@@ -78,6 +78,7 @@ python3 tests/test_wide.py    # 声场扩展、虚拟低音、横屏环绕、空
 python3 tests/test_spatial.py # 耳机空间音频开着时，各项调音还起不起作用
 python3 tests/test_reroute.py # 打开空间音频时，正在放的歌会不会切过去
 python3 tests/test_dsinit.py  # 杜比音效服务收不收设置（另需 NDK）
+python3 tests/test_dsee.py    # 索尼 DSEE 转接层（自己提取的库才测得全，见 dsee/README.md）
 python3 tests/contrast.py     # App 里白字压在彩色上的对比度
 ```
 

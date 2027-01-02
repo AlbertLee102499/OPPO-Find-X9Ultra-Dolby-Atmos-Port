@@ -87,6 +87,7 @@ if is_active && [ "$(conf AC4_MC)" != 0 ] && [ "$(conf FIX_SPAT)" != 0 ]; then
     [ -n "$t" ] || t=2
     setprop debug.mio.dolby.ac4tune "$t" && echo "AC4_TUNE $t"
 fi
+if is_active; then dsee_apply; fi
 # 空间音频的头部模型和声场（NoMount 路径规则或 bind 挂载，重启就清，所以每次开机设一次；耳机连上前设好就行）
 if is_active; then
     /system/bin/sh "$M/hrir.sh" | tail -n 1
