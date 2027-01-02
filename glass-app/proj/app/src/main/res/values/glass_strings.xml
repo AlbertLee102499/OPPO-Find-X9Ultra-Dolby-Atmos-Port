@@ -190,7 +190,7 @@
     <string name="eq_band_count">Bands</string>
     <string name="eq_band_hint">More bands give finer control.</string>
     <string name="eq_curve_hint">Hold the curve and drag up or down to set the nearest band, in 0.5 dB steps.</string>
-    <string name="eq_slider_hint">Each band goes ±15 dB, in 0.5 dB steps.</string>
+    <string name="eq_slider_hint">Each band goes ±12 dB, in 0.5 dB steps.</string>
     <string name="eq_curve_spoken">Frequency response. Highest %1$s, lowest %2$s. Switch to Sliders to set each band.</string>
     <string name="eq_readonly_hint">View only. Switch the band count to edit.</string>
     <string name="glass_hint">Higher transparency lets more of the background through. Glow adds a halo to buttons. The tab bar has its own settings below.</string>

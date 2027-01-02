@@ -82,6 +82,8 @@ EMPTY_FX = ('.method public constructor <init>()V\n    .registers 2\n\n    invok
             '    iput-object v0, p0, %s;->effectClass:Ljava/lang/Class;\n\n    return-void\n.end method\n\n' % FX)
 
 # 文件, 方法, 找到的那一段, 换成
+EQB = 'Lorg/lunaris/dolby/fix/EqBands'
+CURVE_DRAG = 'org/lunaris/dolby/ui/components/InteractiveFrequencyResponseCurveKt$InteractiveFrequencyResponseCurve$2$1$1.smali'
 SMALI = [
     ('org/lunaris/dolby/ui/screens/ModernAdvancedSettingsScreenKt.smali',
      'ModernAdvancedSettingsContent$lambda$0$0(',
@@ -260,6 +262,39 @@ SMALI = [
      r'    move-result-object v14\n\n'
      r'\1\n'
      r'    invoke-static {v15}, Lorg/lunaris/dolby/fix/PagerFeel;->exit(Landroidx/compose/runtime/Composer;)V\n'),
+    # 均衡器：频率表换成杜比核心真实的频点，增益按 1/16 dB 显示、最多 ±12 dB（说明见 app/src/org/lunaris/dolby/fix/EqBands.java）。
+    # 补丁里的 EQ_DB 注释是给 sync_fix.py 认“打过了没有”用的
+    ('org/lunaris/dolby/data/DolbyRepository.smali', ' <clinit>()V',
+     r'(    sput-object v1, ' + REPO + r';->FIFTEEN_BAND_INDICES:Ljava/util/List;\n)',
+     r'\1\n    # EQ_DB\n    invoke-static {v1}, ' + EQB + r';->of(Ljava/util/List;)Ljava/util/List;\n\n    move-result-object v1\n\n'
+     r'    sput-object v1, ' + REPO + r';->BAND_FREQUENCIES_15:Ljava/util/List;\n\n'
+     r'    sget-object v1, ' + REPO + r';->TEN_BAND_INDICES:Ljava/util/List;\n\n'
+     r'    invoke-static {v1}, ' + EQB + r';->of(Ljava/util/List;)Ljava/util/List;\n\n    move-result-object v1\n\n'
+     r'    sput-object v1, ' + REPO + r';->BAND_FREQUENCIES_10:Ljava/util/List;\n\n'
+     r'    invoke-static {}, ' + EQB + r';->all()Ljava/util/List;\n\n    move-result-object v1\n\n'
+     r'    sput-object v1, ' + REPO + r';->BAND_FREQUENCIES_20:Ljava/util/List;\n'),
+] + [(f, m, r'const/high16 (\w+), 0x41200000(?:    # 10\.0f)?(?=\n(?:\s*\n|\s*\.line \d+\n)*' + after + ')', r'const/high16 \1, 0x41800000    # EQ_DB 16.0f') for f, m, after in (
+    ('org/lunaris/dolby/ui/viewmodel/EqualizerViewModel.smali', ' parseAutoEqString(', r''),
+    ('org/lunaris/dolby/ui/components/InteractiveFrequencyResponseCurveKt.smali', ' InteractiveFrequencyResponseCurve(', r'\s*div-float/2addr'),
+    ('org/lunaris/dolby/ui/screens/ModernEqualizerScreenKt.smali', ' ModernEqualizerBand(', r'\s*if-nez'),
+    ('org/lunaris/dolby/ui/screens/ModernEqualizerScreenKt.smali', ' ModernEqualizerBand$lambda$6$4$0(', r'\s*mul-float/2addr'),
+)] + [(f, m, r'const/high16 (\w+), 0x43160000(?:    # 150\.0f)?', r'const/high16 \1, 0x43400000    # EQ_DB 192.0f') for f, m in (
+    ('org/lunaris/dolby/ui/components/InteractiveFrequencyResponseCurveKt.smali', ' InteractiveFrequencyResponseCurve$lambda$7$1$0('),
+    (CURVE_DRAG, ' invoke$lambda$0('),
+    (CURVE_DRAG, ' invoke$lambda$3('),
+    ('org/lunaris/dolby/ui/screens/ModernEqualizerScreenKt.smali', ' FrequencyResponseCurve$lambda$0$0('),
+)] + [(f, m, r'const/16 (\w+), (-?)0x96\b', r'const/16 \1, \g<2>0xc0    # EQ_LIMIT', 2) for f, m in (
+    (CURVE_DRAG, ' invoke$lambda$3('),
+    ('org/lunaris/dolby/ui/viewmodel/EqualizerViewModel$applyAutoEqProfile$1.smali', ' invokeSuspend('),
+    ('org/lunaris/dolby/data/DolbyRepository.smali', ' applyBassCurve('),
+    ('org/lunaris/dolby/data/DolbyRepository.smali', ' setMidLevel('),
+    ('org/lunaris/dolby/data/DolbyRepository.smali', ' setTrebleLevel('),
+)] + [
+    ('org/lunaris/dolby/ui/screens/ModernEqualizerScreenKt.smali', ' ModernEqualizerBand(',
+     r'const/high16 (\w+), -0x3e900000(?:    # -15\.0f)?\n([\s\S]{0,60}?)const/high16 (\w+), 0x41700000(?:    # 15\.0f)?',
+     r'const/high16 \1, -0x3ec00000    # EQ_RANGE -12.0f\n\2const/high16 \3, 0x41400000    # 12.0f'),
+    ('org/lunaris/dolby/ui/components/InteractiveFrequencyResponseCurveKt.smali', ' InteractiveFrequencyResponseCurve(',
+     r'const-string (\w+), "([+-])15"', r'const-string \1, "\g<2>12"    # EQ_LABEL', 2),
 ]
 
 

@@ -190,7 +190,7 @@
     <string name="eq_band_count">频段数</string>
     <string name="eq_band_hint">频段越多，调得越细。</string>
     <string name="eq_curve_hint">按住曲线上下拖，调离手指最近的频点，每格 0.5 dB。</string>
-    <string name="eq_slider_hint">每个频点可调 ±15 dB，每格 0.5 dB。</string>
+    <string name="eq_slider_hint">每个频点可调 ±12 dB，每格 0.5 dB。</string>
     <string name="eq_curve_spoken">频响曲线。最高 %1$s，最低 %2$s。要逐段调，切换到滑杆。</string>
     <string name="eq_readonly_hint">只能查看，切换段数后才能编辑。</string>
     <string name="glass_hint">透明度越高，透出的背景越多；柔光给按钮加一圈光晕。底栏在下面单独设置。</string>

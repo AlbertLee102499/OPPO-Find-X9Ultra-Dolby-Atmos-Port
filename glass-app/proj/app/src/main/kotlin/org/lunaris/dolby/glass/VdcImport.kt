@@ -57,7 +57,7 @@ object VdcImport {
         val c = curve(head, freqs) ?: throw IllegalArgumentException(context.getString(R.string.vdc_bad))
         if (c.gains.max() - c.gains.min() < 1f) throw IllegalArgumentException(context.getString(R.string.vdc_flat, String.format(Locale.ROOT, "%+.0f", c.level)))
         val title = name.replace(Regex("""\.vdc$""", RegexOption.IGNORE_CASE), "").trim().ifEmpty { "ViPER DDC" }.take(50)
-        return EqualizerPreset(title, freqs.zip(c.gains) { f, g -> BandGain(f, (g * 10).roundToInt().coerceIn(-150, 150)) }, true, true, mode)
+        return EqualizerPreset(title, freqs.zip(c.gains) { f, g -> BandGain(f, (g * GAIN_UNIT).roundToInt().coerceIn(-GAIN_LIMIT, GAIN_LIMIT)) }, true, true, mode)
     }
 
     private fun nameOf(context: Context, uri: Uri): String = runCatching {

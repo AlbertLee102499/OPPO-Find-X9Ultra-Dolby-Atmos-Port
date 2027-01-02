@@ -75,10 +75,12 @@ import org.lunaris.dolby.domain.models.EqualizerPreset
 import org.lunaris.dolby.domain.models.EqualizerUiState
 import org.lunaris.dolby.ui.viewmodel.EqualizerViewModel
 
-/** 增益在原 App 里以 0.1 dB 为单位，范围 ±15 dB。 */
-private const val GAIN_LIMIT = 150
+/** 增益以 1/16 dB 为单位（杜比核心的单位，见 app/src/org/lunaris/dolby/fix/EqBands.java），范围 ±12 dB。 */
+internal const val GAIN_UNIT = 16
+internal const val GAIN_LIMIT = 12 * GAIN_UNIT
+private const val GAIN_STEP = GAIN_UNIT / 2   // 拖一格 0.5 dB
 
-private fun dB(gain: Int) = if (gain == 0) "0.0" else String.format(Locale.ROOT, "%+.1f", gain / 10f).replace('-', '−')
+private fun dB(gain: Int) = if (gain == 0) "0.0" else String.format(Locale.ROOT, "%+.1f", gain / GAIN_UNIT.toFloat()).replace('-', '−')
 
 private fun freqLabel(hz: Int) = if (hz >= 1000) {
     val k = hz / 1000f
@@ -358,7 +360,7 @@ private fun EqFailure(why: String, onRetry: () -> Unit) {
 private fun BandSlider(band: BandGain, editable: Boolean, onCommit: (Int) -> Unit) {
     var dragging by remember(band.frequency) { mutableFloatStateOf(Float.NaN) }
     var committed by remember(band.frequency, band.gain) { mutableStateOf<Int?>(null) }
-    val shown = if (!dragging.isNaN()) dragging else (committed ?: band.gain) / 10f
+    val shown = if (!dragging.isNaN()) dragging else (committed ?: band.gain) / GAIN_UNIT.toFloat()
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -366,13 +368,13 @@ private fun BandSlider(band: BandGain, editable: Boolean, onCommit: (Int) -> Uni
         Text(freqLabel(band.frequency), style = IosTypography.footnote, color = GlasmioTheme.colors.secondaryContent,
             modifier = Modifier.width(44.dp))
         LiquidSlider(
-            value = shown.coerceIn(-15f, 15f),
+            value = shown.coerceIn(-12f, 12f),
             onValueChange = { dragging = (it * 2).roundToInt() / 2f },
-            valueRange = -15f..15f,
+            valueRange = -12f..12f,
             enabled = editable,
             onValueChangeFinished = {
                 if (!dragging.isNaN()) {
-                    val g = (dragging * 10).roundToInt()
+                    val g = (dragging * GAIN_UNIT).roundToInt()
                     committed = g
                     onCommit(g)
                 }
@@ -380,13 +382,13 @@ private fun BandSlider(band: BandGain, editable: Boolean, onCommit: (Int) -> Uni
             },
             modifier = Modifier.weight(1f).semantics { contentDescription = "${freqLabel(band.frequency)} Hz" },
         )
-        Text(dB((shown * 10).roundToInt()), style = IosTypography.footnote, color = GlasmioTheme.colors.content,
+        Text(dB((shown * GAIN_UNIT).roundToInt()), style = IosTypography.footnote, color = GlasmioTheme.colors.content,
             textAlign = TextAlign.End, modifier = Modifier.width(48.dp))
     }
 }
 
 /**
- * 频响曲线：横轴按对数频率排，纵轴 ±15 dB；颜色填在曲线和 0 dB 之间，一眼看出哪里加了、哪里减了。
+ * 频响曲线：横轴按对数频率排，纵轴 ±12 dB；颜色填在曲线和 0 dB 之间，一眼看出哪里加了、哪里减了。
  * 按住曲线上下拖就能改最近的频点，松手才写入；正在调的频点和数值由 [onReading] 交给卡片标题那一行显示。
  */
 @Composable
@@ -462,8 +464,8 @@ private fun ResponseCurve(bands: List<BandGain>, editable: Boolean, onReading: (
             },
     ) {
         val plot = EqPlot(size.width, size.height, density, fontScale)
-        // 纵轴：+15 / 0 / −15 dB
-        for ((g, t) in listOf(GAIN_LIMIT to "+15", 0 to "0", -GAIN_LIMIT to "−15")) {
+        // 纵轴：+12 / 0 / −12 dB
+        for ((g, t) in listOf(GAIN_LIMIT to "+12", 0 to "0", -GAIN_LIMIT to "−12")) {
             val y = plot.y(g.toFloat())
             drawLine(grid, Offset(plot.left, y), Offset(size.width, y), strokeWidth = if (g == 0) 1.5.dp.toPx() else 1f)
             val m = measurer.measure(t, axis)
@@ -539,5 +541,5 @@ private class EqPlot(width: Float, height: Float, density: Float, fontScale: Flo
     }
     fun y(gain: Float): Float = mid - gain / GAIN_LIMIT * span
     /** 0.5 dB 一档 */
-    fun gain(y: Float): Int = ((mid - y) / span * GAIN_LIMIT / 5f).roundToInt().times(5).coerceIn(-GAIN_LIMIT, GAIN_LIMIT)
+    fun gain(y: Float): Int = ((mid - y) / span * GAIN_LIMIT / GAIN_STEP).roundToInt().times(GAIN_STEP).coerceIn(-GAIN_LIMIT, GAIN_LIMIT)
 }

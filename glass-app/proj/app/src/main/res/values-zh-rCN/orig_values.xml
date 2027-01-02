@@ -145,7 +145,7 @@
 <string name="dolby_volume_leveler_strength_strong">较强</string>
 <string name="dolby_volume_leveler_summary">拉近大声和小声，音量更一致</string>
 <string name="dolby_warm">温暖</string>
-<string name="drag_frequency_points">拖动控制点调节增益（±15 dB）• %1$s</string>
+<string name="drag_frequency_points">拖动控制点调节增益（±12 dB）• %1$s</string>
 <string name="enable_notification_access">开启通知使用权</string>
 <string name="enable_notification_access_desc">开启通知使用权，使杜比全景声可在后台持续运行并自动切换场景。</string>
 <string name="equalizer">均衡器</string>

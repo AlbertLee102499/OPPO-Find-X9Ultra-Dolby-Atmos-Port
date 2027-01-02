@@ -162,7 +162,7 @@
 <string name="dolby_volume_leveler_strength_strong">Strong</string>
 <string name="dolby_volume_leveler_summary">Brings loud and quiet closer together</string>
 <string name="dolby_warm">Warm</string>
-<string name="drag_frequency_points">Drag the control points to adjust gain (±15 dB) • %1$s</string>
+<string name="drag_frequency_points">Drag the control points to adjust gain (±12 dB) • %1$s</string>
 <string name="enable_notification_access">Enable Notification Access</string>
 <string name="enable_notification_access_desc">Enable notification access to keep Dolby Atmos running in the background and allow automatic profile switching.</string>
 <string name="equalizer">Equalizer</string>

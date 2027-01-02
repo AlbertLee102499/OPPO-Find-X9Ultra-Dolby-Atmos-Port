@@ -49,7 +49,7 @@ sys.path.insert(0, str(src)); sys.dont_write_bytecode = True
 import build_app as b
 for x in b.SMALI:
     # 补丁里的标志字样 → 在整个文件里找（新加的方法），还是只在这个方法里找
-    mark, whole = next(((m, w) for m, w in (('setDapPortParameter(', 1), ('setDapPort(IIII)V', 1), ('constructor <init>()V', 1), ('fix/LevelerTuning;', 0), ('fix/SoundField;', 0), ('fix/EffectFix;', 0), ('0x2710', 0)) if m in x[3]), (None, 0))
+    mark, whole = next(((m, w) for m, w in (('setDapPortParameter(', 1), ('setDapPort(IIII)V', 1), ('constructor <init>()V', 1), ('fix/LevelerTuning;', 0), ('fix/SoundField;', 0), ('fix/EffectFix;', 0), ('0x2710', 0), ('EQ_DB', 0), ('EQ_LIMIT', 0), ('EQ_RANGE', 0), ('EQ_LABEL', 0)) if m in x[3]), (None, 0))
     if not mark: continue
     t = (base / x[0]).read_text(encoding='utf-8'); i = next(m.start() for m in re.finditer(r'^\.method[^\n]*$', t, re.M) if x[1] in m[0])
     done = mark in (t if whole else t[i:t.index('.end method', i)])
